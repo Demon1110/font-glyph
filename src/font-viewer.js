@@ -19,24 +19,41 @@ class FontViewer {
     const file = e.target.files[0];
     if (!file) return;
 
+    this.infoEl.textContent = '正在解析…';
+    this.gridEl.innerHTML = '';
+
     const arrayBuffer = await file.arrayBuffer();
     try {
       this.font = opentype.parse(arrayBuffer);
       this._renderInfo(file.name);
       this._renderGlyphs();
     } catch (err) {
+      this.font = null;
       this.infoEl.innerHTML = `<span style="color:#dc2626">解析失败：${err.message}</span>`;
     }
   }
 
+  /**
+   * 获取「Unicode 码点 → 字形索引」映射表
+   * opentype.js 将最优 cmap 子表解析为 font.tables.cmap.glyphIndexMap
+   * @returns {Object<number, number>}
+   */
+  _getCmap() {
+    return this.font.tables.cmap.glyphIndexMap || {};
+  }
+
+  /** 获取字体支持的全部 Unicode 码点（升序） */
+  getCodePoints() {
+    return Object.keys(this._getCmap()).map(Number).sort((a, b) => a - b);
+  }
+
   _renderInfo(fileName) {
     const { names, unitsPerEm, glyphs } = this.font;
-    const cmap = this.font.getBestCmap();
-    const charCount = Object.keys(cmap).length;
+    const charCount = this.getCodePoints().length;
 
     this.infoEl.innerHTML = `
       <div>文件：${fileName}</div>
-      <div>字体名称：${names.fullName?.en || '-'}</div>
+      <div>字体名称：${names.fullName?.en || names.fullName?.zh || '-'}</div>
       <div>字号单位：${unitsPerEm} units/em</div>
       <div>总字形数：${glyphs.length} | 有效字符数：${charCount}</div>
     `;
@@ -44,8 +61,7 @@ class FontViewer {
 
   _renderGlyphs() {
     this.gridEl.innerHTML = '';
-    const cmap = this.font.getBestCmap();
-    const codePoints = Object.keys(cmap).map(Number);
+    const codePoints = this.getCodePoints();
 
     // 分批渲染，避免大字体卡顿
     const batchSize = 200;
@@ -57,7 +73,7 @@ class FontViewer {
 
       for (const cp of batch) {
         const item = this._createGlyphItem(cp);
-        fragment.appendChild(item);
+        if (item) fragment.appendChild(item);
       }
       this.gridEl.appendChild(fragment);
 
@@ -73,6 +89,7 @@ class FontViewer {
   _createGlyphItem(codePoint) {
     const char = String.fromCodePoint(codePoint);
     const glyph = this.font.charToGlyph(char);
+    if (!glyph || glyph.index === 0) return null; // 跳过映射到 .notdef 的无效项
 
     const wrap = document.createElement('div');
     wrap.className = 'glyph-item';
@@ -109,8 +126,7 @@ class FontViewer {
    */
   hasChar(char) {
     if (!this.font) return false;
-    const cmap = this.font.getBestCmap();
-    return char.codePointAt(0) in cmap;
+    return char.codePointAt(0) in this._getCmap();
   }
 }
 
