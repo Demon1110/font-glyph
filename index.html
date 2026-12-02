@@ -255,15 +255,34 @@
       color: var(--text-mute);
     }
     .grid-head .cnt-strong { color: var(--text-dim); font-weight: 500; }
+    .grid-head-left { display: flex; align-items: center; gap: 10px; }
+    .zoom-ctrl { display: inline-flex; gap: 4px; }
+    .zoom-btn {
+      display: grid;
+      place-items: center;
+      width: 24px; height: 24px;
+      border: 1px solid var(--line-strong);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--text-dim);
+      font-size: 13px;
+      line-height: 1;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all .16s ease;
+    }
+    .zoom-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .zoom-btn:disabled { opacity: .35; cursor: not-allowed; border-color: var(--line-strong); color: var(--text-mute); background: #fff; }
     #glyphGrid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 78px), calc(var(--tile-min, 78px) + 22px)));
       gap: 8px;
       padding: 16px 18px;
       max-height: 68vh;
       overflow-y: auto;
       scrollbar-width: thin;
     }
+    #glyphGrid.is-compact .tile-tag { display: none; }
     .glyph-item {
       position: relative;
       display: flex;
@@ -298,7 +317,7 @@
     .glyph-item canvas { display: block; }
     .glyph-char {
       max-width: 100%;
-      font-size: 12px;
+      font-size: var(--tile-font, 12px);
       color: #333a47;
       word-break: break-all;
       text-align: center;
@@ -306,7 +325,7 @@
     }
     .glyph-code {
       font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 10px;
+      font-size: calc(var(--tile-font, 12px) * 0.83);
       color: #a3abbb;
       letter-spacing: .2px;
     }
@@ -575,7 +594,7 @@
       <div class="filters" id="filters"></div>
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="text" id="searchInput" placeholder="输入一个字或 U+4E00，校验字体是否支持" autocomplete="off">
+        <input type="text" id="searchInput" placeholder="输入字符查看写法，可输入多个字或多个码点（空格分隔）" autocomplete="off">
       </div>
     </div>
 
@@ -583,7 +602,13 @@
 
     <div class="card grid-card">
       <div class="grid-head">
-        <span id="gridTitle">字符列表</span>
+        <span class="grid-head-left">
+          <span id="gridTitle">字符列表</span>
+          <div class="zoom-ctrl">
+            <button class="zoom-btn" id="zoomOutBtn" type="button" title="缩小字形" aria-label="缩小字形">−</button>
+            <button class="zoom-btn" id="zoomInBtn" type="button" title="放大字形" aria-label="放大字形">+</button>
+          </div>
+        </span>
         <span>当前显示 <span class="cnt-strong" id="gridCount">0</span> 项 · <span id="gridHint">点击可复制字符</span></span>
       </div>
       <div id="glyphGrid"></div>
@@ -604,7 +629,7 @@
       <li><span class="idx">1</span><span>整个解析过程在浏览器本地完成，<span class="hi">字体文件不会上传</span>，断网也能正常使用。</span></li>
       <li><span class="idx">2</span><span>判断字体是否包含某个字，看的是 <span class="hi">cmap 字符映射表</span>，而不是字形总数——字形数里包含大量没有编码的备用字形。</span></li>
       <li><span class="idx">3</span><span>字形里出现空白方块或异常，通常是该字<span class="hi">只有映射、缺轮廓</span>，或属于字体尚未支持的扩展区字符。</span></li>
-      <li><span class="idx">4</span><span>中文字体动辄上万个字形，列表<span class="hi">分批加载</span>，滚动不卡顿；先切到「汉字」筛选再导出，清单会更干净。</span></li>
+      <li><span class="idx">4</span><span>中文字体动辄上万个字形，列表<span class="hi">分批加载</span>，滚动不卡顿；「字符列表」右侧的 <span class="hi">− / +</span> 可放大缩小字格，先切到「汉字」再导出，清单会更干净。</span></li>
       <li><span class="idx">5</span><span>同一个汉字可能有多种写法（云篆、异体字库尤其常见）。点击字形可查看<span class="hi">该字的全部写法</span>，也能看到共用同一轮廓的其他字符，如「万」与「萬」。</span></li>
       <li><span class="idx">6</span><span>切到「按字形」视图，列表按<span class="hi">字形轮廓</span>去重，多个字共用一个轮廓时会合并到同一格，便于核对重复字形。</span></li>
       <li><span class="idx">7</span><span>目前支持 ttf / otf / woff；<span class="hi">woff2 需要额外的 brotli 解码</span>，暂未纳入。</span></li>
@@ -636,7 +661,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="./src/font-viewer.js?v=4"></script>
+<script src="./src/font-viewer.js?v=5"></script>
 <script>
   new FontViewer({
     dropZoneId: 'dropZone',
@@ -654,6 +679,8 @@
     gridTitleId: 'gridTitle',
     gridCountId: 'gridCount',
     gridHintId: 'gridHint',
+    zoomInBtnId: 'zoomInBtn',
+    zoomOutBtnId: 'zoomOutBtn',
     emptyStateId: 'emptyState',
     exportBtnId: 'exportBtn',
     resetBtnId: 'resetBtn',

@@ -27,6 +27,8 @@ class FontViewer {
     this.gridTitleEl = byId('gridTitleId');
     this.gridCountEl = byId('gridCountId');
     this.gridHintEl = byId('gridHintId');
+    this.zoomInBtn = byId('zoomInBtnId');
+    this.zoomOutBtn = byId('zoomOutBtnId');
     this.emptyState = byId('emptyStateId');
     this.exportBtn = byId('exportBtnId');
     this.resetBtn = byId('resetBtnId');
@@ -54,6 +56,10 @@ class FontViewer {
     this.query = '';
     this.viewMode = 'char';
     this.currentDetailCp = null;
+    this.tileSize = 64;
+    this.TILE_MIN = 40;
+    this.TILE_MAX = 120;
+    this.TILE_STEP = 8;
     this.renderToken = 0;
     this._toastTimer = null;
 
@@ -138,6 +144,10 @@ class FontViewer {
     this.exportBtn.addEventListener('click', () => this.exportChars());
     this.resetBtn.addEventListener('click', () => this.reset());
     this.copyLinkBtn.addEventListener('click', () => this._copy(location.href, '页面链接已复制'));
+
+    // 字形大小调节
+    this.zoomInBtn.addEventListener('click', () => this.setTileSize(this.tileSize + this.TILE_STEP));
+    this.zoomOutBtn.addEventListener('click', () => this.setTileSize(this.tileSize - this.TILE_STEP));
 
     // 详情弹窗
     this.modalClose.addEventListener('click', () => this.closeDetail());
@@ -368,15 +378,29 @@ class FontViewer {
 
   /* ================= 校验与筛选 ================= */
 
-  _parseQuery(q) {
-    const hex = q.match(/^u\+([0-9a-f]{2,6})$|^0x([0-9a-f]{2,6})$|^([0-9a-f]{4,6})$/i);
-    if (hex) {
-      const cp = parseInt(hex[1] || hex[2] || hex[3], 16);
-      if (cp > 0 && cp <= 0x10ffff) return cp;
-    }
-    const chars = Array.from(q);
-    if (chars.length === 1) return chars[0].codePointAt(0);
-    return null;
+  /**
+   * 解析搜索内容，返回码点数组：
+   *   - 单个字符 "天" -> [U+5929]
+   *   - 多个字符 "天地人" / "天 地 人" / "天,地" -> 每个字符一个码点
+   *   - 码点 "U+4E00"、"0x4E00"、"4E00" -> 对应码点
+   *   - 混合 "天 U+5730" -> 两种都支持
+   */
+  _parseTokens(q) {
+    const tokens = q.split(/[\s,，、;；]+/).filter(Boolean);
+    const result = [];
+    const push = (cp) => {
+      if (cp > 0 && cp <= 0x10ffff && !result.includes(cp)) result.push(cp);
+    };
+
+    tokens.forEach((token) => {
+      const hex = token.match(/^u\+([0-9a-f]{2,6})$|^0x([0-9a-f]{2,6})$|^([0-9a-f]{4,6})$/i);
+      if (hex) {
+        push(parseInt(hex[1] || hex[2] || hex[3], 16));
+        return;
+      }
+      Array.from(token).forEach((ch) => push(ch.codePointAt(0)));
+    });
+    return result;
   }
 
   _checkQuery() {
@@ -385,28 +409,47 @@ class FontViewer {
       return;
     }
 
-    const cp = this._parseQuery(this.query);
+    const tokens = this._parseTokens(this.query);
     this.searchTip.hidden = false;
 
-    if (cp === null) {
+    if (!tokens.length) {
       this.searchTip.className = 'tip-line is-info';
-      this.searchTip.innerHTML = '请输入单个字符，或 Unicode 码点（如 <span class="k">U+4E00</span>、<span class="k">0x4E00</span>）来校验。';
+      this.searchTip.innerHTML = '请输入字符或 Unicode 码点，例如 <span class="k">天</span>、<span class="k">天地人</span>、<span class="k">U+4E00</span>。';
       return;
     }
 
-    const gid = this.cpToGid.get(cp);
-    const hex = this._hex(cp);
-    const text = cp > 0x20 && cp !== 0x7f ? ` 「${String.fromCodePoint(cp)}」` : '';
+    const found = [];
+    const missing = [];
+    tokens.forEach((cp) => (this.cpToGid.has(cp) ? found : missing).push(cp));
 
-    if (gid !== undefined) {
-      const groupSize = this._variantGroupOf(gid).length;
-      const shared = this.glyphToCodepoints.get(gid) || [cp];
-      const others = shared.filter((c) => c !== cp).map((c) => String.fromCodePoint(c)).join('、');
+    const str = (cp) => (cp > 0x20 && cp !== 0x7f ? String.fromCodePoint(cp) : `U+${this._hex(cp)}`);
+
+    if (tokens.length === 1) {
+      const cp = tokens[0];
+      if (found.length) {
+        const gid = this.cpToGid.get(cp);
+        const groupSize = this._variantGroupOf(gid).length;
+        const shared = this.glyphToCodepoints.get(gid) || [cp];
+        const others = shared.filter((c) => c !== cp).map(str).join('、');
+        this.searchTip.className = 'tip-line is-ok';
+        this.searchTip.innerHTML = `✓ 已收录${cp > 0x20 && cp !== 0x7f ? ` 「${str(cp)}」` : ''}，码点 <span class="k">U+${this._hex(cp)}</span>，共 <span class="k">${groupSize}</span> 种写法${others ? `，与 ${others} 共用轮廓` : ''}`;
+      } else {
+        this.searchTip.className = 'tip-line is-no';
+        this.searchTip.innerHTML = `✕ 未收录${cp > 0x20 && cp !== 0x7f ? ` 「${str(cp)}」` : ''}，码点 <span class="k">U+${this._hex(cp)}</span> 不在 cmap 映射表中`;
+      }
+      return;
+    }
+
+    // 多个字符：能匹配的照常展示，不匹配的单独提示
+    if (!missing.length) {
       this.searchTip.className = 'tip-line is-ok';
-      this.searchTip.innerHTML = `✓ 该字体包含${text}，码点 <span class="k">U+${hex}</span>，共 <span class="k">${groupSize}</span> 种写法${others ? `，与 ${others} 共用轮廓` : ''}`;
-    } else {
+      this.searchTip.innerHTML = `✓ 共查询 ${tokens.length} 个字符，<span class="k">全部已收录</span>，下方已筛出对应字格。`;
+    } else if (!found.length) {
       this.searchTip.className = 'tip-line is-no';
-      this.searchTip.innerHTML = `✕ 该字体未收录${text}，码点 <span class="k">U+${hex}</span> 不在 cmap 映射表中`;
+      this.searchTip.innerHTML = `✕ 查询的 ${tokens.length} 个字符<span class="k">都未收录</span>：${missing.map(str).join('、')}`;
+    } else {
+      this.searchTip.className = 'tip-line is-info';
+      this.searchTip.innerHTML = `查到 <span class="k">${found.length}</span> 个已收录字符，另有 <span class="k">${missing.length}</span> 个未收录：${missing.map(str).join('、')}`;
     }
   }
 
@@ -429,9 +472,11 @@ class FontViewer {
       list = list.filter((e) => test(e.type === 'cp' ? e.cp : e.cps[0]));
     }
     if (this.query) {
-      const cp = this._parseQuery(this.query);
-      if (cp !== null) {
-        list = list.filter((e) => (e.type === 'cp' ? e.cp === cp : e.cps.includes(cp)));
+      const tokens = this._parseTokens(this.query);
+      if (tokens.length) {
+        list = list.filter((e) =>
+          e.type === 'cp' ? tokens.includes(e.cp) : e.cps.some((cp) => tokens.includes(cp))
+        );
       }
     }
     return list;
@@ -443,6 +488,27 @@ class FontViewer {
 
   /* ================= 渲染网格 ================= */
 
+  /** 调整字形格大小：重设排版变量并按新尺寸重绘 */
+  setTileSize(size) {
+    const next = Math.min(this.TILE_MAX, Math.max(this.TILE_MIN, size));
+    if (next === this.tileSize) return;
+    this.tileSize = next;
+    this.applyTileMetrics();
+    if (this.font) this.renderGrid();
+  }
+
+  applyTileMetrics() {
+    const size = this.tileSize;
+    this.gridEl.style.setProperty('--tile-min', `${size + 14}px`);
+    this.gridEl.style.setProperty('--tile-font', `${Math.max(10, Math.round(size * 0.19))}px`);
+    this.gridEl.classList.toggle('is-compact', size < 60);
+    this.gridEl.querySelectorAll('.glyph-item').forEach((el) => {
+      el.style.padding = `${Math.round(size * 0.13)}px 4px ${Math.round(size * 0.11)}px`;
+    });
+    this.zoomOutBtn.disabled = size <= this.TILE_MIN;
+    this.zoomInBtn.disabled = size >= this.TILE_MAX;
+  }
+
   renderGrid() {
     const list = this._filteredEntries();
     this.gridCountEl.textContent = list.length;
@@ -450,6 +516,7 @@ class FontViewer {
     this.gridHintEl.textContent = this.viewMode === 'glyph' ? '点击查看该字形对应的全部字符' : '点击查看写法与共用字符';
     this.gridEl.innerHTML = '';
     this.emptyState.hidden = list.length > 0;
+    this.applyTileMetrics();
 
     const token = ++this.renderToken;
     const batch = this.viewMode === 'glyph' ? 120 : 240;
@@ -526,7 +593,7 @@ class FontViewer {
 
   /** 统一的外框 + canvas */
   _tileWrap(glyph, dpr) {
-    const size = 64;
+    const size = this.tileSize;
     const canvas = document.createElement('canvas');
     canvas.width = size * dpr;
     canvas.height = size * dpr;
@@ -537,6 +604,7 @@ class FontViewer {
 
     const wrap = document.createElement('div');
     wrap.className = 'glyph-item';
+    wrap.style.padding = `${Math.round(size * 0.13)}px 4px ${Math.round(size * 0.11)}px`;
     wrap.appendChild(canvas);
     return wrap;
   }
