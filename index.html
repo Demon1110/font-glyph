@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TTF 字形查看器</title>
+  <!-- 引入 opentype.js 解析库 -->
+  <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      padding: 24px;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #1f2937;
+      background: #f9fafb;
+    }
+    .toolbar {
+      margin-bottom: 16px;
+      padding: 16px;
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .font-info {
+      margin-top: 12px;
+      line-height: 1.6;
+      color: #4b5563;
+    }
+    #glyphGrid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, 80px);
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .glyph-item {
+      background: #fff;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      padding: 6px;
+      text-align: center;
+      font-size: 11px;
+      color: #6b7280;
+    }
+    .glyph-item canvas {
+      display: block;
+      margin: 0 auto 4px;
+    }
+    .glyph-char {
+      font-size: 12px;
+      color: #111827;
+      word-break: break-all;
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <input type="file" id="fileInput" accept=".ttf,.otf,.woff">
+    <div class="font-info" id="fontInfo"></div>
+  </div>
+  <div id="glyphGrid"></div>
+
+  <!-- 引入核心逻辑 -->
+  <script src="./src/font-viewer.js"></script>
+  <script>
+    // 初始化工具
+    const viewer = new FontViewer({
+      inputId: 'fileInput',
+      infoId: 'fontInfo',
+      gridId: 'glyphGrid'
+    });
+  </script>
+</body>
+</html>
