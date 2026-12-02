@@ -1,6 +1,11 @@
 /**
  * 字体字形查看器
  * 基于 opentype.js 在浏览器本地解析 TTF / OTF / WOFF，不上传任何文件。
+ *
+ * 两种视图：
+ *   char  —— 按字符列出（cmap 里能打出来的字）
+ *   glyph —— 按字形轮廓去重列出（多个字共用同一轮廓时合并成一格）
+ * 点击任意一项打开详情：查看该字的全部写法变体，以及共用同一字形的其他字符。
  */
 class FontViewer {
   constructor(opts) {
@@ -14,23 +19,41 @@ class FontViewer {
     this.fontNameEl = byId('fontNameId');
     this.fontFileEl = byId('fontFileId');
     this.statsEl = byId('statsId');
+    this.viewSwitch = byId('viewSwitchId');
     this.filtersEl = byId('filtersId');
     this.searchInput = byId('searchInputId');
     this.searchTip = byId('searchTipId');
     this.gridEl = byId('gridId');
+    this.gridTitleEl = byId('gridTitleId');
     this.gridCountEl = byId('gridCountId');
+    this.gridHintEl = byId('gridHintId');
     this.emptyState = byId('emptyStateId');
     this.exportBtn = byId('exportBtnId');
     this.resetBtn = byId('resetBtnId');
     this.copyLinkBtn = byId('copyLinkBtnId');
+    this.modal = byId('modalId');
+    this.modalClose = byId('modalCloseId');
+    this.detailGlyphBox = byId('detailGlyphBoxId');
+    this.detailTitle = byId('detailTitleId');
+    this.detailSub = byId('detailSubId');
+    this.detailChars = byId('detailCharsId');
+    this.variantGrid = byId('variantGridId');
+    this.variantCount = byId('variantCountId');
+    this.variantEmpty = byId('variantEmptyId');
     this.toastEl = byId('toastId');
 
     this.font = null;
     this.fileName = '';
     this.fileSize = 0;
-    this.allCodePoints = [];
+    this.allCodePoints = [];            // 全部可显示码点
+    this.glyphNames = [];               // 字形索引 -> 字形名
+    this.variantGroups = new Map();     // 基名 -> 字形索引数组（同一字的多种写法）
+    this.glyphToCodepoints = new Map(); // 字形索引 -> 码点数组（共用轮廓时长度 > 1）
+    this.cpToGid = new Map();           // 码点 -> 字形索引
     this.category = 'all';
     this.query = '';
+    this.viewMode = 'char';
+    this.currentDetailCp = null;
     this.renderToken = 0;
     this._toastTimer = null;
 
@@ -55,10 +78,9 @@ class FontViewer {
     this.fileInput.addEventListener('change', (e) => {
       const file = e.target.files && e.target.files[0];
       if (file) this.loadFile(file);
-      e.target.value = ''; // 允许重复选中同一个文件
+      e.target.value = '';
     });
 
-    // 拖拽高亮
     ['dragenter', 'dragover'].forEach((type) => {
       this.dropZone.addEventListener(type, (e) => {
         e.preventDefault();
@@ -80,11 +102,17 @@ class FontViewer {
       const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (file) this.loadFile(file);
     });
-    // 拖到页面其他位置时，阻止浏览器直接打开该文件
     ['dragover', 'drop'].forEach((type) => {
       window.addEventListener(type, (e) => {
         if (!this.dropZone.contains(e.target)) e.preventDefault();
       });
+    });
+
+    // 视图切换
+    this.viewSwitch.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg');
+      if (!btn) return;
+      this.setView(btn.dataset.view);
     });
 
     // 分类筛选
@@ -96,7 +124,7 @@ class FontViewer {
       this.renderGrid();
     });
 
-    // 搜索 / 字符校验（防抖）
+    // 搜索 / 字符校验
     let timer = null;
     this.searchInput.addEventListener('input', () => {
       clearTimeout(timer);
@@ -110,6 +138,14 @@ class FontViewer {
     this.exportBtn.addEventListener('click', () => this.exportChars());
     this.resetBtn.addEventListener('click', () => this.reset());
     this.copyLinkBtn.addEventListener('click', () => this._copy(location.href, '页面链接已复制'));
+
+    // 详情弹窗
+    this.modalClose.addEventListener('click', () => this.closeDetail());
+    const backdrop = this.modal.querySelector('[data-close]');
+    if (backdrop) backdrop.addEventListener('click', () => this.closeDetail());
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.closeDetail();
+    });
   }
 
   /* ================= 加载字体 ================= */
@@ -148,16 +184,74 @@ class FontViewer {
       return;
     }
 
+    this._buildIndexes();
+
     this.category = 'all';
     this.query = '';
     this.searchInput.value = '';
     this.searchTip.hidden = true;
+    this.setView('char', true);
 
     this._renderFontInfo();
     this._renderFilters();
     this.panel.hidden = false;
     this.renderGrid();
-    this.toast(`已加载：${this.allCodePoints.length} 个可显示字符`);
+    this.toast(`已加载：${this.allCodePoints.length} 个字符 / ${this.font.glyphs.length} 个字形`);
+  }
+
+  /** 建立字形名、变体分组、字形与码点的双向索引 */
+  _buildIndexes() {
+    const glyphs = this.font.glyphs;
+    const n = glyphs.length;
+
+    this.glyphNames = new Array(n);
+    this.variantGroups = new Map();
+    this.glyphToCodepoints = new Map();
+    this.cpToGid = new Map();
+
+    for (let i = 0; i < n; i++) {
+      const g = glyphs.get(i);
+      const name = g.name || `gid${i}`;
+      this.glyphNames[i] = name;
+      const base = this._baseName(name);
+      let arr = this.variantGroups.get(base);
+      if (!arr) {
+        arr = [];
+        this.variantGroups.set(base, arr);
+      }
+      arr.push(i);
+    }
+
+    const cmap = this.font.tables.cmap.glyphIndexMap || {};
+    for (const key in cmap) {
+      const cp = Number(key);
+      const gid = cmap[key];
+      this.cpToGid.set(cp, gid);
+      let arr = this.glyphToCodepoints.get(gid);
+      if (!arr) {
+        arr = [];
+        this.glyphToCodepoints.set(gid, arr);
+      }
+      arr.push(cp);
+    }
+    for (const arr of this.glyphToCodepoints.values()) arr.sort((a, b) => a - b);
+  }
+
+  /** 去掉变体后缀，得到「同一字」的基名：uni4E00.v06 -> uni4E00 */
+  _baseName(name) {
+    let base = name;
+    for (let i = 0; i < 3; i++) {
+      const next = base.replace(/\.(v\d+|alt\d*|var\d*|sc|tc|ss\d+)$/i, '');
+      if (next === base) break;
+      base = next;
+    }
+    return base;
+  }
+
+  /** 变体后缀标签，用于在详情里区分不同写法 */
+  _variantLabel(name) {
+    const m = name.match(/\.(v\d+|alt\d*|var\d*|sc|tc|ss\d+)$/i);
+    return m ? m[1].toUpperCase() : '基准';
   }
 
   reset() {
@@ -168,7 +262,20 @@ class FontViewer {
     this.searchInput.value = '';
     this.query = '';
     this.searchTip.hidden = true;
+    this.closeDetail();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  setView(mode, silent) {
+    if (!['char', 'glyph'].includes(mode)) return;
+    this.viewMode = mode;
+    this.viewSwitch.querySelectorAll('.seg').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.view === mode);
+    });
+    if (!silent) {
+      this._renderFilters();
+      this.renderGrid();
+    }
   }
 
   /* ================= 字体信息 ================= */
@@ -188,6 +295,7 @@ class FontViewer {
     const stats = [
       { num: glyphs.length, label: '字形总数' },
       { num: this.allCodePoints.length, label: '可显示字符' },
+      { num: this.variantGroups.size, label: '写法组' },
       { num: cjk, label: '汉字' },
       { num: unitsPerEm, label: 'units / em' }
     ];
@@ -197,14 +305,8 @@ class FontViewer {
   }
 
   _renderFilters() {
-    const counts = {
-      all: this.allCodePoints.length,
-      cjk: this.allCodePoints.filter((cp) => this._isCJK(cp)).length,
-      latin: this.allCodePoints.filter((cp) => this._isLatin(cp)).length,
-      symbol: this.allCodePoints.filter((cp) => this._isSymbol(cp)).length
-    };
     this.filtersEl.innerHTML = this.CATEGORIES
-      .map((c) => `<button class="chip" type="button" data-key="${c.key}">${c.label}<span class="cnt">${counts[c.key]}</span></button>`)
+      .map((c) => `<button class="chip" type="button" data-key="${c.key}">${c.label}<span class="cnt">${this._countFor(c.key)}</span></button>`)
       .join('');
     this._syncChips();
   }
@@ -215,24 +317,48 @@ class FontViewer {
     });
   }
 
+  /** 各分类在当前视图下的数量 */
+  _countFor(category) {
+    if (category === 'all') {
+      return this.viewMode === 'glyph' ? this.glyphToCodepoints.size : this.allCodePoints.length;
+    }
+    const test = this._testOf(category);
+    if (this.viewMode === 'glyph') {
+      let n = 0;
+      for (const cps of this.glyphToCodepoints.values()) {
+        if (test(cps[0])) n++;
+      }
+      return n;
+    }
+    return this.allCodePoints.filter((cp) => test(cp)).length;
+  }
+
+  _testOf(category) {
+    return {
+      cjk: this._isCJK.bind(this),
+      latin: this._isLatin.bind(this),
+      symbol: this._isSymbol.bind(this)
+    }[category] || (() => true);
+  }
+
   /* ================= 字符分类 ================= */
 
   _isCJK(cp) {
     return (
-      (cp >= 0x3400 && cp <= 0x4dbf) || // 扩展 A
-      (cp >= 0x4e00 && cp <= 0x9fff) || // 基本区
-      (cp >= 0xf900 && cp <= 0xfaff) || // 兼容区
-      (cp >= 0x20000 && cp <= 0x3ffff)   // 扩展 B 及以后
+      (cp >= 0x3400 && cp <= 0x4dbf) ||
+      (cp >= 0x4e00 && cp <= 0x9fff) ||
+      (cp >= 0xf900 && cp <= 0xfaff) ||
+      (cp >= 0x20000 && cp <= 0x3ffff)
     );
   }
 
   _isLatin(cp) {
     return (
-      (cp >= 0x20 && cp <= 0x24f) ||     // 基本拉丁 + 扩展
-      (cp >= 0x1e00 && cp <= 0x1eff) ||  // 拉丁扩展附加
+      (cp >= 0x20 && cp <= 0x24f) ||
+      (cp >= 0x1e00 && cp <= 0x1eff) ||
       (cp >= 0x2c60 && cp <= 0x2c7f) ||
       (cp >= 0xa720 && cp <= 0xa7ff) ||
-      (cp >= 0xff01 && cp <= 0xff5e)     // 全角字母数字
+      (cp >= 0xff01 && cp <= 0xff5e)
     );
   }
 
@@ -242,21 +368,6 @@ class FontViewer {
 
   /* ================= 校验与筛选 ================= */
 
-  _filteredCodePoints() {
-    let list = this.allCodePoints;
-    if (this.category !== 'all') {
-      const test = { cjk: this._isCJK.bind(this), latin: this._isLatin.bind(this), symbol: this._isSymbol.bind(this) }[this.category];
-      if (test) list = list.filter((cp) => test(cp));
-    }
-
-    if (this.query) {
-      const cp = this._parseQuery(this.query);
-      if (cp !== null) list = list.filter((c) => c === cp);
-    }
-    return list;
-  }
-
-  /** 解析搜索内容：能解析出单个码点时返回码点，否则返回 null */
   _parseQuery(q) {
     const hex = q.match(/^u\+([0-9a-f]{2,6})$|^0x([0-9a-f]{2,6})$|^([0-9a-f]{4,6})$/i);
     if (hex) {
@@ -283,38 +394,74 @@ class FontViewer {
       return;
     }
 
-    const supported = cp in (this.font.tables.cmap.glyphIndexMap || {});
+    const gid = this.cpToGid.get(cp);
     const hex = this._hex(cp);
     const text = cp > 0x20 && cp !== 0x7f ? ` 「${String.fromCodePoint(cp)}」` : '';
 
-    if (supported) {
+    if (gid !== undefined) {
+      const groupSize = this._variantGroupOf(gid).length;
+      const shared = this.glyphToCodepoints.get(gid) || [cp];
+      const others = shared.filter((c) => c !== cp).map((c) => String.fromCodePoint(c)).join('、');
       this.searchTip.className = 'tip-line is-ok';
-      this.searchTip.innerHTML = `✓ 该字体包含${text}，码点 <span class="k">U+${hex}</span>`;
+      this.searchTip.innerHTML = `✓ 该字体包含${text}，码点 <span class="k">U+${hex}</span>，共 <span class="k">${groupSize}</span> 种写法${others ? `，与 ${others} 共用轮廓` : ''}`;
     } else {
       this.searchTip.className = 'tip-line is-no';
       this.searchTip.innerHTML = `✕ 该字体未收录${text}，码点 <span class="k">U+${hex}</span> 不在 cmap 映射表中`;
     }
   }
 
-  /* ================= 渲染 ================= */
+  /* ================= 列表 ================= */
+
+  _entries() {
+    if (this.viewMode === 'glyph') {
+      const list = [];
+      for (const [gid, cps] of this.glyphToCodepoints.entries()) list.push({ type: 'gid', gid, cps });
+      list.sort((a, b) => a.cps[0] - b.cps[0]);
+      return list;
+    }
+    return this.allCodePoints.map((cp) => ({ type: 'cp', cp }));
+  }
+
+  _filteredEntries() {
+    let list = this._entries();
+    if (this.category !== 'all') {
+      const test = this._testOf(this.category);
+      list = list.filter((e) => test(e.type === 'cp' ? e.cp : e.cps[0]));
+    }
+    if (this.query) {
+      const cp = this._parseQuery(this.query);
+      if (cp !== null) {
+        list = list.filter((e) => (e.type === 'cp' ? e.cp === cp : e.cps.includes(cp)));
+      }
+    }
+    return list;
+  }
+
+  _filteredCodePoints() {
+    return this._filteredEntries().flatMap((e) => (e.type === 'cp' ? [e.cp] : e.cps));
+  }
+
+  /* ================= 渲染网格 ================= */
 
   renderGrid() {
-    const list = this._filteredCodePoints();
+    const list = this._filteredEntries();
     this.gridCountEl.textContent = list.length;
+    this.gridTitleEl.textContent = this.viewMode === 'glyph' ? '字形列表' : '字符列表';
+    this.gridHintEl.textContent = this.viewMode === 'glyph' ? '点击查看该字形对应的全部字符' : '点击查看写法与共用字符';
     this.gridEl.innerHTML = '';
     this.emptyState.hidden = list.length > 0;
 
     const token = ++this.renderToken;
-    const batch = 240;
+    const batch = this.viewMode === 'glyph' ? 120 : 240;
     const dpr = window.devicePixelRatio || 1;
     let index = 0;
 
     const next = () => {
-      if (token !== this.renderToken) return; // 已有更新的渲染任务，放弃本次
+      if (token !== this.renderToken) return;
       const seg = list.slice(index, index + batch);
       const frag = document.createDocumentFragment();
-      for (const cp of seg) {
-        const item = this._createGlyphItem(cp, dpr);
+      for (const e of seg) {
+        const item = e.type === 'cp' ? this._createCharTile(e.cp, dpr) : this._createGlyphTile(e, dpr);
         if (item) frag.appendChild(item);
       }
       this.gridEl.appendChild(frag);
@@ -324,24 +471,85 @@ class FontViewer {
     next();
   }
 
-  _createGlyphItem(cp, dpr) {
-    const char = String.fromCodePoint(cp);
-    const glyph = this.font.charToGlyph(char);
-    if (!glyph || glyph.index === 0) return null; // 映射到 .notdef 的无效项
+  _createCharTile(cp, dpr) {
+    const gid = this.cpToGid.get(cp);
+    if (gid === undefined) return null;
 
+    const wrap = this._tileWrap(this.font.glyphs.get(gid), dpr);
+    if (!wrap) return null;
+
+    const shared = (this.glyphToCodepoints.get(gid) || []).length;
+    if (shared > 1) {
+      const tag = document.createElement('div');
+      tag.className = 'tile-tag';
+      tag.textContent = `共用 ${shared}`;
+      wrap.appendChild(tag);
+    }
+
+    const label = document.createElement('div');
+    label.className = 'glyph-char';
+    label.textContent = String.fromCodePoint(cp);
+
+    const code = document.createElement('div');
+    code.className = 'glyph-code';
+    code.textContent = 'U+' + this._hex(cp);
+
+    wrap.appendChild(label);
+    wrap.appendChild(code);
+    wrap.title = `${String.fromCodePoint(cp)}　U+${this._hex(cp)}　点击查看写法`;
+    wrap.addEventListener('click', () => this.openDetail(cp));
+    return wrap;
+  }
+
+  _createGlyphTile(entry, dpr) {
+    const wrap = this._tileWrap(this.font.glyphs.get(entry.gid), dpr);
+    if (!wrap) return null;
+
+    const chars = entry.cps.map((cp) => String.fromCodePoint(cp));
+    const shown = chars.slice(0, 3).join('/');
+    const rest = chars.length > 3 ? ` 等${chars.length}字` : '';
+
+    const label = document.createElement('div');
+    label.className = 'glyph-char';
+    label.textContent = shown + rest;
+
+    const code = document.createElement('div');
+    code.className = 'glyph-code';
+    code.textContent = `U+${this._hex(entry.cps[0])}${chars.length > 1 ? ` +${chars.length - 1}` : ''}`;
+
+    wrap.appendChild(label);
+    wrap.appendChild(code);
+    wrap.title = `字形名：${this.glyphNames[entry.gid]}　对应 ${chars.length} 个字符`;
+    wrap.addEventListener('click', () => this.openDetail(entry.cps[0]));
+    return wrap;
+  }
+
+  /** 统一的外框 + canvas */
+  _tileWrap(glyph, dpr) {
     const size = 64;
     const canvas = document.createElement('canvas');
     canvas.width = size * dpr;
     canvas.height = size * dpr;
     canvas.style.width = size + 'px';
     canvas.style.height = size + 'px';
-
     const ctx = canvas.getContext('2d');
+    if (!this._paintGlyph(glyph, ctx, size, dpr)) return null;
+
+    const wrap = document.createElement('div');
+    wrap.className = 'glyph-item';
+    wrap.appendChild(canvas);
+    return wrap;
+  }
+
+  /** 把一个字形画进 canvas；空白 / notdef 画占位框 */
+  _paintGlyph(glyph, ctx, size, dpr) {
+    ctx.save();
     ctx.scale(dpr, dpr);
 
-    const isBlank = char.trim() === '';
-    if (isBlank) {
-      // 空白字符没有可见轮廓，画一个占位标记，避免被当成缺字
+    const isNotdef = !glyph || glyph.index === 0;
+    const isEmpty = !isNotdef && glyph.path && glyph.path.commands && glyph.path.commands.length === 0;
+
+    if (isNotdef || isEmpty) {
       ctx.strokeStyle = '#dfe3ec';
       ctx.setLineDash([4, 3]);
       ctx.lineWidth = 1;
@@ -350,75 +558,197 @@ class FontViewer {
       ctx.fillStyle = '#b9c0d0';
       ctx.font = '10px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('空白', size / 2, 36);
-    } else {
-      // 按字号缩放，字宽水平居中，基线按 em 框居中，保证不同字体视觉大小一致
-      const fontSize = 38;
-      const scale = fontSize / this.font.unitsPerEm;
-      const advance = (glyph.advanceWidth || this.font.unitsPerEm) * scale;
-      const x = Math.max(2, (size - advance) / 2);
-      const y = (size + fontSize * 0.76) / 2;
-
-      try {
-        const path = glyph.getPath(x, y, fontSize);
-        path.fill = '#20242e';
-        path.draw(ctx);
-      } catch (err) {
-        return null;
-      }
+      ctx.fillText(isNotdef ? 'notdef' : '空白', size / 2, 36);
+      ctx.restore();
+      return true;
     }
 
-    const wrap = document.createElement('div');
-    wrap.className = 'glyph-item';
-    wrap.title = `${char}　U+${this._hex(cp)}　点击复制`;
+    const fontSize = size * 0.594;
+    const scale = fontSize / this.font.unitsPerEm;
+    const advance = (glyph.advanceWidth || this.font.unitsPerEm) * scale;
+    const x = Math.max(2, (size - advance) / 2);
+    const y = (size + fontSize * 0.76) / 2;
 
-    const label = document.createElement('div');
-    label.className = 'glyph-char';
-    label.textContent = char;
+    try {
+      const path = glyph.getPath(x, y, fontSize);
+      path.fill = '#20242e';
+      path.draw(ctx);
+    } catch (err) {
+      ctx.restore();
+      return false;
+    }
 
-    const code = document.createElement('div');
-    code.className = 'glyph-code';
-    code.textContent = 'U+' + this._hex(cp);
+    ctx.restore();
+    return true;
+  }
 
-    wrap.appendChild(canvas);
-    wrap.appendChild(label);
-    wrap.appendChild(code);
-    wrap.addEventListener('click', () => this._copy(char, `已复制「${char}」`));
-    return wrap;
+  /* ================= 详情弹窗 ================= */
+
+  _variantGroupOf(gid) {
+    return this.variantGroups.get(this._baseName(this.glyphNames[gid] || '')) || [gid];
+  }
+
+  openDetail(cp) {
+    const gid = this.cpToGid.get(cp);
+    if (gid === undefined) return;
+
+    this.currentDetailCp = cp;
+    this.detailGlyphBox.innerHTML = '';
+    this.detailChars.innerHTML = '';
+    this.variantGrid.innerHTML = '';
+
+    this._paintMain(gid, cp);
+
+    const shared = this.glyphToCodepoints.get(gid) || [cp];
+    const group = this._variantGroupOf(gid);
+
+    this.detailTitle.textContent = shared.length > 1
+      ? shared.slice(0, 6).map((c) => String.fromCodePoint(c)).join(' / ')
+      : `「${String.fromCodePoint(cp)}」`;
+
+    this.detailSub.textContent = `U+${this._hex(cp)} · 字形名 ${this.glyphNames[gid]} · 共 ${group.length} 种写法`;
+
+    // 共用同一轮廓的字符
+    shared.forEach((c) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'char-chip' + (c === cp ? ' is-current' : '');
+      chip.innerHTML = `<span>${String.fromCodePoint(c)}</span><span class="cp">U+${this._hex(c)}</span>`;
+      if (c === cp) {
+        chip.disabled = true;
+      } else {
+        chip.addEventListener('click', () => this.openDetail(c));
+      }
+      this.detailChars.appendChild(chip);
+    });
+
+    // 写法变体
+    this.variantCount.textContent = group.length > 1 ? `${group.length} 种` : '1 种';
+    this.variantEmpty.hidden = group.length > 1;
+
+    const dpr = window.devicePixelRatio || 1;
+    let idx = 0;
+    const BATCH = 60;
+    const draw = () => {
+      const seg = group.slice(idx, idx + BATCH);
+      const frag = document.createDocumentFragment();
+      for (const g of seg) {
+        const item = document.createElement('div');
+        item.className = 'variant-item' + (g === gid ? ' is-current' : '');
+        item.title = this.glyphNames[g];
+
+        const size = 62;
+        const canvas = document.createElement('canvas');
+        canvas.width = size * dpr;
+        canvas.height = size * dpr;
+        canvas.style.width = size + 'px';
+        canvas.style.height = size + 'px';
+        this._paintGlyph(this.font.glyphs.get(g), canvas.getContext('2d'), size, dpr);
+
+        const badge = document.createElement('div');
+        badge.className = 'vb';
+        badge.textContent = this._variantLabel(this.glyphNames[g]) + (g === gid ? ' · 当前' : '');
+
+        item.appendChild(canvas);
+        item.appendChild(badge);
+        item.addEventListener('click', () => this._previewVariant(g, cp, item));
+        frag.appendChild(item);
+      }
+      this.variantGrid.appendChild(frag);
+      idx += BATCH;
+      if (idx < group.length) requestAnimationFrame(draw);
+    };
+    draw();
+
+    this.modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  _paintMain(gid, cp) {
+    this.detailGlyphBox.innerHTML = '';
+    this.detailGlyphBox.style.position = 'relative';
+
+    const dpr = window.devicePixelRatio || 1;
+    const big = document.createElement('canvas');
+    big.width = 96 * dpr;
+    big.height = 96 * dpr;
+    big.style.width = '96px';
+    big.style.height = '96px';
+    this._paintGlyph(this.font.glyphs.get(gid), big.getContext('2d'), 96, dpr);
+
+    const tag = document.createElement('div');
+    tag.className = 'preview-tag';
+    tag.textContent = this._variantLabel(this.glyphNames[gid]);
+    tag.style.cssText = 'position:absolute;right:6px;bottom:4px;font-size:10px;font-family:ui-monospace,monospace;color:#8b94a6;background:#f2f4f8;padding:1px 5px;border-radius:5px';
+
+    this.detailGlyphBox.appendChild(big);
+    this.detailGlyphBox.appendChild(tag);
+    this.detailGlyphBox.title = `点击复制「${String.fromCodePoint(cp)}」`;
+    this.detailGlyphBox.onclick = () => this._copy(String.fromCodePoint(cp), `已复制「${String.fromCodePoint(cp)}」`);
+  }
+
+  /** 点击某个写法，把它放大到左侧预览 */
+  _previewVariant(gid, cp, item) {
+    this.variantGrid.querySelectorAll('.variant-item').forEach((el) => el.classList.remove('is-current'));
+    item.classList.add('is-current');
+
+    this._paintMain(gid, cp);
+    this.detailSub.title = `正在预览：${this.glyphNames[gid]}`;
+  }
+
+  closeDetail() {
+    this.modal.hidden = true;
+    this.currentDetailCp = null;
+    document.body.style.overflow = '';
   }
 
   /* ================= 导出 ================= */
 
   exportChars() {
     if (!this.font) return;
-    const list = this._filteredCodePoints();
-    if (!list.length) {
+    const entries = this._filteredEntries();
+    if (!entries.length) {
       this.toast('当前没有可导出的字符', true);
       return;
     }
 
     const label = (this.CATEGORIES.find((c) => c.key === this.category) || {}).label || '字符';
+    const total = entries.reduce((n, e) => n + (e.type === 'cp' ? 1 : e.cps.length), 0);
+
     const head = [
       `字体：${this.fontNameEl.textContent}`,
       `文件：${this.fileName}`,
+      `视图：${this.viewMode === 'glyph' ? '按字形' : '按字符'}`,
       `筛选：${label}${this.query ? ` · 搜索 ${this.query}` : ''}`,
-      `数量：${list.length}`,
+      `数量：${total}`,
       `导出时间：${new Date().toLocaleString('zh-CN')}`,
       ''
     ].join('\n');
 
-    // 逐行「字符 + 码点」，便于人工核对
-    const body = list.map((cp) => `${String.fromCodePoint(cp)}\tU+${this._hex(cp)}`).join('\n');
+    let body;
+    if (this.viewMode === 'glyph') {
+      // 一行一个轮廓，后面列出共用该轮廓的全部字符
+      body = entries
+        .map((e) => {
+          const chars = e.cps.map((cp) => String.fromCodePoint(cp)).join(' ');
+          const codes = e.cps.map((cp) => `U+${this._hex(cp)}`).join(' ');
+          return `#${this.glyphNames[e.gid]}\t[${chars}]\t${codes}`;
+        })
+        .join('\n');
+    } else {
+      body = entries
+        .map((e) => `${String.fromCodePoint(e.cp)}\tU+${this._hex(e.cp)}\t${this.glyphNames[this.cpToGid.get(e.cp)] || ''}`)
+        .join('\n');
+    }
 
     const blob = new Blob([head + body + '\n'], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `字形清单-${label}-${list.length}字.txt`;
+    a.download = `字形清单-${this.viewMode === 'glyph' ? '按字形' : label}-${total}.txt`;
     a.click();
     URL.revokeObjectURL(url);
-
-    this.toast(`已导出 ${list.length} 个字符`);
+    this.toast(`已导出 ${total} 个字符`);
   }
 
   /* ================= 工具方法 ================= */
@@ -472,7 +802,7 @@ class FontViewer {
   /** 供外部调用：校验单个字符是否被字体支持 */
   hasChar(ch) {
     if (!this.font) return false;
-    return ch.codePointAt(0) in (this.font.tables.cmap.glyphIndexMap || {});
+    return this.cpToGid.has(ch.codePointAt(0));
   }
 }
 
