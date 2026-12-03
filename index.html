@@ -337,6 +337,88 @@
     }
     .empty-state[hidden] { display: none; }
 
+    /* ---------- 内置字体库 ---------- */
+    .lib-card { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .lib-card[hidden] { display: none; }
+    .lib-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .lib-title { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; color: var(--text-dim); }
+    .lib-title svg { width: 15px; height: 15px; color: var(--accent); }
+    .lib-title .num {
+      min-width: 20px;
+      padding: 0 6px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 11.5px;
+      font-weight: 600;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    .lib-hint { font-size: 12px; color: var(--text-mute); }
+    .lib-cats { display: flex; gap: 6px; flex-wrap: wrap; }
+    .lib-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(206px, 1fr));
+      gap: 8px;
+    }
+    .lib-item {
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #eff1f6;
+      border-radius: 10px;
+      background: #fff;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+      transition: border-color .16s ease, background .16s ease, transform .16s ease, box-shadow .16s ease;
+    }
+    .lib-item:hover { border-color: #cdd3e4; background: #fbfbff; transform: translateY(-1px); box-shadow: 0 4px 14px -8px rgba(20, 26, 40, .3); }
+    .lib-item.is-active { border-color: var(--accent); background: var(--accent-soft); }
+    .lib-item.is-loading { cursor: progress; border-color: var(--accent); }
+    .lib-name {
+      font-size: 13.5px;
+      font-weight: 560;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lib-meta {
+      font-size: 11.5px;
+      color: var(--text-mute);
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lib-flag {
+      position: absolute;
+      top: 8px; right: 8px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 9.5px;
+      line-height: 1.5;
+      opacity: 0;
+      transition: opacity .16s ease;
+    }
+    .lib-item.is-active .lib-flag { opacity: 1; }
+    .lib-bar {
+      position: absolute;
+      left: 0; bottom: 0;
+      width: var(--p, 0%);
+      height: 2px;
+      background: var(--accent);
+      transition: width .2s ease;
+    }
+    .lib-item:not(.is-loading) .lib-bar { display: none; }
+
     /* ---------- 使用提示 ---------- */
     .tips { margin-top: 14px; }
     .tips h2 {
@@ -564,12 +646,25 @@
       </svg>
     </div>
     <div class="dz-title">点击选择，或将字体文件<em>拖到这里</em></div>
-    <div class="dz-sub">支持 .ttf / .otf / .woff，也可以直接选中字体文件</div>
+    <div class="dz-sub">支持 .ttf / .otf / .woff；也可以在下方直接挑一款内置字体</div>
     <button class="btn btn-primary" id="pickBtn" type="button">选择字体文件</button>
     <div class="dz-hint">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
       文件在你的浏览器内完成解析，不会上传到任何服务器
     </div>
+  </section>
+
+  <!-- 内置字体库 -->
+  <section class="card lib-card" id="libCard" hidden>
+    <div class="lib-head">
+      <div class="lib-title">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 7h7"/><path d="M8 11h7"/></svg>
+        内置字体库 <span class="num" id="libCount">0</span>
+      </div>
+      <div class="lib-hint">点选后才下载对应字体文件，不会一次性加载全部</div>
+    </div>
+    <div class="lib-cats" id="libCats"></div>
+    <div class="lib-grid" id="libList"></div>
   </section>
 
   <!-- 结果区 -->
@@ -633,6 +728,7 @@
       <li><span class="idx">5</span><span>同一个汉字可能有多种写法（云篆、异体字库尤其常见）。点击字形可查看<span class="hi">该字的全部写法</span>，也能看到共用同一轮廓的其他字符，如「万」与「萬」。</span></li>
       <li><span class="idx">6</span><span>切到「按字形」视图，列表按<span class="hi">字形轮廓</span>去重，多个字共用一个轮廓时会合并到同一格，便于核对重复字形。</span></li>
       <li><span class="idx">7</span><span>目前支持 ttf / otf / woff；<span class="hi">woff2 需要额外的 brotli 解码</span>，暂未纳入。</span></li>
+      <li><span class="idx">8</span><span>内置字体库按<span class="hi">篆书 / 楷书 / 行草 / 金石甲骨</span>等类型分组，每款只在点选时才下载，几十 MB 的字体也只会按需读取一款。</span></li>
     </ul>
   </section>
 
@@ -661,7 +757,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="./src/font-viewer.js?v=5"></script>
+<script src="./src/font-viewer.js?v=6"></script>
 <script>
   new FontViewer({
     dropZoneId: 'dropZone',
@@ -681,6 +777,11 @@
     gridHintId: 'gridHint',
     zoomInBtnId: 'zoomInBtn',
     zoomOutBtnId: 'zoomOutBtn',
+    libCardId: 'libCard',
+    libCatsId: 'libCats',
+    libListId: 'libList',
+    libCountId: 'libCount',
+    libUrl: './fonts/fonts.json',
     emptyStateId: 'emptyState',
     exportBtnId: 'exportBtn',
     resetBtnId: 'resetBtn',

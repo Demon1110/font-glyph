@@ -23,6 +23,8 @@
 | 能力 | 说明 |
 | --- | --- |
 | 拖拽 / 选择上传 | 支持 `.ttf` `.otf` `.woff`，拖到虚线区即解析 |
+| 内置字体库 | 34 款按篆书 / 楷书 / 行草 / 金石甲骨 / 美术创意分类，点选即加载 |
+| 按需下载 | 只拉取当前选中的那一款字体，几十 MB 的书体也不会一次性加载 |
 | 字体概况 | 字形总数、可显示字符数、写法组数、汉字数、unitsPerEm |
 | 按字符浏览 | 每个 cmap 字符一格，显示字形轮廓 + 字符 + 码点 |
 | 按字形浏览 | 按轮廓去重，多个字共用一个轮廓时合并成一组 |
@@ -60,7 +62,8 @@ font-glyph/
 │   └── vendor/
 │       └── opentype.min.js         # opentype.js 1.3.4，本地托管
 ├── fonts/
-│   └── YunZhuanDuRen-Unmerged.ttf  # 示例字体（云篆度人经，SIL OFL）
+│   ├── fonts.json                  # 内置字体清单：名称、分类、字数、体积
+│   └── *.ttf / *.otf               # 内置字体文件
 ├── .github/workflows/
 │   └── pages-deploy.yml            # GitHub Pages 自动部署
 ├── LICENSE
@@ -68,6 +71,33 @@ font-glyph/
 ```
 
 `index.html` 只负责 DOM 与样式，逻辑全在 `src/font-viewer.js` 的 `FontViewer` 类里，构造函数接收一组元素 id，因此可以整体嵌到别的页面里复用。
+
+### 内置字体清单
+
+`fonts/fonts.json` 是字体库的唯一数据源，页面启动时只读这个几 KB 的清单，**不会下载任何字体文件**；用户点到某一款时，才按 `path` 去取对应文件，并用 `Content-Length` 驱动卡片底部的进度条。
+
+```json
+{
+  "categories": [
+    { "key": "zhuanshu", "label": "篆书" },
+    { "key": "kaishu", "label": "楷书" },
+    { "key": "xingcao", "label": "行草" }
+  ],
+  "fonts": [
+    {
+      "file": "方正小篆体.ttf",
+      "path": "fonts/方正小篆体.ttf",
+      "name": "方正小篆体",
+      "cat": "zhuanshu",
+      "glyphs": 8105,
+      "chars": 8097,
+      "size": 5286144
+    }
+  ]
+}
+```
+
+往 `fonts/` 加新字体时，只需在同目录补一条记录（`glyphs` / `chars` 可用 fontTools 的 `len(TTFont(p).getGlyphOrder())` 与 `len(getBestCmap())` 取），刷新页面即出现在对应分类下。清单为空或读取失败（例如用 `file://` 直接打开）时，字体库区块会自动隐藏，上传功能不受影响。
 
 ## 使用说明
 

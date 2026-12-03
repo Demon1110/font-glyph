@@ -1,0 +1,340 @@
+{
+  "categories": [
+    {
+      "key": "zhuanshu",
+      "label": "篆书"
+    },
+    {
+      "key": "lishu",
+      "label": "隶书"
+    },
+    {
+      "key": "kaishu",
+      "label": "楷书"
+    },
+    {
+      "key": "xingcao",
+      "label": "行草"
+    },
+    {
+      "key": "jiagu",
+      "label": "金石甲骨"
+    },
+    {
+      "key": "meishu",
+      "label": "美术创意"
+    },
+    {
+      "key": "qita",
+      "label": "其他"
+    }
+  ],
+  "fonts": [
+    {
+      "file": "YaYuanGuYin-1.ttf",
+      "path": "fonts/YaYuanGuYin-1.ttf",
+      "name": "雅苑古印体",
+      "cat": "zhuanshu",
+      "glyphs": 44821,
+      "chars": 45892,
+      "size": 22619492
+    },
+    {
+      "file": "白舟篆書教漢.ttf",
+      "path": "fonts/白舟篆書教漢.ttf",
+      "name": "白舟篆書教漢",
+      "cat": "zhuanshu",
+      "glyphs": 15572,
+      "chars": 14963,
+      "size": 830880
+    },
+    {
+      "file": "金梅印篆九宫空心.ttf",
+      "path": "fonts/金梅印篆九宫空心.ttf",
+      "name": "金梅印篆九宫空心",
+      "cat": "zhuanshu",
+      "glyphs": 14790,
+      "chars": 14781,
+      "size": 10758112
+    },
+    {
+      "file": "AaMeiRenZhuan（JianFan）-2.ttf",
+      "path": "fonts/AaMeiRenZhuan（JianFan）-2.ttf",
+      "name": "Aa 美人篆（简繁）",
+      "cat": "zhuanshu",
+      "glyphs": 10112,
+      "chars": 10114,
+      "size": 7336648
+    },
+    {
+      "file": "字魂游龙篆书.ttf",
+      "path": "fonts/字魂游龙篆书.ttf",
+      "name": "字魂游龙篆书",
+      "cat": "zhuanshu",
+      "glyphs": 10040,
+      "chars": 10017,
+      "size": 24017088
+    },
+    {
+      "file": "方正小篆体.ttf",
+      "path": "fonts/方正小篆体.ttf",
+      "name": "方正小篆体",
+      "cat": "zhuanshu",
+      "glyphs": 8105,
+      "chars": 8097,
+      "size": 5286144
+    },
+    {
+      "file": "新唐人简篆体.ttf",
+      "path": "fonts/新唐人简篆体.ttf",
+      "name": "新唐人简篆体",
+      "cat": "zhuanshu",
+      "glyphs": 8815,
+      "chars": 7939,
+      "size": 3873016
+    },
+    {
+      "file": "SanJiXiaoZhuanJian-2.ttf",
+      "path": "fonts/SanJiXiaoZhuanJian-2.ttf",
+      "name": "三极小篆简",
+      "cat": "zhuanshu",
+      "glyphs": 7736,
+      "chars": 7723,
+      "size": 5480880
+    },
+    {
+      "file": "HanYiWaWaZhuanJian-1.ttf",
+      "path": "fonts/HanYiWaWaZhuanJian-1.ttf",
+      "name": "汉仪娃娃篆简",
+      "cat": "zhuanshu",
+      "glyphs": 8599,
+      "chars": 7647,
+      "size": 4712676
+    },
+    {
+      "file": "汉仪篆书繁.ttf",
+      "path": "fonts/汉仪篆书繁.ttf",
+      "name": "汉仪篆书繁",
+      "cat": "zhuanshu",
+      "glyphs": 7967,
+      "chars": 7647,
+      "size": 5370864
+    },
+    {
+      "file": "WenDaoShuiYunZhuan-2.ttf",
+      "path": "fonts/WenDaoShuiYunZhuan-2.ttf",
+      "name": "问道水云篆",
+      "cat": "zhuanshu",
+      "glyphs": 7590,
+      "chars": 7584,
+      "size": 4004544
+    },
+    {
+      "file": "YiShanBeiZhuanTi-2.ttf",
+      "path": "fonts/YiShanBeiZhuanTi-2.ttf",
+      "name": "峄山碑篆体",
+      "cat": "zhuanshu",
+      "glyphs": 3850,
+      "chars": 3850,
+      "size": 4891916
+    },
+    {
+      "file": "YunZhuanDuRen-Unmerged.ttf",
+      "path": "fonts/YunZhuanDuRen-Unmerged.ttf",
+      "name": "雲篆度人經（未合併）",
+      "cat": "zhuanshu",
+      "glyphs": 4618,
+      "chars": 1211,
+      "size": 4718052
+    },
+    {
+      "file": "AaCuiZhuXianHe-ShouJinShu-2.ttf",
+      "path": "fonts/AaCuiZhuXianHe-ShouJinShu-2.ttf",
+      "name": "萃竹仙鹤瘦金书",
+      "cat": "kaishu",
+      "glyphs": 22060,
+      "chars": 22062,
+      "size": 15870300
+    },
+    {
+      "file": "AaSongHuiZongGuoBaoShouJinShu-2.ttf",
+      "path": "fonts/AaSongHuiZongGuoBaoShouJinShu-2.ttf",
+      "name": "宋徽宗国宝瘦金书",
+      "cat": "kaishu",
+      "glyphs": 22049,
+      "chars": 22050,
+      "size": 15252828
+    },
+    {
+      "file": "WangHanZongZhengYanKaiYiZhongDingShanLin-1.ttf",
+      "path": "fonts/WangHanZongZhengYanKaiYiZhongDingShanLin-1.ttf",
+      "name": "王漢宗正顏楷 · 鐘鼎山林",
+      "cat": "kaishu",
+      "glyphs": 14148,
+      "chars": 13969,
+      "size": 8391529
+    },
+    {
+      "file": "HengShanMaoBiCaoShu-2.ttf",
+      "path": "fonts/HengShanMaoBiCaoShu-2.ttf",
+      "name": "衡山毛笔草书",
+      "cat": "xingcao",
+      "glyphs": 15563,
+      "chars": 14963,
+      "size": 5868932
+    },
+    {
+      "file": "DaMengLuoShenFu-Regular-2.ttf",
+      "path": "fonts/DaMengLuoShenFu-Regular-2.ttf",
+      "name": "大梦洛神赋",
+      "cat": "xingcao",
+      "glyphs": 11286,
+      "chars": 11290,
+      "size": 4942428
+    },
+    {
+      "file": "字小魂沧浪行楷.ttf",
+      "path": "fonts/字小魂沧浪行楷.ttf",
+      "name": "字小魂沧浪行楷",
+      "cat": "xingcao",
+      "glyphs": 10822,
+      "chars": 10793,
+      "size": 10249572
+    },
+    {
+      "file": "字小魂丹青行书.ttf",
+      "path": "fonts/字小魂丹青行书.ttf",
+      "name": "字小魂丹青行书",
+      "cat": "xingcao",
+      "glyphs": 10726,
+      "chars": 10700,
+      "size": 13462788
+    },
+    {
+      "file": "XiaoDouDaoMoMoZhiCaoShuJian-2.otf",
+      "path": "fonts/XiaoDouDaoMoMoZhiCaoShuJian-2.otf",
+      "name": "小豆岛默默之草书简",
+      "cat": "xingcao",
+      "glyphs": 7713,
+      "chars": 7811,
+      "size": 3157936
+    },
+    {
+      "file": "ZhongYingLiHeTieShanYingBiXingKai-1.ttf",
+      "path": "fonts/ZhongYingLiHeTieShanYingBiXingKai-1.ttf",
+      "name": "中英隶合铁山硬笔行楷",
+      "cat": "xingcao",
+      "glyphs": 7759,
+      "chars": 7757,
+      "size": 9388420
+    },
+    {
+      "file": "GuoFengMuLanXingShuJianTi-2.ttf",
+      "path": "fonts/GuoFengMuLanXingShuJianTi-2.ttf",
+      "name": "国风木兰行书简",
+      "cat": "xingcao",
+      "glyphs": 6893,
+      "chars": 6893,
+      "size": 42210228
+    },
+    {
+      "file": "LiXuKeShuFa-1.ttf",
+      "path": "fonts/LiXuKeShuFa-1.ttf",
+      "name": "李旭科书法",
+      "cat": "xingcao",
+      "glyphs": 4806,
+      "chars": 4741,
+      "size": 3353264
+    },
+    {
+      "file": "BeiShiDaJiaGuWenZiTi-1.ttf",
+      "path": "fonts/BeiShiDaJiaGuWenZiTi-1.ttf",
+      "name": "北师大甲骨文",
+      "cat": "jiagu",
+      "glyphs": 19661,
+      "chars": 8413,
+      "size": 1984156
+    },
+    {
+      "file": "I-Ngaan-2.ttf",
+      "path": "fonts/I-Ngaan-2.ttf",
+      "name": "I.Ngaan 手写",
+      "cat": "meishu",
+      "glyphs": 14633,
+      "chars": 14471,
+      "size": 8953760
+    },
+    {
+      "file": "AaXuanYuanTi-2.ttf",
+      "path": "fonts/AaXuanYuanTi-2.ttf",
+      "name": "Aa 轩辕体",
+      "cat": "meishu",
+      "glyphs": 10935,
+      "chars": 10909,
+      "size": 7651600
+    },
+    {
+      "file": "QingNiaoHuaGuangFanWeiTi-2.ttf",
+      "path": "fonts/QingNiaoHuaGuangFanWeiTi-2.ttf",
+      "name": "青鸟华光范围体",
+      "cat": "meishu",
+      "glyphs": 8686,
+      "chars": 8684,
+      "size": 4673284
+    },
+    {
+      "file": "字魂精灵体.ttf",
+      "path": "fonts/字魂精灵体.ttf",
+      "name": "字魂精灵体",
+      "cat": "meishu",
+      "glyphs": 7763,
+      "chars": 7740,
+      "size": 10028348
+    },
+    {
+      "file": "FenPinYinTi-2.ttf",
+      "path": "fonts/FenPinYinTi-2.ttf",
+      "name": "粉拼饮体",
+      "cat": "meishu",
+      "glyphs": 7841,
+      "chars": 7714,
+      "size": 7867276
+    },
+    {
+      "file": "No.300-ShangShouGuHuangTi-2.ttf",
+      "path": "fonts/No.300-ShangShouGuHuangTi-2.ttf",
+      "name": "上古枯皇体",
+      "cat": "meishu",
+      "glyphs": 7569,
+      "chars": 7566,
+      "size": 4890264
+    },
+    {
+      "file": "FanMaiXiYangRiGuang-2.ttf",
+      "path": "fonts/FanMaiXiYangRiGuang-2.ttf",
+      "name": "泛麦夕阳日光",
+      "cat": "meishu",
+      "glyphs": 7291,
+      "chars": 7148,
+      "size": 5820608
+    },
+    {
+      "file": "PingFangBeiBanChuanDianXianTianZiGeZiTi-2.ttf",
+      "path": "fonts/PingFangBeiBanChuanDianXianTianZiGeZiTi-2.ttf",
+      "name": "平方北半川点线田字格",
+      "cat": "meishu",
+      "glyphs": 3882,
+      "chars": 3883,
+      "size": 21144680
+    },
+    {
+      "file": "Shunju-tsu-kyoiku-2.otf",
+      "path": "fonts/Shunju-tsu-kyoiku-2.otf",
+      "name": "Shunju 教育汉字（日）",
+      "cat": "qita",
+      "glyphs": 9354,
+      "chars": 8207,
+      "size": 722624
+    }
+  ]
+}

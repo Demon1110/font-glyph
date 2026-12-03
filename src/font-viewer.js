@@ -44,9 +44,21 @@ class FontViewer {
     this.variantEmpty = byId('variantEmptyId');
     this.toastEl = byId('toastId');
 
+    // 内置字体库
+    this.libCard = byId('libCardId');
+    this.libCatsEl = byId('libCatsId');
+    this.libListEl = byId('libListId');
+    this.libCountEl = byId('libCountId');
+    this.libUrl = opts.libUrl || './fonts/fonts.json';
+
     this.font = null;
+    this.fontLabel = '';
     this.fileName = '';
     this.fileSize = 0;
+    this.libData = null;
+    this.libCat = 'all';
+    this.activeFontPath = '';
+    this._libLoading = false;
     this.allCodePoints = [];            // 全部可显示码点
     this.glyphNames = [];               // 字形索引 -> 字形名
     this.variantGroups = new Map();     // 基名 -> 字形索引数组（同一字的多种写法）
@@ -156,42 +168,96 @@ class FontViewer {
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.closeDetail();
     });
+
+    this._initLibrary();
   }
 
   /* ================= 加载字体 ================= */
 
   async loadFile(file) {
     const ext = (file.name.split('.').pop() || '').toLowerCase();
-    if (!['ttf', 'otf', 'woff'].includes(ext)) {
-      if (ext === 'woff2') {
-        this.toast('woff2 需要 brotli 解码支持，暂未纳入，请提供 ttf / otf / woff', true);
-      } else {
-        this.toast(`不支持的文件类型：.${ext}`, true);
-      }
-      return;
-    }
+    if (!this._checkExt(ext)) return;
 
     this.toast('正在解析字体…');
     const buffer = await file.arrayBuffer();
+    this.activeFontPath = '';
+    this._syncLibActive();
+    this._applyFont(buffer, { fileName: file.name, fileSize: file.size, label: '' });
+  }
 
+  /** 读取内置字体：只有用户点了某一款，才会去下载对应的字体文件 */
+  async loadBuiltin(entry) {
+    if (this._libLoading) {
+      this.toast('正在加载另一款字体，请稍候');
+      return;
+    }
+    if (this.activeFontPath === entry.path && this.font) {
+      this.toast(`「${entry.name}」已经加载`);
+      return;
+    }
+
+    const ext = (entry.file.split('.').pop() || '').toLowerCase();
+    if (!this._checkExt(ext)) return;
+
+    this._libLoading = true;
+    const el = this.libListEl.querySelector(`[data-path="${CSS.escape(entry.path)}"]`);
+    if (el) {
+      el.classList.add('is-loading');
+      el.style.setProperty('--p', '0%');
+    }
+    this.toast(`正在加载「${entry.name}」 ${this._size(entry.size)}…`);
+
+    try {
+      const buffer = await this._fetchBuffer(entry.path, (ratio) => {
+        if (el) el.style.setProperty('--p', `${Math.round(ratio * 100)}%`);
+      });
+      this.activeFontPath = entry.path;
+      this._applyFont(buffer, { fileName: entry.file, fileSize: entry.size, label: entry.name });
+      this.panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) {
+      this.toast(`字体下载失败：${err.message}`, true);
+    } finally {
+      this._libLoading = false;
+      if (el) {
+        el.classList.remove('is-loading');
+        el.style.removeProperty('--p');
+      }
+      this._syncLibActive();
+    }
+  }
+
+  _checkExt(ext) {
+    if (['ttf', 'otf', 'woff'].includes(ext)) return true;
+    if (ext === 'woff2') {
+      this.toast('woff2 需要 brotli 解码支持，暂未纳入，请提供 ttf / otf / woff', true);
+    } else {
+      this.toast(`不支持的文件类型：.${ext}`, true);
+    }
+    return false;
+  }
+
+  /** 把已读入的字节流解析成字体并刷新整个界面 */
+  _applyFont(buffer, meta) {
     let font;
     try {
       font = opentype.parse(buffer);
     } catch (err) {
       this.toast(`解析失败：${err.message}`, true);
-      return;
+      return false;
     }
 
     this.font = font;
-    this.fileName = file.name;
-    this.fileSize = file.size;
+    this.fontLabel = meta.label || '';
+    this.fileName = meta.fileName;
+    this.fileSize = meta.fileSize;
     this.allCodePoints = Object.keys(font.tables.cmap.glyphIndexMap || {})
       .map(Number)
       .sort((a, b) => a - b);
 
     if (!this.allCodePoints.length) {
+      this.font = null;
       this.toast('该字体没有可用的字符映射（cmap 为空）', true);
-      return;
+      return false;
     }
 
     this._buildIndexes();
@@ -206,7 +272,8 @@ class FontViewer {
     this._renderFilters();
     this.panel.hidden = false;
     this.renderGrid();
-    this.toast(`已加载：${this.allCodePoints.length} 个字符 / ${this.font.glyphs.length} 个字形`);
+    this.toast(`${meta.label ? `已加载「${meta.label}」：` : '已加载：'}${this.allCodePoints.length} 个字符 / ${font.glyphs.length} 个字形`);
+    return true;
   }
 
   /** 建立字形名、变体分组、字形与码点的双向索引 */
@@ -266,14 +333,138 @@ class FontViewer {
 
   reset() {
     this.font = null;
+    this.fontLabel = '';
     this.allCodePoints = [];
     this.panel.hidden = true;
     this.gridEl.innerHTML = '';
     this.searchInput.value = '';
     this.query = '';
     this.searchTip.hidden = true;
+    this.activeFontPath = '';
+    this._syncLibActive();
     this.closeDetail();
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  /* ================= 内置字体库 ================= */
+
+  /** 只取一份很小的清单（几 KB），字体文件本身等点击后才下载 */
+  async _initLibrary() {
+    if (!this.libCard) return;
+    try {
+      const res = await fetch(this.libUrl, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || !Array.isArray(data.fonts) || !data.fonts.length) throw new Error('清单为空');
+      this.libData = data;
+      this.libCard.hidden = false;
+      if (this.libCountEl) this.libCountEl.textContent = data.fonts.length;
+      this._renderLibCats();
+      this._renderLibList();
+    } catch (err) {
+      // 本地 file:// 打开时拿不到清单是正常现象，静默降级为「只用上传」
+      this.libCard.hidden = true;
+    }
+  }
+
+  _libCategories() {
+    const cats = ((this.libData && this.libData.categories) || []).filter((c) =>
+      this.libData.fonts.some((f) => f.cat === c.key)
+    );
+    const total = this.libData ? this.libData.fonts.length : 0;
+    return [{ key: 'all', label: '全部', count: total }].concat(
+      cats.map((c) => ({
+        key: c.key,
+        label: c.label,
+        count: this.libData.fonts.filter((f) => f.cat === c.key).length
+      }))
+    );
+  }
+
+  _renderLibCats() {
+    if (!this.libCatsEl) return;
+    this.libCatsEl.innerHTML = this._libCategories()
+      .map((c) => `<button class="chip${c.key === this.libCat ? ' is-active' : ''}" type="button" data-key="${c.key}">${c.label}<span class="cnt">${c.count}</span></button>`)
+      .join('');
+    this.libCatsEl.querySelectorAll('.chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        this.libCat = chip.dataset.key;
+        this.libCatsEl.querySelectorAll('.chip').forEach((el) => el.classList.toggle('is-active', el === chip));
+        this._renderLibList();
+      });
+    });
+  }
+
+  _libFonts() {
+    if (!this.libData) return [];
+    return this.libCat === 'all'
+      ? this.libData.fonts
+      : this.libData.fonts.filter((f) => f.cat === this.libCat);
+  }
+
+  _renderLibList() {
+    if (!this.libListEl) return;
+    const list = this._libFonts();
+    const catLabel = (key) => {
+      const c = this._libCategories().find((x) => x.key === key);
+      return c ? c.label : '';
+    };
+
+    const frag = document.createDocumentFragment();
+    list.forEach((f) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'lib-item';
+      item.dataset.path = f.path;
+      item.title = `${f.name}　${f.file}`;
+      item.innerHTML = `
+        <span class="lib-name">${f.name}</span>
+        <span class="lib-meta">${catLabel(f.cat)} · ${f.chars.toLocaleString('en-US')} 字 · ${this._size(f.size)}</span>
+        <span class="lib-flag">已加载</span>
+        <i class="lib-bar"></i>`;
+      item.addEventListener('click', () => this.loadBuiltin(f));
+      frag.appendChild(item);
+    });
+    this.libListEl.innerHTML = '';
+    this.libListEl.appendChild(frag);
+    this._syncLibActive();
+  }
+
+  _syncLibActive() {
+    if (!this.libListEl) return;
+    this.libListEl.querySelectorAll('.lib-item').forEach((el) => {
+      el.classList.toggle('is-active', !!this.activeFontPath && el.dataset.path === this.activeFontPath);
+    });
+  }
+
+  /** 带进度地取字体文件；不支持流式响应时退化为普通 arrayBuffer */
+  async _fetchBuffer(path, onProgress) {
+    const url = new URL(path, location.href).href;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const total = Number(res.headers.get('content-length')) || 0;
+    if (!res.body || !total || !onProgress) {
+      return res.arrayBuffer();
+    }
+
+    const reader = res.body.getReader();
+    const chunks = [];
+    let received = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.length;
+      onProgress(Math.min(1, received / total));
+    }
+    const out = new Uint8Array(received);
+    let offset = 0;
+    chunks.forEach((c) => {
+      out.set(c, offset);
+      offset += c.length;
+    });
+    return out.buffer;
   }
 
   setView(mode, silent) {
@@ -292,10 +483,11 @@ class FontViewer {
 
   _renderFontInfo() {
     const { names, unitsPerEm, glyphs } = this.font;
-    const name =
+    const embedded =
       (names.fullName && (names.fullName.zh || names.fullName.en)) ||
       (names.fontFamily && (names.fontFamily.zh || names.fontFamily.en)) ||
-      this.fileName;
+      '';
+    const name = this.fontLabel || embedded || this.fileName;
 
     this.fontNameEl.textContent = name;
     this.fontNameEl.title = name;
