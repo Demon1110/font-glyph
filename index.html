@@ -338,87 +338,47 @@
     .empty-state[hidden] { display: none; }
 
     /* ---------- 内置字体库 ---------- */
-    .lib-card { margin-top: 14px; display: flex; flex-direction: column; gap: 12px; }
-    .lib-card[hidden] { display: none; }
-    .lib-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .lib-title { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; color: var(--text-dim); }
-    .lib-title svg { width: 15px; height: 15px; color: var(--accent); }
-    .lib-title .num {
-      min-width: 20px;
-      padding: 0 6px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-size: 11.5px;
-      font-weight: 600;
-      text-align: center;
-      font-variant-numeric: tabular-nums;
-    }
-    .lib-hint { font-size: 12px; color: var(--text-mute); }
-    .lib-cats { display: flex; gap: 6px; flex-wrap: wrap; }
-    .lib-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(206px, 1fr));
-      gap: 8px;
-    }
-    .lib-item {
-      position: relative;
-      overflow: hidden;
+    /* ---------- 内置字体库 ---------- */
+    .lib-card {
+      margin-top: 14px;
       display: flex;
-      flex-direction: column;
-      gap: 3px;
-      width: 100%;
-      padding: 10px 12px;
-      border: 1px solid #eff1f6;
-      border-radius: 10px;
-      background: #fff;
-      font-family: inherit;
-      text-align: left;
-      cursor: pointer;
-      transition: border-color .16s ease, background .16s ease, transform .16s ease, box-shadow .16s ease;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
     }
-    .lib-item:hover { border-color: #cdd3e4; background: #fbfbff; transform: translateY(-1px); box-shadow: 0 4px 14px -8px rgba(20, 26, 40, .3); }
-    .lib-item.is-active { border-color: var(--accent); background: var(--accent-soft); }
-    .lib-item.is-loading { cursor: progress; border-color: var(--accent); }
-    .lib-name {
-      font-size: 13.5px;
-      font-weight: 560;
+    .lib-card[hidden] { display: none; }
+    .lib-title { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 600; color: var(--text-dim); white-space: nowrap; }
+    .lib-title svg { width: 15px; height: 15px; color: var(--accent); }
+    .lib-picker { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+    .lib-select {
+      flex: 0 1 380px;
+      min-width: 200px;
+      max-width: 100%;
+      height: 34px;
+      padding: 0 30px 0 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398a1b0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center / 13px;
       color: var(--text);
-      overflow: hidden;
+      font-family: inherit;
+      font-size: 13px;
       text-overflow: ellipsis;
-      white-space: nowrap;
+      cursor: pointer;
+      appearance: none;
+      -webkit-appearance: none;
+      transition: border-color .16s ease, box-shadow .16s ease;
     }
-    .lib-meta {
-      font-size: 11.5px;
-      color: var(--text-mute);
-      font-variant-numeric: tabular-nums;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .lib-flag {
-      position: absolute;
-      top: 8px; right: 8px;
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: var(--accent);
-      color: #fff;
-      font-size: 9.5px;
-      line-height: 1.5;
-      opacity: 0;
-      transition: opacity .16s ease;
-    }
-    .lib-item.is-active .lib-flag { opacity: 1; }
-    .lib-bar {
-      position: absolute;
-      left: 0; bottom: 0;
-      width: var(--p, 0%);
-      height: 2px;
-      background: var(--accent);
-      transition: width .2s ease;
-    }
-    .lib-item:not(.is-loading) .lib-bar { display: none; }
+    .lib-select:hover { border-color: #b9c0d4; }
+    .lib-select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(76, 92, 245, .12); }
+    .lib-select:disabled { background-color: #f7f8fb; color: var(--text-mute); cursor: progress; }
+    .lib-state { font-size: 12px; color: var(--text-mute); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .lib-state.is-done { color: #15803d; }
+    .lib-state.is-error { color: var(--err); }
+    .lib-hint { margin-left: auto; font-size: 12px; color: var(--text-mute); white-space: nowrap; }
 
+    @media (max-width: 720px) {
+      .lib-hint { display: none; }
+    }
     /* ---------- 使用提示 ---------- */
     .tips { margin-top: 14px; }
     .tips h2 {
@@ -662,15 +622,15 @@
 
   <!-- 内置字体库 -->
   <section class="card lib-card" id="libCard" hidden>
-    <div class="lib-head">
-      <div class="lib-title">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 7h7"/><path d="M8 11h7"/></svg>
-        内置字体库 <span class="num" id="libCount">0</span>
-      </div>
-      <div class="lib-hint">点选后才下载对应字体文件，不会一次性加载全部</div>
+    <div class="lib-title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M8 7h7"/><path d="M8 11h7"/></svg>
+      内置字体库
     </div>
-    <div class="lib-cats" id="libCats"></div>
-    <div class="lib-grid" id="libList"></div>
+    <div class="lib-picker">
+      <select id="libSelect" class="lib-select" aria-label="选择内置字体"></select>
+      <span class="lib-state" id="libState"></span>
+    </div>
+    <div class="lib-hint" id="libHint"></div>
   </section>
 
   <!-- 结果区 -->
@@ -734,7 +694,7 @@
       <li><span class="idx">5</span><span>同一个汉字可能有多种写法（云篆、异体字库尤其常见）。点击字形可查看<span class="hi">该字的全部写法</span>，也能看到共用同一轮廓的其他字符，如「万」与「萬」。</span></li>
       <li><span class="idx">6</span><span>切到「按字形」视图，列表按<span class="hi">字形轮廓</span>去重，多个字共用一个轮廓时会合并到同一格，便于核对重复字形。</span></li>
       <li><span class="idx">7</span><span>目前支持 ttf / otf / woff；<span class="hi">woff2 需要额外的 brotli 解码</span>，暂未纳入。</span></li>
-      <li><span class="idx">8</span><span>内置字体库按<span class="hi">篆书 / 楷书 / 行草 / 金石甲骨</span>等类型分组，每款只在点选时才下载，几十 MB 的字体也只会按需读取一款。</span></li>
+      <li><span class="idx">8</span><span>内置字体库收在<span class="hi">一个下拉框</span>里，按篆书 / 楷书 / 行草 / 金石甲骨等书体分组，每款只在选中时才下载。</span></li>
     </ul>
   </section>
 
@@ -763,7 +723,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="./src/font-viewer.js?v=6"></script>
+<script src="./src/font-viewer.js?v=7"></script>
 <script>
   new FontViewer({
     dropZoneId: 'dropZone',
@@ -784,9 +744,9 @@
     zoomInBtnId: 'zoomInBtn',
     zoomOutBtnId: 'zoomOutBtn',
     libCardId: 'libCard',
-    libCatsId: 'libCats',
-    libListId: 'libList',
-    libCountId: 'libCount',
+    libSelectId: 'libSelect',
+    libStateId: 'libState',
+    libHintId: 'libHint',
     libUrl: './fonts/fonts.json',
     emptyStateId: 'emptyState',
     exportBtnId: 'exportBtn',
