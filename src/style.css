@@ -200,6 +200,17 @@
     .chip:hover { border-color: var(--accent); color: var(--accent); }
     .chip.is-active { background: var(--accent); border-color: var(--accent); color: #fff; }
     .chip .cnt { font-size: 11px; opacity: .72; font-variant-numeric: tabular-nums; }
+    /* 隐藏空字形开关：未开启时只是普通 chip，开启后实心 */
+    .chip.toggle { margin-left: auto; }
+    .chip.toggle::before {
+      content: '';
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      border: 1px solid currentColor;
+      opacity: .55;
+    }
+    .chip.toggle.is-active::before { background: currentColor; opacity: .9; }
+    .stat.is-pending .stat-num { color: var(--text-mute); }
 
     .search-wrap { position: relative; flex: 1 1 260px; min-width: 200px; }
     .search-wrap svg {
@@ -326,6 +337,27 @@
       letter-spacing: .2px;
     }
     .glyph-item canvas { display: block; }
+    /* 空字形：cmap 里有这个码点，但字体没画轮廓。淡灰底 + 虚线框 + 角标，和真字形一眼分得开 */
+    .glyph-item.is-blank {
+      background: #f6f7fa;
+      border-style: dashed;
+      border-color: #dde1ea;
+    }
+    .glyph-item.is-blank:hover {
+      background: #f2f4f9;
+      border-color: #c8cfdd;
+    }
+    .glyph-item.is-blank .glyph-char { color: #aeb6c6; }
+    .glyph-item.is-blank .glyph-code { color: #c3c9d6; }
+    .glyph-item.is-blank::after {
+      content: '空';
+      position: absolute;
+      top: 3px; left: 5px;
+      font-size: 9px;
+      line-height: 1.4;
+      color: #b3bacb;
+      letter-spacing: .5px;
+    }
     .glyph-char {
       max-width: 100%;
       font-size: var(--tile-font, 12px);

@@ -21,6 +21,7 @@ class FontViewer {
     this.statsEl = byId('statsId');
     this.viewSwitch = byId('viewSwitchId');
     this.filtersEl = byId('filtersId');
+    this.hideBlankBtn = byId('hideBlankId');
     this.searchInput = byId('searchInputId');
     this.searchTip = byId('searchTipId');
     this.gridEl = byId('gridId');
@@ -64,6 +65,11 @@ class FontViewer {
     this.variantGroups = new Map();     // 基名 -> 字形索引数组（同一字的多种写法）
     this.glyphToCodepoints = new Map(); // 字形索引 -> 码点数组（共用轮廓时长度 > 1）
     this.cpToGid = new Map();           // 码点 -> 字形索引
+    // 空字形判定：cmap 里有映射不等于真有笔画，不少字体用空白字形占位凑覆盖率
+    this._blankCache = new Map();       // gid -> 是否空（true = 没有轮廓）
+    this._scan = null;                  // 后台统计任务
+    this._scanToken = 0;
+    this.hideBlank = false;             // 是否隐藏空字形
     this.category = 'all';
     this.query = '';
     this.viewMode = 'char';
@@ -155,6 +161,9 @@ class FontViewer {
       this._syncChips();
       this.renderGrid();
     });
+
+    // 隐藏空字形
+    this.hideBlankBtn.addEventListener('click', () => this._toggleHideBlank());
 
     // 搜索 / 字符校验
     let timer = null;
@@ -295,6 +304,10 @@ class FontViewer {
 
     this.font = font;
     this._entriesCache = null;
+    this._blankCache = new Map();
+    this._scan = null;
+    this.hideBlank = false;
+    this._syncHideBlank();
     this.fontLabel = meta.label || '';
     this.fileName = meta.fileName;
     this.fileSize = meta.fileSize;
@@ -318,6 +331,7 @@ class FontViewer {
 
     this._renderFontInfo();
     this._renderFilters();
+    this._startBlankScan();
     this.panel.hidden = false;
     this.renderGrid();
     this.toast(`${meta.label ? `已加载「${meta.label}」：` : '已加载：'}${this.allCodePoints.length} 个字符 / ${font.glyphs.length} 个字形`);
@@ -362,6 +376,124 @@ class FontViewer {
     for (const arr of this.glyphToCodepoints.values()) arr.sort((a, b) => a - b);
   }
 
+  /* ================= 空字形判定 =================
+   * 很多中文字体（尤其中日老字库）cmap 里挂了几万个码点，但大部分指向没有轮廓的
+   * 空白字形，纯粹为了“看起来覆盖了这么多字”。判空只能看轮廓，不能看映射。
+   */
+
+  /** 单个字形是否有笔画，带缓存 */
+  _isBlankGid(gid) {
+    const hit = this._blankCache.get(gid);
+    if (hit !== undefined) return hit;
+
+    let blank = true;
+    const g = this.font && this.font.glyphs.get(gid);
+    if (g && g.index !== 0) {
+      try {
+        const p = g.path && g.path.commands ? g.path : g.getPath(0, 0, this.font.unitsPerEm);
+        blank = !p.commands || p.commands.length === 0;
+      } catch (err) {
+        blank = true;
+      }
+    }
+    this._blankCache.set(gid, blank);
+    return blank;
+  }
+
+  _isBlankEntry(e) {
+    const gid = e.type === 'cp' ? this.cpToGid.get(e.cp) : e.gid;
+    return gid === undefined ? true : this._isBlankGid(gid);
+  }
+
+  /**
+   * 后台把全部字形过一遍，算「有字形 / 空占位」。
+   * 大字体每个字形要取一次路径，全程同步会把主线程按住一秒，所以按时间片跑。
+   */
+  _startBlankScan() {
+    const token = ++this._scanToken;
+    const gids = Array.from(this.glyphToCodepoints.keys());
+    const scan = { token, gids, i: 0, done: false, raf: 0 };
+    this._scan = scan;
+
+    // 先同步算一小批，让统计条不至于一上来全是省略号
+    const head = Math.min(gids.length, 600);
+    while (scan.i < head) this._isBlankGid(gids[scan.i++]);
+    this._renderFontInfo();
+
+    const step = (deadline) => {
+      if (token !== this._scanToken) return;
+      scan.raf = 0;
+      const budget = deadline && deadline.timeRemaining ? deadline.timeRemaining() : 8;
+      const start = performance.now();
+      // 至少前进一格，避免 timeRemaining=0 时死循环
+      do {
+        this._isBlankGid(scan.gids[scan.i++]);
+      } while (scan.i < scan.gids.length && performance.now() - start < Math.max(4, budget));
+
+      if (scan.i < scan.gids.length) {
+        scan.raf = this._idle(step);
+      } else {
+        scan.done = true;
+        this._renderFontInfo();
+      }
+    };
+    scan.raf = this._idle(step);
+    return scan;
+  }
+
+  /** 空闲回调，没有 requestIdleCallback 就退化成 setTimeout */
+  _idle(fn) {
+    if (window.requestIdleCallback) return window.requestIdleCallback(fn, { timeout: 400 });
+    return setTimeout(() => fn(null), 24);
+  }
+
+  /** 等统计跑完：点开关时补算剩余部分（只在用户赶在统计完成前点击时才会阻塞） */
+  _finishBlankScan() {
+    const scan = this._scan;
+    if (!scan || scan.done) return;
+    if (scan.raf) {
+      if (window.cancelIdleCallback) window.cancelIdleCallback(scan.raf);
+      else clearTimeout(scan.raf);
+      scan.raf = 0;
+    }
+    while (scan.i < scan.gids.length) this._isBlankGid(scan.gids[scan.i++]);
+    scan.done = true;
+    this._renderFontInfo();
+  }
+
+  /** 有字形 / 空占位 / 有字形的汉字数；统计未完成时返回 null */
+  _blankStats() {
+    if (!this._scan || !this._scan.done) return null;
+    let real = 0;
+    let blank = 0;
+    let cjk = 0;
+    for (const cp of this.allCodePoints) {
+      const gid = this.cpToGid.get(cp);
+      if (gid === undefined || this._isBlankGid(gid)) blank++;
+      else {
+        real++;
+        if (this._isCJK(cp)) cjk++;
+      }
+    }
+    return { real, blank, cjk };
+  }
+
+  _toggleHideBlank() {
+    const next = !this.hideBlank;
+    if (next && this._scan && !this._scan.done) {
+      this.toast('正在统计空字形，稍等一下…');
+      this._finishBlankScan();
+    }
+    this.hideBlank = next;
+    this._syncHideBlank();
+    this.renderGrid();
+  }
+
+  _syncHideBlank() {
+    this.hideBlankBtn.setAttribute('aria-pressed', this.hideBlank ? 'true' : 'false');
+    this.hideBlankBtn.classList.toggle('is-active', this.hideBlank);
+  }
+
   /** 去掉变体后缀，得到「同一字」的基名：uni4E00.v06 -> uni4E00 */
   _baseName(name) {
     let base = name;
@@ -382,6 +514,11 @@ class FontViewer {
   reset() {
     this.font = null;
     this._entriesCache = null;
+    this._blankCache = new Map();
+    this._scan = null;
+    this._scanToken++;
+    this.hideBlank = false;
+    this._syncHideBlank();
     this.fontLabel = '';
     this.allCodePoints = [];
     this.panel.hidden = true;
@@ -545,16 +682,18 @@ class FontViewer {
     this.fontNameEl.title = name;
     this.fontFileEl.textContent = `${this.fileName} · ${this._size(this.fileSize)}`;
 
-    const cjk = this.allCodePoints.filter((cp) => this._isCJK(cp)).length;
+    const bs = this._blankStats();
     const stats = [
-      { num: glyphs.length, label: '字形总数' },
-      { num: this.allCodePoints.length, label: '可显示字符' },
-      { num: this.variantGroups.size, label: '写法组' },
-      { num: cjk, label: '汉字' },
-      { num: unitsPerEm, label: 'units / em' }
+      { num: glyphs.length, label: '字形总数', tip: '字体里的字形个数，含大量没有字符映射的备用字形' },
+      { num: bs ? bs.real : '…', label: '有字形', tip: '既有字符映射、又有真实轮廓的码点数' },
+      { num: bs ? bs.blank : '…', label: '空占位', tip: '有字符映射，但字形没有轮廓，渲染出来是空白' },
+      { num: this.variantGroups.size, label: '写法组', tip: '按字形基名归并后的「同一个字」组数' },
+      { num: bs ? bs.cjk : '…', label: '汉字', tip: '有真实字形的汉字数（不含空占位）' },
+      { num: unitsPerEm, label: 'units / em', tip: '每 em 的设计单位数，即字形坐标系的基准' }
     ];
+    this.statsEl.classList.toggle('is-pending', !bs);
     this.statsEl.innerHTML = stats
-      .map((s) => `<div class="stat"><div class="stat-num">${s.num}</div><div class="stat-label">${s.label}</div></div>`)
+      .map((s) => `<div class="stat" title="${s.tip}"><div class="stat-num">${s.num}</div><div class="stat-label">${s.label}</div></div>`)
       .join('');
   }
 
@@ -717,6 +856,10 @@ class FontViewer {
 
   _filteredEntries() {
     let list = this._entries();
+    if (this.hideBlank) {
+      // 开关打开时一定已经统计完（_toggleHideBlank 里会补算）
+      list = list.filter((e) => !this._isBlankEntry(e));
+    }
     if (this.category !== 'all') {
       const test = this._testOf(this.category);
       list = list.filter((e) => test(e.type === 'cp' ? e.cp : e.cps[0]));
@@ -777,7 +920,9 @@ class FontViewer {
     this._list = list;
     this.gridCountEl.textContent = list.length;
     this.gridTitleEl.textContent = this.viewMode === 'glyph' ? '字形列表' : '字符列表';
-    this.gridHintEl.textContent = this.viewMode === 'glyph' ? '点击查看该字形对应的全部字符' : '点击查看写法与共用字符';
+    this.gridHintEl.textContent =
+      (this.hideBlank ? '已隐藏空字形 · ' : '') +
+      (this.viewMode === 'glyph' ? '点击查看该字形对应的全部字符' : '点击查看写法与共用字符');
     this.emptyState.hidden = list.length > 0;
     this.applyTileMetrics();
 
@@ -953,7 +1098,7 @@ class FontViewer {
     const gid = this.cpToGid.get(cp);
     if (gid === undefined) return null;
 
-    const wrap = this._tileWrap(this.font.glyphs.get(gid), dpr);
+    const wrap = this._tileWrap(this.font.glyphs.get(gid), dpr, this._isBlankGid(gid));
     if (!wrap) return null;
 
     const shared = (this.glyphToCodepoints.get(gid) || []).length;
@@ -980,7 +1125,7 @@ class FontViewer {
   }
 
   _createGlyphTile(entry, dpr) {
-    const wrap = this._tileWrap(this.font.glyphs.get(entry.gid), dpr);
+    const wrap = this._tileWrap(this.font.glyphs.get(entry.gid), dpr, this._isBlankGid(entry.gid));
     if (!wrap) return null;
 
     const chars = entry.cps.map((cp) => String.fromCodePoint(cp));
@@ -1002,8 +1147,8 @@ class FontViewer {
     return wrap;
   }
 
-  /** 统一的外框 + canvas */
-  _tileWrap(glyph, dpr) {
+  /** 统一的外框 + canvas；blank 时交给 CSS 画虚线框和角标，canvas 不描红叉 */
+  _tileWrap(glyph, dpr, blank) {
     const size = this.tileSize;
     const canvas = document.createElement('canvas');
     canvas.width = size * dpr;
@@ -1011,23 +1156,23 @@ class FontViewer {
     canvas.style.width = size + 'px';
     canvas.style.height = size + 'px';
     const ctx = canvas.getContext('2d');
-    if (!this._paintGlyph(glyph, ctx, size, dpr)) return null;
+    if (!this._paintGlyph(glyph, ctx, size, dpr, blank)) return null;
 
     const wrap = document.createElement('div');
-    wrap.className = 'glyph-item';
+    wrap.className = 'glyph-item' + (blank ? ' is-blank' : '');
     wrap.appendChild(canvas);
     return wrap;
   }
 
-  /** 把一个字形画进 canvas；空白 / notdef 画占位框 */
-  _paintGlyph(glyph, ctx, size, dpr) {
+  /** 把一个字形画进 canvas；notdef 画占位标记，空字形留空交给 CSS */
+  _paintGlyph(glyph, ctx, size, dpr, blank) {
     ctx.save();
     ctx.scale(dpr, dpr);
 
     const isNotdef = !glyph || glyph.index === 0;
-    const isEmpty = !isNotdef && glyph.path && glyph.path.commands && glyph.path.commands.length === 0;
+    const isEmpty = blank !== undefined ? blank : isNotdef;
 
-    if (isNotdef || isEmpty) {
+    if (isNotdef) {
       ctx.strokeStyle = '#dfe3ec';
       ctx.setLineDash([4, 3]);
       ctx.lineWidth = 1;
@@ -1036,7 +1181,13 @@ class FontViewer {
       ctx.fillStyle = '#b9c0d0';
       ctx.font = '10px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(isNotdef ? 'notdef' : '空白', size / 2, 36);
+      ctx.fillText('notdef', size / 2, 36);
+      ctx.restore();
+      return true;
+    }
+
+    if (isEmpty) {
+      // 空字形：格子底色与角标由 .is-blank 负责，这里不画任何东西
       ctx.restore();
       return true;
     }
@@ -1121,7 +1272,7 @@ class FontViewer {
         canvas.height = size * dpr;
         canvas.style.width = size + 'px';
         canvas.style.height = size + 'px';
-        this._paintGlyph(this.font.glyphs.get(g), canvas.getContext('2d'), size, dpr);
+        this._paintGlyph(this.font.glyphs.get(g), canvas.getContext('2d'), size, dpr, this._isBlankGid(g));
 
         const badge = document.createElement('div');
         badge.className = 'vb';
@@ -1152,7 +1303,7 @@ class FontViewer {
     big.height = 96 * dpr;
     big.style.width = '96px';
     big.style.height = '96px';
-    this._paintGlyph(this.font.glyphs.get(gid), big.getContext('2d'), 96, dpr);
+    this._paintGlyph(this.font.glyphs.get(gid), big.getContext('2d'), 96, dpr, this._isBlankGid(gid));
 
     const tag = document.createElement('div');
     tag.className = 'preview-tag';

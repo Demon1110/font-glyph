@@ -9,7 +9,7 @@
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <!-- 内联 SVG 图标，避免多一次 favicon.ico 请求 -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Ctext x='16' y='23.5' font-size='19' text-anchor='middle' fill='%23fff' font-family='PingFang SC,Microsoft YaHei,sans-serif'%3E%E5%AD%97%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./src/style.css?v=1">
+  <link rel="stylesheet" href="./src/style.css?v=2">
 </head>
 <body>
 <div class="app">
@@ -88,6 +88,8 @@
         <button class="seg" type="button" data-view="glyph">按字形</button>
       </div>
       <div class="filters" id="filters"></div>
+      <button class="chip toggle" id="hideBlank" type="button" aria-pressed="false"
+              title="只看真正有轮廓的字形，过滤掉只有字符映射、没有笔画的那种">隐藏空字形</button>
       <div class="search-wrap">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input type="text" id="searchInput" placeholder="输入字符查看写法，可输入多个字或多个码点（空格分隔）" autocomplete="off">
@@ -123,8 +125,8 @@
     </h2>
     <ul>
       <li><span class="idx">1</span><span>整个解析过程在浏览器本地完成，<span class="hi">字体文件不会上传</span>，断网也能正常使用。</span></li>
-      <li><span class="idx">2</span><span>判断字体是否包含某个字，看的是 <span class="hi">cmap 字符映射表</span>，而不是字形总数——字形数里包含大量没有编码的备用字形。</span></li>
-      <li><span class="idx">3</span><span>字形里出现空白方块或异常，通常是该字<span class="hi">只有映射、缺轮廓</span>，或属于字体尚未支持的扩展区字符。</span></li>
+      <li><span class="idx">2</span><span>判断字体是否包含某个字，看的是 <span class="hi">cmap 字符映射表</span>；但映射里有不等于真有笔画——不少字体用空白字形凑覆盖率，统计条按轮廓有无分成<span class="hi">「有字形」与「空占位」</span>两栏。</span></li>
+      <li><span class="idx">3</span><span>空字形格子是淡灰底 + 虚线框，左上角带个「空」字；点工具栏的<span class="hi">「隐藏空字形」</span>可以只看真正画得出来的字。</span></li>
       <li><span class="idx">4</span><span>中文字体动辄上万个字形，列表只渲染<span class="hi">当前可视区附近的几屏</span>，滚动时才补上后续字格，所以四万字的字体也不会把浏览器卡死。</span></li>
       <li><span class="idx">5</span><span>同一个汉字可能有多种写法（云篆、异体字库尤其常见）。点击字形可查看<span class="hi">该字的全部写法</span>，也能看到共用同一轮廓的其他字符，如「万」与「萬」。</span></li>
       <li><span class="idx">6</span><span>切到「按字形」视图，列表按<span class="hi">字形轮廓</span>去重，多个字共用一个轮廓时会合并到同一格，便于核对重复字形。</span></li>
@@ -159,7 +161,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="./src/vendor/opentype.min.js"></script>
-<script src="./src/font-viewer.js?v=10"></script>
+<script src="./src/font-viewer.js?v=11"></script>
 <script>
   new FontViewer({
     dropZoneId: 'dropZone',
@@ -171,6 +173,7 @@
     statsId: 'stats',
     viewSwitchId: 'viewSwitch',
     filtersId: 'filters',
+    hideBlankId: 'hideBlank',
     searchInputId: 'searchInput',
     searchTipId: 'searchTip',
     gridId: 'glyphGrid',
