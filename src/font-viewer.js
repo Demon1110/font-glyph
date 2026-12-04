@@ -32,6 +32,8 @@ class FontViewer {
     this.zoomOutBtn = byId('zoomOutBtnId');
     this.emptyState = byId('emptyStateId');
     this.exportBtn = byId('exportBtnId');
+    this.tipsWrap = byId('tipsWrapId');
+    this.tipsBtn = byId('tipsBtnId');
     this.resetBtn = byId('resetBtnId');
     this.copyLinkBtn = byId('copyLinkBtnId');
     this.modal = byId('modalId');
@@ -167,6 +169,28 @@ class FontViewer {
   /* ================= 事件绑定 ================= */
 
   _bindEvents() {
+    // 使用提示：桌面靠悬停，触摸 / 键盘靠点击切换，Esc 或点外面收起
+    if (this.tipsBtn && this.tipsWrap) {
+      this.tipsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const open = this.tipsWrap.classList.toggle('is-open');
+        this.tipsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+      document.addEventListener('click', (e) => {
+        if (!this.tipsWrap.classList.contains('is-open')) return;
+        if (!this.tipsWrap.contains(e.target)) {
+          this.tipsWrap.classList.remove('is-open');
+          this.tipsBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape' || !this.tipsWrap.classList.contains('is-open')) return;
+        this.tipsWrap.classList.remove('is-open');
+        this.tipsBtn.setAttribute('aria-expanded', 'false');
+        this.tipsBtn.focus();
+      });
+    }
+
     this.dropZone.addEventListener('click', () => this.fileInput.click());
     this.pickBtn.addEventListener('click', (e) => {
       e.stopPropagation();
