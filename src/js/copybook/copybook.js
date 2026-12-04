@@ -1166,7 +1166,9 @@ class CopybookMaker {
   .page { position: relative; width: ${L.W}mm; height: ${L.H}mm; padding: ${L.m}mm; overflow: hidden; background: ${bg};
           page-break-after: always; break-after: page; }
   .page:last-child { page-break-after: auto; break-after: auto; }
-  @media screen { body { padding: 0; } .page { margin: 0 auto 6mm; box-shadow: 0 1px 10px rgba(20, 26, 40, 0.14); } }
+  @media screen { body { padding: 0; } .page { margin: 0 auto 6mm; box-shadow: 0 1px 10px rgba(20, 26, 40, 0.14); }
+                  /* 最后一页不留页间距，预览才不会被多顶出 6mm 空白 */
+                  .page:last-child { margin-bottom: 0; } }
   /* 预览滚动条跟主页面统一：细圆头、轨道透明。两套写法按能力查询互斥，
      否则 Chromium 读到 scrollbar-width 就会忽略 ::-webkit-scrollbar */
   @supports not selector(::-webkit-scrollbar) {
@@ -1340,7 +1342,15 @@ class CopybookMaker {
     const scale = Math.min(1, box / pagePx);
     this.frame.style.width = `${pagePx}px`;
     this.frame.style.zoom = scale;
-    this.frame.style.height = `${Math.ceil(doc.documentElement.scrollHeight)}px`;
+    // iframe 自己的高度就是它的视口：上一次撑到 5 页的 4000px 还在，
+    // scrollHeight 就永远不少于这个数，页数变少时高度再也降不回来。
+    // 所以量之前先把高度归零，让它按内容重新算。
+    this.frame.style.height = '0px';
+    const docH = Math.max(
+      doc.documentElement.scrollHeight,
+      doc.body ? Math.ceil(doc.body.getBoundingClientRect().height) : 0
+    );
+    this.frame.style.height = `${Math.max(200, docH)}px`;
   }
 
   print() {
