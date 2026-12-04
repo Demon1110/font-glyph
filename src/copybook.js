@@ -10,6 +10,9 @@
  * TTC 拆面、本机字体读中文名这几段二进制读取与字形查看器完全一样，
  * 这里直接借用 FontViewer 原型上的实现，避免两份代码各自演化。
  */
+/** 标点：CJK 与西文标点都算（～ 是符号类，单独补上） */
+const PUNCT_RE = /[\p{P}～]/u;
+
 class CopybookMaker {
   constructor() {
     const $ = (id) => document.getElementById(id);
@@ -80,6 +83,7 @@ class CopybookMaker {
       progressive: true,
       caption: 'first',
       missingMode: 'mark',
+      punctMode: 'drop',
       showPinyin: true,
       showRadical: true,
       showStrokes: true,
@@ -526,13 +530,19 @@ class CopybookMaker {
 
   /* ================= 字帖内容 ================= */
 
-  /** 输入的文字 → 去重后的码点列表；逗号、空格、换行只当分隔符 */
+  /** 输入的文字 → 去重后的码点列表；空格与换行只当分隔符，标点按 punctMode 处理 */
   _chars() {
+    const keepPunct = this.s.punctMode !== 'drop';
     const seen = new Set();
     const out = [];
     for (const ch of this.charsInput.value) {
-      if (/[\s,，、;；.。|/\\]/.test(ch)) continue;
+      if (/\s/.test(ch)) continue;
       const cp = ch.codePointAt(0);
+      if (PUNCT_RE.test(ch)) {
+        // 标点不做去重：一首诗里两个逗号就是该占两个格子
+        if (keepPunct) out.push({ ch, cp, punct: true });
+        continue;
+      }
       if (seen.has(cp)) continue;
       seen.add(cp);
       out.push({ ch, cp });
@@ -542,8 +552,11 @@ class CopybookMaker {
 
   _countChars() {
     const list = this._chars();
+    const punct = list.filter((c) => c.punct).length;
     const miss = list.filter((c) => this._isMissing(c.cp)).length;
-    this.charCount.innerHTML = `共 <b>${list.length}</b> 个字` + (miss ? ` · 其中 <b>${miss}</b> 个字体没有` : '');
+    this.charCount.innerHTML = `共 <b>${list.length}</b> 个字` +
+      (punct ? `（含 <b>${punct}</b> 个标点）` : '') +
+      (miss ? ` · 其中 <b>${miss}</b> 个字体没有` : '');
   }
 
   /** 一行里范字 / 描红 / 空格各几格，总数不够或超了都按每行格数裁齐 */
@@ -585,9 +598,14 @@ class CopybookMaker {
     chars.forEach((c) => {
       const gid = this.cmap && this.cmap[c.cp];
       const missing = this._isMissing(c.cp);
-      for (let k = 0; k < s.rows; k++) {
-        const sp = this._rowSplit(k, s.rows);
-        rows.push({ ...c, gid, missing, ...this._rowCells(sp), cap: s.caption === 'every' || (s.caption === 'first' && k === 0) });
+      // 标点占一格就够：只出一遍，不跟着「每字练习几行」重复
+      const lines = c.punct && s.punctMode === 'model' ? 1 : s.rows;
+      for (let k = 0; k < lines; k++) {
+        const sp = c.punct && s.punctMode === 'model'
+          ? this._split(1, 0, 0, s.cols)
+          : this._rowSplit(k, s.rows);
+        const cap = !c.punct && (s.caption === 'every' || (s.caption === 'first' && k === 0));
+        rows.push({ ...c, gid, missing, ...this._rowCells(sp), cap });
       }
       for (let j = 0; j < s.blankRows; j++) rows.push({ ch: '', cp: 0, model: 0, trace: 0, blank: s.cols, cap: false, spacer: true });
     });

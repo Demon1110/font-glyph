@@ -71,7 +71,7 @@
           <span class="cb-note">按输入顺序排列</span>
         </div>
         <textarea id="charsInput" class="cb-chars" spellcheck="false"
-                  placeholder="输入要练习的字，逗号、空格、换行都只是分隔符，重复的字只保留第一个&#10;例如：天地玄黄 宇宙洪荒"></textarea>
+                  placeholder="输入要练习的字，空格、换行是分隔符，重复的字只保留第一个&#10;例如：床前明月光，疑是地上霜"></textarea>
         <div class="cb-presets" id="presets">
           <button class="cb-preset" type="button" data-preset="qianziwen">千字文</button>
           <button class="cb-preset" type="button" data-preset="baijiaxing">百家姓</button>
@@ -80,6 +80,14 @@
         </div>
         <div class="cb-count" id="charCount"></div>
         <div class="cb-field" style="margin-top:10px">
+          <label>标点符号</label>
+          <select data-set="punctMode" title="输入内容里的逗号、句号、顿号等怎么处理">
+            <option value="drop">忽略，只当分隔符</option>
+            <option value="model">占一格，只出范字</option>
+            <option value="trace">占一格，照常描红</option>
+          </select>
+        </div>
+        <div class="cb-field">
           <label>字体没收的字</label>
           <select data-set="missingMode" title="字体里没有轮廓的字怎么处理">
             <option value="mark">标灰框占位</option>
@@ -273,6 +281,6 @@
 
 <script src="./src/vendor/opentype.min.js"></script>
 <script src="./src/font-viewer.js?v=25"></script>
-<script src="./src/copybook.js?v=5"></script>
+<script src="./src/copybook.js?v=6"></script>
 </body>
 </html>
