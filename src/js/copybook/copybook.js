@@ -879,13 +879,20 @@ class CopybookMaker {
   .page { position: relative; width: ${L.W}mm; height: ${L.H}mm; padding: ${L.m}mm; overflow: hidden; background: #fff;
           page-break-after: always; break-after: page; }
   .page:last-child { page-break-after: auto; break-after: auto; }
-  @media screen { body { padding: 0; } .page { margin: 0 auto 6mm; box-shadow: 0 1px 10px rgba(20, 26, 40, 0.14); }
-    html, * { scrollbar-width: thin; scrollbar-color: rgba(27, 31, 39, 0.2) transparent; }
-    ::-webkit-scrollbar { width: 12px; height: 12px; }
+  @media screen { body { padding: 0; } .page { margin: 0 auto 6mm; box-shadow: 0 1px 10px rgba(20, 26, 40, 0.14); } }
+  /* 预览滚动条跟主页面统一：细圆头、轨道透明。两套写法按能力查询互斥，
+     否则 Chromium 读到 scrollbar-width 就会忽略 ::-webkit-scrollbar */
+  @supports not selector(::-webkit-scrollbar) {
+    html { scrollbar-width: thin; scrollbar-color: rgba(27, 31, 39, 0.2) transparent; }
+  }
+  @supports selector(::-webkit-scrollbar) {
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+    ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
     ::-webkit-scrollbar-thumb { background-color: rgba(27, 31, 39, 0.2); border: 3px solid transparent;
-                               border-radius: 999px; background-clip: content-box; }
-    ::-webkit-scrollbar-thumb:hover { background-color: rgba(27, 31, 39, 0.38); } }
+                                border-radius: 999px; background-clip: content-box; min-height: 40px; }
+    ::-webkit-scrollbar-thumb:hover { background-color: rgba(27, 31, 39, 0.38); }
+  }
   .hd { height: ${L.headMm}mm; margin-bottom: 3mm; }
   .hd-title { height: 10mm; line-height: 10mm; font-size: 5.4mm; font-weight: 650; text-align: center; letter-spacing: 1mm; }
   .hd-meta { height: 7mm; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 6mm;

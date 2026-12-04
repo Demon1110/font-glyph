@@ -402,7 +402,6 @@
   max-height: 68vh;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
 }
 
 .grid-chunk {

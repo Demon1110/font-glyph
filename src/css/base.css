@@ -14,7 +14,7 @@
   --ok: #16a34a;
   --err: #dc2626;
   --radius: 14px;
-  --scroll-thumb: rgba(27, 31, 39, 0.2);
+  --scroll-thumb: rgba(27, 31, 39, 0.1);
   --scroll-thumb-hover: rgba(27, 31, 39, 0.38);
   --shadow:
     0 1px 2px rgba(20, 26, 40, 0.04), 0 8px 24px -12px rgba(20, 26, 40, 0.16);
@@ -53,38 +53,53 @@ body {
   margin: 0 auto;
 }
 
-/* 滚动条：系统默认的灰白双色块会把圆角卡片割得很硬。
-   这里改成细圆头滑块，轨道透明，静止时像一根浅色细线，悬停才加深。
-   Firefox 走 scrollbar-width/color，Chromium 与 Safari 走 ::-webkit-scrollbar，
-   两套都写，互不干扰。 */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--scroll-thumb) transparent;
+/* 滚动条：系统默认那根带上下箭头的高对比滑轨，会把圆角卡片割得很硬。
+   改成细圆头滑块，轨道透明，静止时像一根浅灰细线，悬停才加深。
+
+   注意两套写法必须互斥：Chromium 124+ 支持 scrollbar-width/color 之后，
+   只要读到标准属性就会整体忽略 ::-webkit-scrollbar（连宽度都不认）,
+   结果既不是自定义样式、还退化成系统细滚动条带箭头。所以按能力查询分开写。 */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
 }
 
-::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
-}
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
 
-::-webkit-scrollbar-track,
-::-webkit-scrollbar-corner {
-  background: transparent;
-}
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
 
-::-webkit-scrollbar-thumb {
-  background-color: var(--scroll-thumb);
-  border: 3px solid transparent;
-  border-radius: 999px;
-  background-clip: content-box;
-}
+  /* 两端默认会自动画出上下箭头，显式关掉 */
+  ::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background-color: var(--scroll-thumb-hover);
-}
+  /* 边框透明 + content-box 裁切，把 12px 的轨道收成 6px 宽的圆头滑块 */
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--scroll-thumb);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+    min-height: 40px;
+  }
 
-::-webkit-scrollbar-thumb:active {
-  background-color: rgba(27, 31, 39, 0.5);
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scroll-thumb-hover);
+  }
+
+  ::-webkit-scrollbar-thumb:active {
+    background-color: rgba(27, 31, 39, 0.5);
+  }
 }
 
 /* 系统开了「减少动态效果」时，去掉所有过渡与位移动画 */
