@@ -2101,6 +2101,12 @@ class FontViewer {
     const rest = chars.length > 3 ? ` 等${chars.length}字` : '';
 
     const vcount = this.variantCount ? this.variantCount[entry.gid] : 1;
+    if (entry.cps.length > 1) {
+      const tag = document.createElement('div');
+      tag.className = 'tile-tag';
+      tag.textContent = `共用 ${entry.cps.length}`;
+      wrap.appendChild(tag);
+    }
     if (vcount > 1) {
       const vtag = document.createElement('div');
       vtag.className = 'tile-tag tile-tag-var';
