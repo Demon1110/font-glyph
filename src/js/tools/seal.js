@@ -18,7 +18,7 @@ const el = {
   text: $('sealText'), textState: $('textState'),
   libSelect: $('libSelect'), localBtn: $('localBtn'), srcState: $('srcState'), fontHint: $('fontHint'),
   variantCard: $('variantCard'), variants: $('variants'),
-  styleChips: $('styleChips'), layoutChips: $('layoutChips'),
+  styleChips: $('styleChips'), layoutChips: $('layoutChips'), dirChips: $('dirChips'),
   borderRange: $('borderRange'), borderVal: $('borderVal'),
   padRange: $('padRange'), padVal: $('padVal'),
   sizeRange: $('sizeRange'), sizeVal: $('sizeVal'),
@@ -30,7 +30,7 @@ const DPI = 600;
 
 const state = {
   font: null, buffer: null, label: '', libData: null,
-  text: '听雨斋', style: 'bai', layout: 'auto',
+  text: '听雨斋', style: 'bai', layout: 'auto', dir: 'normal',
   border: 0.06, pad: 0.07, size: 30, ink: '#9e2b25',
   variantIndex: null,   // 基名 -> gid[]
   picks: new Map()      // cp -> gid
@@ -288,6 +288,13 @@ function render() {
   const cellW = (inner - gap * (plan.cols - 1)) / plan.cols;
   const cellH = (inner - gap * (plan.rows - 1)) / plan.rows;
 
+  const mirror = state.dir === 'mirror';
+  if (mirror) {
+    ctx.save();
+    ctx.translate(side, 0);
+    ctx.scale(-1, 1);
+  }
+
   chars.forEach((cp, i) => {
     const cell = plan.cells[i];
     if (!cell) return;
@@ -315,9 +322,11 @@ function render() {
     ctx.restore();
   });
 
+  if (mirror) ctx.restore();
+
   el.stageHint.textContent =
     `${plan.cols} 列 × ${plan.rows} 行 · ${state.size}mm · ${side}×${side}px（${DPI}dpi）· ` +
-    (zhu ? '朱文' : '白文');
+    (zhu ? '朱文' : '白文') + (mirror ? ' · 镜像反字' : '');
   updateSvgCache(chars, plan, side, inset, cellW, cellH, gap);
 }
 
@@ -334,6 +343,7 @@ function updateSvgCache(chars, plan, side, inset, cellW, cellH, gap) {
     const bw = Math.max(1, side * state.border);
     parts.push(`<rect x="${fmt(bw / 2)}" y="${fmt(bw / 2)}" width="${fmt(side - bw)}" height="${fmt(side - bw)}" fill="none" stroke="${ink}" stroke-width="${fmt(bw)}"/>`);
   }
+  const glyphParts = [];
   chars.forEach((cp, i) => {
     const cell = plan.cells[i];
     if (!cell) return;
@@ -348,12 +358,18 @@ function updateSvgCache(chars, plan, side, inset, cellW, cellH, gap) {
     const s = Math.min(cellW, cellH) * 0.9 / Math.max(w, h);
     const d = g.path.toPathData(2);
     if (!d) return;
-    parts.push(
+    glyphParts.push(
       `<g transform="translate(${fmt(colX)} ${fmt(rowY)}) scale(${fmt(s)} ${fmt(-s)}) ` +
       `translate(${fmt(-(bb.x1 + bb.x2) / 2)} ${fmt(-(bb.y1 + bb.y2) / 2)})">` +
       `<path d="${d}" fill="${zhu ? ink : '#ffffff'}" fill-rule="nonzero"/></g>`
     );
   });
+  // 镜像只翻字，底与边栏本身对称
+  if (glyphParts.length) {
+    parts.push(state.dir === 'mirror'
+      ? `<g transform="translate(${side} 0) scale(-1 1)">${glyphParts.join('')}</g>`
+      : glyphParts.join(''));
+  }
   svgCache =
     '<?xml version="1.0" encoding="UTF-8"?>\n' +
     `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" viewBox="0 0 ${side} ${side}">` +
@@ -450,6 +466,7 @@ function bindChips(container, key, onPick) {
 
 bindChips(el.styleChips, 'style');
 bindChips(el.layoutChips, 'layout');
+bindChips(el.dirChips, 'dir');
 
 el.borderRange.addEventListener('input', () => {
   state.border = Number(el.borderRange.value) / 100;
