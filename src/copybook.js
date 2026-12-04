@@ -112,6 +112,7 @@ class CopybookMaker {
     this._bindEvents();
     this._restore();
     this._syncInputs();
+    this._render();            // 先把格线排出来，不必等字体
     this._loadLib();
   }
 
@@ -560,6 +561,11 @@ class CopybookMaker {
     return this._split(m, t, s.blank);
   }
 
+  /** 把一行拆成「范字 / 描红 / 空白」三种格子的数量，供模板直接使用 */
+  _rowCells(sp) {
+    return { model: sp.m, trace: sp.t, blank: sp.b };
+  }
+
   /** 把设置展开成行列表，再按纸张高度分页 */
   _layout() {
     const s = this.s;
@@ -567,10 +573,10 @@ class CopybookMaker {
     const rows = [];
     chars.forEach((c) => {
       const gid = this.cmap && this.cmap[c.cp];
-      const missing = !this.font || gid === undefined || !this._pathD(gid);
+      const missing = !!this.font && (gid === undefined || !this._pathD(gid));
       for (let k = 0; k < s.rows; k++) {
         const sp = this._rowSplit(k, s.rows);
-        rows.push({ ...c, gid, missing, ...sp, cap: s.caption === 'every' || (s.caption === 'first' && k === 0) });
+        rows.push({ ...c, gid, missing, ...this._rowCells(sp), cap: s.caption === 'every' || (s.caption === 'first' && k === 0) });
       }
       for (let j = 0; j < s.blankRows; j++) rows.push({ ch: '', cp: 0, model: 0, trace: 0, blank: s.cols, cap: false, spacer: true });
     });
@@ -635,7 +641,7 @@ class CopybookMaker {
       inner += `<rect x="14" y="14" width="72" height="72" fill="none" stroke="${line}" stroke-width="0.9"/>`;
     }
     let glyph = '';
-    if (kind !== 'blank') {
+    if (kind !== 'blank' && this.font && row.gid !== undefined) {
       if (row.missing) {
         glyph = '<rect x="20" y="20" width="60" height="60" fill="none" stroke="#c9ced9" stroke-width="0.8" stroke-dasharray="3 2.4"/>' +
           `<text x="50" y="57" text-anchor="middle" font-size="9" fill="#b3bacb" font-family="system-ui, sans-serif">字体未收录</text>`;
@@ -781,24 +787,24 @@ class CopybookMaker {
     const chars = this._chars();
     const missing = chars.filter((c) => this.font && (this.cmap[c.cp] === undefined || !this._pathD(this.cmap[c.cp])));
 
-    if (!this.font || !chars.length) {
+    if (!chars.length) {
       this.frame.hidden = true;
       this.frame.srcdoc = '';
       this.emptyState.hidden = false;
-      this.emptyState.innerHTML = !this.font
-        ? '<div><b>先选一款字体</b>，再输入要练的字</div><div>左侧的纸张、格线、描红设置会实时反映在这里</div>'
-        : '<div><b>输入要练习的字</b></div><div>左侧有千字文、百家姓等现成内容可以直接填入</div>';
-      this.status.textContent = this.font ? '还没有输入文字' : '未加载字体';
+      this.emptyState.innerHTML = '<div><b>输入要练习的字</b></div><div>左侧有千字文、百家姓等现成内容可以直接填入</div>';
+      this.status.textContent = '还没有输入文字';
       this.printBtn.disabled = this.downloadBtn.disabled = true;
       this.missInfo.hidden = true;
       return;
     }
 
+    // 字体没到位也先把格线画出来，字等字体到了再填进去
     const L = this._layout();
     this.frame.hidden = false;
     this.emptyState.hidden = true;
-    this.printBtn.disabled = this.downloadBtn.disabled = false;
-    this.status.innerHTML = `<b>${chars.length}</b> 字 · <b>${L.rows.length}</b> 行 · <b>${L.pages.length}</b> 页 · ${this.s.paper} ${this.s.orient === 'landscape' ? '横向' : '纵向'} · 每行 ${this.s.cols} 格`;
+    this.printBtn.disabled = this.downloadBtn.disabled = !this.font;
+    this.status.innerHTML = `<b>${chars.length}</b> 字 · <b>${L.rows.length}</b> 行 · <b>${L.pages.length}</b> 页 · ${this.s.paper} ${this.s.orient === 'landscape' ? '横向' : '纵向'} · 每行 ${this.s.cols} 格` +
+      (this.font ? '' : this.loading ? ' · 字体加载中，格线先预览' : ' · 未加载字体，目前只有格线');
     this.missInfo.hidden = !missing.length;
     if (missing.length) {
       this.missInfo.innerHTML = `「${this._esc(this.fontLabel)}」里没有这些字的轮廓，会以灰框占位：${this._esc(missing.map((c) => c.ch).join(' '))}`;

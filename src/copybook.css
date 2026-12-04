@@ -352,6 +352,9 @@
   border: 0;
   background: #fff;
 }
+#sheetFrame[hidden] {
+  display: none;
+}
 .cb-empty {
   padding: 70px 20px;
   text-align: center;
