@@ -3076,8 +3076,11 @@ class FontViewer {
   }
 
   /* ================= 形近字检测 =================
-   * 每个字形缩到 24×24 灰度做成 576 位指纹。
-   * 全量四万多字形不能两两比，所以按 192 位分块建桶，只有共享至少一个块的字形才比；
+   * 每个字形画进 24×24 的画布，按像素透明度取 576 位指纹，同时记下墨量（亮起来的像素数）。
+   * 比对是「按墨量排序 + 滑动窗口 + 逐段汉明距离 + 提前退出」：墨量差超过 30 的对不可能相似，
+   * 排好序后每个字形只需要和后面一小段比；距离一旦累加超阈值就立刻放弃这一对。
+   * 早先版本用「192 位分块完全相等」做桶来省比较，对笔画细碎、全局都有细微差异的书体
+   * （篆书、手写体）几乎必漏——907 个字形里真正相似的有 3 万多对，能落进同一个桶的只有 1 对。
    * 最后只收「互为最近邻」的成对结果——不用并查集，避免「甲像乙、乙像丙」把一整片
    * 同偏旁的字串成几十个成员的大杂烩。
    */
@@ -3134,13 +3137,6 @@ class FontViewer {
     return this._POP8;
   }
 
-  _hamming(a, b) {
-    const pop = this._popcount8();
-    let d = 0;
-    for (let i = 0; i < a.length; i++) d += pop[a[i] ^ b[i]];
-    return d;
-  }
-
   async _detectSimilar() {
     if (!this.font) return;
     if (this._simRunning) {
@@ -3152,7 +3148,7 @@ class FontViewer {
     this.similarBtn.textContent = '检测中…';
     this.similarModal.hidden = false;
     this.similarList.innerHTML = '';
-    this.similarSub.textContent = '正在逐个字形算 16×16 轮廓指纹，只跑一次，换字体才算重来…';
+    this.similarSub.textContent = '正在逐个字形算 24×24 轮廓指纹，只跑一次，换字体才算重来…';
 
     const token = (this._simToken = (this._simToken || 0) + 1);
     const gidList = [];
@@ -3197,43 +3193,66 @@ class FontViewer {
     const BITS = 576;
     const THRESH = 84;                    // 差 84 位以内（≈ 85% 相似）才算形近
     const INK_TOL = 30;                   // 墨量差太多直接跳过，省掉大量无意义比较
-    const best = new Array(gidList.length).fill(null);
-    const buckets = [new Map(), new Map(), new Map()];
-    const BLOCK = 24;                     // 每块 24 字节 = 192 位
+    const n = gidList.length;
+    const best = new Array(n).fill(null);
 
-    gidList.forEach((gid, k) => {
-      const { bits } = this._hashCache.get(gid);
-      for (let b = 0; b < 3; b++) {
-        let key = '';
-        for (let j = 0; j < BLOCK; j++) key += String.fromCharCode(bits[b * BLOCK + j]);
-        let arr = buckets[b].get(key);
-        if (!arr) { arr = []; buckets[b].set(key, arr); }
-        arr.push(k);
-      }
-    });
-
-    const consider = (a, b) => {
-      const ha = this._hashCache.get(gidList[a]);
-      const hb = this._hashCache.get(gidList[b]);
-      if (Math.abs(ha.ink - hb.ink) > INK_TOL) return;
-      const d = this._hamming(ha.bits, hb.bits);
-      if (d > THRESH) return;
-      if (!best[a] || d < best[a].d) best[a] = { d, o: b };
-      if (!best[b] || d < best[b].d) best[b] = { d, o: a };
-    };
-
-    let pairs = 0;
-    for (const bucket of buckets) {
-      for (const arr of bucket.values()) {
-        if (arr.length < 2 || arr.length > 600) continue;
-        for (let a = 0; a < arr.length; a++) {
-          for (let b = a + 1; b < arr.length; b++) {
-            pairs++;
-            consider(arr[a], arr[b]);
-          }
-        }
+    // 指纹打成 32 位字：18 个 word 覆盖 576 位，比对时按 word 逐段累加、超阈值就提前退出
+    const words = new Int32Array(n * 18);
+    const ink = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      const h = this._hashCache.get(gidList[i]);
+      ink[i] = h.ink;
+      for (let w = 0; w < 18; w++) {
+        words[i * 18 + w] = h.bits[w * 4] | (h.bits[w * 4 + 1] << 8)
+          | (h.bits[w * 4 + 2] << 16) | (h.bits[w * 4 + 3] << 24);
       }
     }
+    // 按墨量排序：墨量差超 30 的对根本不可能相似，排序后扫一个滑动窗口就够
+    const byInk = Array.from({ length: n }, (_, i) => i).sort((a, b) => ink[a] - ink[b]);
+
+    const POP16 = (() => {
+      const p8 = this._popcount8();
+      const t = new Uint8Array(65536);
+      for (let i = 0; i < 65536; i++) t[i] = p8[i & 255] + p8[i >> 8];
+      return t;
+    })();
+
+    let pairs = 0;
+    await new Promise((resolve) => {
+      let pa = 0;
+      const step = () => {
+        if (token !== this._simToken) { resolve(); return; }
+        const start = performance.now();
+        while (pa < n && performance.now() - start < 12) {
+          const a = byInk[pa];
+          const base = a * 18;
+          const ia = ink[a];
+          for (let pb = pa + 1; pb < n; pb++) {
+            const b = byInk[pb];
+            if (ink[b] - ia > INK_TOL) break;   // 后面只会更黑
+            pairs++;
+            const bb = b * 18;
+            let d = 0;
+            for (let w = 0; w < 18; w++) {
+              const x = words[base + w] ^ words[bb + w];
+              d += POP16[x & 0xffff] + POP16[(x >>> 16) & 0xffff];
+              if (d > THRESH) break;
+            }
+            if (d > THRESH) continue;
+            if (!best[a] || d < best[a].d) best[a] = { d, o: b };
+            if (!best[b] || d < best[b].d) best[b] = { d, o: a };
+          }
+          pa++;
+        }
+        if (pa < n) {
+          this.similarSub.textContent = `比对 ${pa.toLocaleString()} / ${n.toLocaleString()} 个字形（已比 ${pairs.toLocaleString()} 对）…`;
+          this._idle(step);
+        } else {
+          resolve();
+        }
+      };
+      step();
+    });
 
     // 互为最近邻才收：单向的「A 觉得像 B」多半只是同偏旁
     const picked = [];
@@ -3254,7 +3273,7 @@ class FontViewer {
     const repeats = picked.filter((p) => p.same).length;
     const twins = picked.filter((p) => !p.same && p.d === 0).length;
     this.similarSub.innerHTML = total > 0
-      ? `扫描 ${total.toLocaleString()} 个字形（汉字、有轮廓），比较 ${pairs.toLocaleString()} 对，` +
+      ? `扫描 ${total.toLocaleString()} 个字形（汉字、有轮廓），先按墨量圈出 ${pairs.toLocaleString()} 对候选，` +
         `找到 <b>${picked.length}</b> 对（互为最像，相似度 ≥ 85%）` +
         (twins ? `，其中 ${twins} 对完全同形（异字共用轮廓）` : '') +
         (repeats ? `、${repeats} 对同字重复` : '') +
@@ -3342,47 +3361,13 @@ class FontViewer {
     return true;
   }
 
-  /* ================= 字帖 / 分享图 ================= */
+  /* ================= 字帖 ================= */
 
-  /** 画一个田字格单元，返回 PNG dataURL；ghost=true 时用淡色做描红底 */
-  _cellImage(gid, px, ghost) {
-    const d = 2;
-    const cv = document.createElement('canvas');
-    cv.width = px * d;
-    cv.height = px * d;
-    const ctx = cv.getContext('2d');
-    ctx.scale(d, d);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, px, px);
-    ctx.strokeStyle = '#e3b8b8';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0.5, 0.5, px - 1, px - 1);
-    ctx.setLineDash([4, 4]);
-    ctx.strokeStyle = '#eccccc';
-    ctx.beginPath();
-    ctx.moveTo(px / 2, 0); ctx.lineTo(px / 2, px);
-    ctx.moveTo(0, px / 2); ctx.lineTo(px, px / 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    const glyph = this.font.glyphs.get(gid);
-    const upm = this.font.unitsPerEm || 1000;
-    const size = px * 0.76;
-    const scale = size / upm;
-    const adv = (glyph.advanceWidth || upm) * scale;
-    const x = Math.max(2, (px - adv) / 2);
-    const y = (px + size * 0.76) / 2;
-    ctx.globalAlpha = ghost ? 0.16 : 0.94;
-    try {
-      const p = glyph.getPath(x, y, size);
-      p.fill = ghost ? '#4452d8' : '#20242e';
-      p.draw(ctx);
-    } catch (e) { /* ignore */ }
-    ctx.globalAlpha = 1;
-    return cv.toDataURL('image/png');
-  }
-
+  /**
+   * 字帖的排版、配置与打印已拆到独立页面 copybook.html。
+   * 这里只负责把「要练哪些字」和「当前是哪款内置字体」带过去；
+   * 本机字体与拖进来的临时文件没有可分享的地址，过去后需在那边重选。
+   */
   _openWorksheet(cps) {
     if (!this.font) return;
     let list = (cps || []).filter((cp) => this.cpToGid.has(cp));
@@ -3391,62 +3376,12 @@ class FontViewer {
       this.toast('先勾几个字，或打开一个字再点「单字字帖」', true);
       return;
     }
-    list = list.slice(0, 40);
+    list = list.slice(0, 200);
 
-    const cellHtml = (src) => `<div class="cell"><img src="${src}" alt=""></div>`;
-    const rows = list.map((cp) => {
-      const gid = this.cpToGid.get(cp);
-      const model = this._cellImage(gid, 150, false);
-      const ghost = this._cellImage(gid, 150, true);
-      const traces = Array.from({ length: 5 }, () => cellHtml(ghost)).join('');
-      return `<section class="row">
-        <div class="cap">${this._escape(String.fromCodePoint(cp))} · U+${this._hex(cp)}</div>
-        <div class="cells">${cellHtml(model)}${traces}</div>
-      </section>`;
-    }).join('');
-
-    const title = `${this.fontNameEl.textContent || '字体'} · 田字格字帖`;
-    const html = `<!DOCTYPE html>
-<html lang="zh-CN"><head><meta charset="utf-8"><title>${this._escape(title)}</title>
-<style>
-  @page { size: A4 portrait; margin: 14mm; }
-  * { box-sizing: border-box; }
-  body { margin: 0; padding: 18px; color: #1b1f27;
-         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
-  .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-  .bar button { height: 32px; padding: 0 14px; border: 1px solid #d8dbe2; border-radius: 8px;
-                background: #fff; font-size: 13px; cursor: pointer; }
-  .bar button.primary { background: #4c5cf5; border-color: #4c5cf5; color: #fff; }
-  .bar span { font-size: 12px; color: #98a1b0; }
-  h1 { font-size: 16px; margin: 0 0 2px; }
-  .sub { font-size: 11.5px; color: #98a1b0; margin-bottom: 14px; }
-  .row { break-inside: avoid; page-break-inside: avoid; margin-bottom: 7mm; }
-  .cap { font-size: 11px; color: #98a1b0; margin-bottom: 3px;
-         font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
-  .cells { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; }
-  .cell { border: 0; }
-  .cell img { display: block; width: 100%; height: auto; }
-  @media print { body { padding: 0; } .bar { display: none; } .row { margin-bottom: 5mm; } }
-</style></head>
-<body>
-  <div class="bar">
-    <button class="primary" onclick="window.print()">打印 / 存为 PDF</button>
-    <span>A4 纵向 · 每行 1 个范字 + 5 个描红格 · 共 ${list.length} 字</span>
-  </div>
-  <h1>${this._escape(title)}</h1>
-  <div class="sub">${this._escape(this.fileName || '')} · 生成于 ${new Date().toLocaleDateString('zh-CN')}</div>
-  ${rows}
-</body></html>`;
-
-    const w = window.open('', '_blank');
-    if (!w) {
-      this.toast('浏览器拦截了新窗口，请允许弹窗后再试', true);
-      return;
-    }
-    w.document.open();
-    w.document.write(html);
-    w.document.close();
-    this.toast(`字帖已生成：${list.length} 个字`);
+    const q = new URLSearchParams({ chars: list.map((cp) => String.fromCodePoint(cp)).join('') });
+    if (this.activeFontPath) q.set('font', this.activeFontPath);
+    const w = window.open(`./copybook.html?${q.toString()}`, '_blank');
+    if (!w) this.toast('浏览器拦截了新窗口，请允许弹窗后再试', true);
   }
 
   /** 把当前字排成一张 1080×1350 的方形分享图 */

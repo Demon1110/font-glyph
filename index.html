@@ -40,7 +40,7 @@
                 <li><span class="idx">10</span><span>地址栏会记住状态：<span class="hi">?font=…&amp;char=…</span>，复制这条链接给别人，打开就是他正在看的那个字。</span></li>
                 <li><span class="idx">11</span><span>键盘党：<span class="hi">方向键</span>在字格间移动、<span class="hi">Enter</span> 看详情、<span class="hi">/</span> 直接跳到搜索框；弹窗里按左右键还能接着翻上一个 / 下一个字。</span></li>
                 <li><span class="idx">12</span><span>搜索框也能<span class="hi">按拼音查</span>：输入 xin、zhang 会列出本字体里所有同音字；结果会顺手过滤掉字体没画的空字形。</span></li>
-                <li><span class="idx">13</span><span>「<span class="hi">选择导出</span>」勾几个字（可按住拖动连续多选），可以导出成一张矢量 SVG，或打包成一个只含这几字的 <span class="hi">TTF 子集</span>；「形近字检测」用轮廓指纹把几乎同形的字排在一起，「字帖」能排成田字格直接打印。</span></li>
+                <li><span class="idx">13</span><span>「<span class="hi">选择导出</span>」勾几个字（可按住拖动连续多选），可以导出成一张矢量 SVG，或打包成一个只含这几字的 <span class="hi">TTF 子集</span>；「形近字检测」用轮廓指纹把几乎同形的字排在一起，「字帖」会把选中的字带到<span class="hi">独立的字帖生成器</span>，在那里挑纸张、格线与描红方式后打印。</span></li>
                 <li><span class="idx">14</span><span>除了内置字体库，还能读<span class="hi">本机已安装的字体</span>：点字体库右侧的「本机字体」，浏览器问一次授权后即可挑选。列表显示字体自带的中文名（副标题是英文名），还能按<span class="hi">中文字体 / 英文字体</span>过滤，字体文件同样只留在本机。</span></li>
               </ul>
             </div>
@@ -134,7 +134,7 @@
         <button class="tool-btn" id="similarBtn" type="button"
                 title="用轮廓指纹找出字形几乎一样的字，核对重复与形近">形近字检测</button>
         <button class="tool-btn" id="worksheetBtn" type="button"
-                title="把选中字（或用当前字）排成田字格字帖，可直接打印">字帖</button>
+                title="带着选中的字（或当前字）打开字帖生成器：可选纸张、格线、描红方式，实时预览后打印">字帖</button>
         <span class="tools-hint" id="toolsHint">← → ↑ ↓ 移动 · Enter 查看 · / 搜索</span>
       </div>
     </div>
@@ -165,7 +165,7 @@
     </div>
   </section>
 
-  <div class="footnote">基于 opentype.js 1.3.4 · 字体与字典按需从本站 CDN 加载 · <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a></div>
+  <div class="footnote">基于 opentype.js 1.3.4 · 字体与字典按需从本站 CDN 加载 · <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a> · <a href="./copybook.html">字帖生成器</a></div>
 </div>
 
 <div class="modal" id="detailModal" hidden>
@@ -261,7 +261,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="./src/vendor/opentype.min.js"></script>
-<script src="./src/font-viewer.js?v=24"></script>
+<script src="./src/font-viewer.js?v=25"></script>
 <script>
   // 暴露实例，方便在控制台调试，也便于页面内自动化验收
   window.fontViewer = new FontViewer({
