@@ -22,3 +22,15 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# 字体二进制不进仓库：统一托管在 common-assets（GitHub Pages）
+#   https://demon1110.github.io/common-assets/glyph-fonts/
+# 仓库里只保留 fonts/fonts.json 这份清单，本地文件由 scripts/convert_to_woff.py 生成
+fonts/*.ttf
+fonts/*.otf
+fonts/*.woff
+fonts/*.woff2
+
+# 本地验收用的临时页面
+_ta.html
+_ta.js

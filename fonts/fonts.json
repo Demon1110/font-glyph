@@ -31,251 +31,278 @@
   ],
   "fonts": [
     {
-      "file": "YaYuanGuYin-1.ttf",
-      "path": "fonts/YaYuanGuYin-1.ttf",
+      "file": "YaYuanGuYin-1.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/YaYuanGuYin-1.woff",
       "name": "雅苑古印体",
       "cat": "zhuanshu",
       "glyphs": 44821,
       "chars": 45892,
-      "size": 22619492
+      "size": 12008340,
+      "format": "woff"
     },
     {
-      "file": "白舟篆書教漢.ttf",
-      "path": "fonts/白舟篆書教漢.ttf",
+      "file": "白舟篆書教漢.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/白舟篆書教漢.woff",
       "name": "白舟篆書教漢",
       "cat": "zhuanshu",
       "glyphs": 15572,
       "chars": 14963,
-      "size": 830880
+      "size": 467308,
+      "format": "woff"
     },
     {
-      "file": "金梅印篆九宫空心.ttf",
-      "path": "fonts/金梅印篆九宫空心.ttf",
+      "file": "金梅印篆九宫空心.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/金梅印篆九宫空心.woff",
       "name": "金梅印篆九宫空心",
       "cat": "zhuanshu",
       "glyphs": 14790,
       "chars": 14781,
-      "size": 10758112
+      "size": 5557932,
+      "format": "woff"
     },
     {
-      "file": "AaMeiRenZhuan（JianFan）-2.ttf",
-      "path": "fonts/AaMeiRenZhuan（JianFan）-2.ttf",
+      "file": "AaMeiRenZhuan（JianFan）-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/AaMeiRenZhuan（JianFan）-2.woff",
       "name": "Aa 美人篆（简繁）",
       "cat": "zhuanshu",
       "glyphs": 10112,
       "chars": 10114,
-      "size": 7336648
+      "size": 5127668,
+      "format": "woff"
     },
     {
-      "file": "字魂游龙篆书.ttf",
-      "path": "fonts/字魂游龙篆书.ttf",
+      "file": "字魂游龙篆书.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/字魂游龙篆书.woff",
       "name": "字魂游龙篆书",
       "cat": "zhuanshu",
       "glyphs": 10040,
       "chars": 10017,
-      "size": 24017088
+      "size": 12856808,
+      "format": "woff"
     },
     {
-      "file": "方正小篆体.ttf",
-      "path": "fonts/方正小篆体.ttf",
+      "file": "方正小篆体.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/方正小篆体.woff",
       "name": "方正小篆体",
       "cat": "zhuanshu",
       "glyphs": 8105,
       "chars": 8097,
-      "size": 5286144
+      "size": 2751216,
+      "format": "woff"
     },
     {
-      "file": "新唐人简篆体.ttf",
-      "path": "fonts/新唐人简篆体.ttf",
+      "file": "新唐人简篆体.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/新唐人简篆体.woff",
       "name": "新唐人简篆体",
       "cat": "zhuanshu",
       "glyphs": 8815,
       "chars": 7939,
-      "size": 3873016
+      "size": 2203904,
+      "format": "woff"
     },
     {
-      "file": "SanJiXiaoZhuanJian-2.ttf",
-      "path": "fonts/SanJiXiaoZhuanJian-2.ttf",
+      "file": "SanJiXiaoZhuanJian-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/SanJiXiaoZhuanJian-2.woff",
       "name": "三极小篆简",
       "cat": "zhuanshu",
       "glyphs": 7736,
       "chars": 7723,
-      "size": 5480880
+      "size": 3129436,
+      "format": "woff"
     },
     {
-      "file": "HanYiWaWaZhuanJian-1.ttf",
-      "path": "fonts/HanYiWaWaZhuanJian-1.ttf",
+      "file": "HanYiWaWaZhuanJian-1.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/HanYiWaWaZhuanJian-1.woff",
       "name": "汉仪娃娃篆简",
       "cat": "zhuanshu",
       "glyphs": 8599,
       "chars": 7647,
-      "size": 4712676
+      "size": 2890004,
+      "format": "woff"
     },
     {
-      "file": "汉仪篆书繁.ttf",
-      "path": "fonts/汉仪篆书繁.ttf",
+      "file": "汉仪篆书繁.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/汉仪篆书繁.woff",
       "name": "汉仪篆书繁",
       "cat": "zhuanshu",
       "glyphs": 7967,
       "chars": 7647,
-      "size": 5370864
+      "size": 3861856,
+      "format": "woff"
     },
     {
-      "file": "WenDaoShuiYunZhuan-2.ttf",
-      "path": "fonts/WenDaoShuiYunZhuan-2.ttf",
+      "file": "WenDaoShuiYunZhuan-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/WenDaoShuiYunZhuan-2.woff",
       "name": "问道水云篆",
       "cat": "zhuanshu",
       "glyphs": 7590,
       "chars": 7584,
-      "size": 4004544
+      "size": 2195796,
+      "format": "woff"
     },
     {
-      "file": "YiShanBeiZhuanTi-2.ttf",
-      "path": "fonts/YiShanBeiZhuanTi-2.ttf",
+      "file": "YiShanBeiZhuanTi-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/YiShanBeiZhuanTi-2.woff",
       "name": "峄山碑篆体",
       "cat": "zhuanshu",
       "glyphs": 3850,
       "chars": 3850,
-      "size": 4891916
+      "size": 2866020,
+      "format": "woff"
     },
     {
-      "file": "YunZhuanDuRen-Unmerged.ttf",
-      "path": "fonts/YunZhuanDuRen-Unmerged.ttf",
+      "file": "YunZhuanDuRen-Unmerged.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/YunZhuanDuRen-Unmerged.woff",
       "name": "雲篆度人經（未合併）",
       "cat": "zhuanshu",
       "glyphs": 4618,
       "chars": 1211,
-      "size": 4718052
+      "size": 2524216,
+      "format": "woff"
     },
     {
-      "file": "AaCuiZhuXianHe-ShouJinShu-2.ttf",
-      "path": "fonts/AaCuiZhuXianHe-ShouJinShu-2.ttf",
+      "file": "AaCuiZhuXianHe-ShouJinShu-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/AaCuiZhuXianHe-ShouJinShu-2.woff",
       "name": "萃竹仙鹤瘦金书",
       "cat": "kaishu",
       "glyphs": 22060,
       "chars": 22062,
-      "size": 15870300
+      "size": 10639620,
+      "format": "woff"
     },
     {
-      "file": "AaSongHuiZongGuoBaoShouJinShu-2.ttf",
-      "path": "fonts/AaSongHuiZongGuoBaoShouJinShu-2.ttf",
+      "file": "AaSongHuiZongGuoBaoShouJinShu-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/AaSongHuiZongGuoBaoShouJinShu-2.woff",
       "name": "宋徽宗国宝瘦金书",
       "cat": "kaishu",
       "glyphs": 22049,
       "chars": 22050,
-      "size": 15252828
+      "size": 10652656,
+      "format": "woff"
     },
     {
-      "file": "WangHanZongZhengYanKaiYiZhongDingShanLin-1.ttf",
-      "path": "fonts/WangHanZongZhengYanKaiYiZhongDingShanLin-1.ttf",
+      "file": "WangHanZongZhengYanKaiYiZhongDingShanLin-1.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/WangHanZongZhengYanKaiYiZhongDingShanLin-1.woff",
       "name": "王漢宗正顏楷 · 鐘鼎山林",
       "cat": "kaishu",
       "glyphs": 14148,
       "chars": 13969,
-      "size": 8391529
+      "size": 5222864,
+      "format": "woff"
     },
     {
-      "file": "HengShanMaoBiCaoShu-2.ttf",
-      "path": "fonts/HengShanMaoBiCaoShu-2.ttf",
+      "file": "HengShanMaoBiCaoShu-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/HengShanMaoBiCaoShu-2.woff",
       "name": "衡山毛笔草书",
       "cat": "xingcao",
       "glyphs": 15563,
       "chars": 14963,
-      "size": 5868932
+      "size": 3789272,
+      "format": "woff"
     },
     {
-      "file": "DaMengLuoShenFu-Regular-2.ttf",
-      "path": "fonts/DaMengLuoShenFu-Regular-2.ttf",
+      "file": "DaMengLuoShenFu-Regular-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/DaMengLuoShenFu-Regular-2.woff",
       "name": "大梦洛神赋",
       "cat": "xingcao",
       "glyphs": 11286,
       "chars": 11290,
-      "size": 4942428
+      "size": 3598552,
+      "format": "woff"
     },
     {
-      "file": "字小魂沧浪行楷.ttf",
-      "path": "fonts/字小魂沧浪行楷.ttf",
+      "file": "字小魂沧浪行楷.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/字小魂沧浪行楷.woff",
       "name": "字小魂沧浪行楷",
       "cat": "xingcao",
       "glyphs": 10822,
       "chars": 10793,
-      "size": 10249572
+      "size": 6835800,
+      "format": "woff"
     },
     {
-      "file": "字小魂丹青行书.ttf",
-      "path": "fonts/字小魂丹青行书.ttf",
+      "file": "字小魂丹青行书.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/字小魂丹青行书.woff",
       "name": "字小魂丹青行书",
       "cat": "xingcao",
       "glyphs": 10726,
       "chars": 10700,
-      "size": 13462788
+      "size": 6974244,
+      "format": "woff"
     },
     {
-      "file": "XiaoDouDaoMoMoZhiCaoShuJian-2.otf",
-      "path": "fonts/XiaoDouDaoMoMoZhiCaoShuJian-2.otf",
+      "file": "XiaoDouDaoMoMoZhiCaoShuJian-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/XiaoDouDaoMoMoZhiCaoShuJian-2.woff",
       "name": "小豆岛默默之草书简",
       "cat": "xingcao",
       "glyphs": 7713,
       "chars": 7811,
-      "size": 3157936
+      "size": 2829336,
+      "format": "woff"
     },
     {
-      "file": "ZhongYingLiHeTieShanYingBiXingKai-1.ttf",
-      "path": "fonts/ZhongYingLiHeTieShanYingBiXingKai-1.ttf",
+      "file": "ZhongYingLiHeTieShanYingBiXingKai-1.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/ZhongYingLiHeTieShanYingBiXingKai-1.woff",
       "name": "中英隶合铁山硬笔行楷",
       "cat": "xingcao",
       "glyphs": 7759,
       "chars": 7757,
-      "size": 9388420
+      "size": 6125636,
+      "format": "woff"
     },
     {
-      "file": "GuoFengMuLanXingShuJianTi-2.ttf",
-      "path": "fonts/GuoFengMuLanXingShuJianTi-2.ttf",
+      "file": "GuoFengMuLanXingShuJianTi-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/GuoFengMuLanXingShuJianTi-2.woff",
       "name": "国风木兰行书简",
       "cat": "xingcao",
       "glyphs": 6893,
       "chars": 6893,
-      "size": 42210228
+      "size": 22621948,
+      "format": "woff"
     },
     {
-      "file": "LiXuKeShuFa-1.ttf",
-      "path": "fonts/LiXuKeShuFa-1.ttf",
+      "file": "LiXuKeShuFa-1.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/LiXuKeShuFa-1.woff",
       "name": "李旭科书法",
       "cat": "xingcao",
       "glyphs": 4806,
       "chars": 4741,
-      "size": 3353264
+      "size": 2174428,
+      "format": "woff"
     },
     {
-      "file": "BeiShiDaJiaGuWenZiTi-1.ttf",
-      "path": "fonts/BeiShiDaJiaGuWenZiTi-1.ttf",
+      "file": "BeiShiDaJiaGuWenZiTi-1.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/BeiShiDaJiaGuWenZiTi-1.woff",
       "name": "北师大甲骨文",
       "cat": "jiagu",
       "glyphs": 19661,
       "chars": 8413,
-      "size": 1984156
+      "size": 1515936,
+      "format": "woff"
     },
     {
-      "file": "I-Ngaan-2.ttf",
-      "path": "fonts/I-Ngaan-2.ttf",
+      "file": "I-Ngaan-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/I-Ngaan-2.woff",
       "name": "I.Ngaan 手写",
       "cat": "meishu",
       "glyphs": 14633,
       "chars": 14471,
-      "size": 8953760
+      "size": 5700260,
+      "format": "woff"
     },
     {
-      "file": "AaXuanYuanTi-2.ttf",
-      "path": "fonts/AaXuanYuanTi-2.ttf",
+      "file": "AaXuanYuanTi-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/AaXuanYuanTi-2.woff",
       "name": "Aa 轩辕体",
       "cat": "meishu",
       "glyphs": 10935,
       "chars": 10909,
-      "size": 7651600
+      "size": 4928056,
+      "format": "woff"
     },
     {
       "file": "QingNiaoHuaGuangFanWeiTi-2.ttf",
-      "path": "fonts/QingNiaoHuaGuangFanWeiTi-2.ttf",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/QingNiaoHuaGuangFanWeiTi-2.ttf",
       "name": "青鸟华光范围体",
       "cat": "meishu",
       "glyphs": 8686,
@@ -283,58 +310,65 @@
       "size": 4673284
     },
     {
-      "file": "字魂精灵体.ttf",
-      "path": "fonts/字魂精灵体.ttf",
+      "file": "字魂精灵体.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/字魂精灵体.woff",
       "name": "字魂精灵体",
       "cat": "meishu",
       "glyphs": 7763,
       "chars": 7740,
-      "size": 10028348
+      "size": 5263920,
+      "format": "woff"
     },
     {
-      "file": "FenPinYinTi-2.ttf",
-      "path": "fonts/FenPinYinTi-2.ttf",
+      "file": "FenPinYinTi-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/FenPinYinTi-2.woff",
       "name": "粉拼饮体",
       "cat": "meishu",
       "glyphs": 7841,
       "chars": 7714,
-      "size": 7867276
+      "size": 3237948,
+      "format": "woff"
     },
     {
-      "file": "No.300-ShangShouGuHuangTi-2.ttf",
-      "path": "fonts/No.300-ShangShouGuHuangTi-2.ttf",
+      "file": "No.300-ShangShouGuHuangTi-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/No.300-ShangShouGuHuangTi-2.woff",
       "name": "上古枯皇体",
       "cat": "meishu",
       "glyphs": 7569,
       "chars": 7566,
-      "size": 4890264
+      "size": 2814712,
+      "format": "woff"
     },
     {
-      "file": "FanMaiXiYangRiGuang-2.ttf",
-      "path": "fonts/FanMaiXiYangRiGuang-2.ttf",
+      "file": "FanMaiXiYangRiGuang-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/FanMaiXiYangRiGuang-2.woff",
       "name": "泛麦夕阳日光",
       "cat": "meishu",
       "glyphs": 7291,
       "chars": 7148,
-      "size": 5820608
+      "size": 2595108,
+      "format": "woff"
     },
     {
-      "file": "PingFangBeiBanChuanDianXianTianZiGeZiTi-2.ttf",
-      "path": "fonts/PingFangBeiBanChuanDianXianTianZiGeZiTi-2.ttf",
+      "file": "PingFangBeiBanChuanDianXianTianZiGeZiTi-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/PingFangBeiBanChuanDianXianTianZiGeZiTi-2.woff",
       "name": "平方北半川点线田字格",
       "cat": "meishu",
       "glyphs": 3882,
       "chars": 3883,
-      "size": 21144680
+      "size": 5417784,
+      "format": "woff"
     },
     {
-      "file": "Shunju-tsu-kyoiku-2.otf",
-      "path": "fonts/Shunju-tsu-kyoiku-2.otf",
+      "file": "Shunju-tsu-kyoiku-2.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/Shunju-tsu-kyoiku-2.woff",
       "name": "Shunju 教育汉字（日）",
       "cat": "qita",
       "glyphs": 9354,
       "chars": 8207,
-      "size": 722624
+      "size": 493972,
+      "format": "woff"
     }
-  ]
+  ],
+  "baseUrl": "https://demon1110.github.io/common-assets/glyph-fonts/"
 }

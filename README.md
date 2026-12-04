@@ -50,7 +50,7 @@ python -m http.server 8080
 # 打开 http://127.0.0.1:8080
 ```
 
-用 `http.server` 而不是 `file://` 的好处是：同目录 `fonts/` 下的示例字体可以被页面按路径取用，也避免个别浏览器对 `file://` 下脚本的限制。
+用 `http.server` 而不是 `file://` 的好处是：同目录的 `fonts/fonts.json` 清单可以被页面取用（`file://` 下 `fetch` 会被浏览器拦掉，字体库区块会自动隐藏），也避免个别浏览器对 `file://` 下脚本的限制。
 
 ## 项目结构
 
@@ -62,22 +62,33 @@ font-glyph/
 │   └── vendor/
 │       └── opentype.min.js         # opentype.js 1.3.4，本地托管
 ├── fonts/
-│   ├── fonts.json                  # 内置字体清单：名称、分类、字数、体积
-│   └── *.ttf / *.otf               # 内置字体文件
+│   └── fonts.json                  # 内置字体清单：名称、分类、字数、体积、远端地址
+├── scripts/
+│   ├── convert_to_woff.py          # TTF → WOFF 批量转换，并同步清单
+│   └── verify_woff.js              # 逐款解析校验：字形数 / cmap 是否与源文件一致
 ├── .github/workflows/
 │   └── pages-deploy.yml            # GitHub Pages 自动部署
 ├── LICENSE
 └── README.md
 ```
 
+字体二进制**不在本仓库**，统一放在公共资源仓库 `Demon1110/common-assets` 的 `glyph-fonts/` 目录下，经 GitHub Pages 发布：
+
+```
+https://demon1110.github.io/common-assets/glyph-fonts/<文件名>
+```
+
+Pages 响应带 `Access-Control-Allow-Origin: *`，页面可以跨域 `fetch`；而 GitHub Release 附件不发这个头，所以不能直接把 `path` 指向 release 直链。
+
 `index.html` 只负责 DOM 与样式，逻辑全在 `src/font-viewer.js` 的 `FontViewer` 类里，构造函数接收一组元素 id，因此可以整体嵌到别的页面里复用。
 
 ### 内置字体清单
 
-`fonts/fonts.json` 是字体库的唯一数据源，页面启动时只读这个几 KB 的清单，**不会下载任何字体文件**；用户点到某一款时，才按 `path` 去取对应文件，并用 `Content-Length` 驱动卡片底部的进度条。
+`fonts/fonts.json` 是字体库的唯一数据源，页面启动时只读这个几 KB 的清单，**不会下载任何字体文件**；用户点到某一款时，才按 `path` 去取对应文件，并用 `Content-Length` 驱动下拉框右侧的进度文本。
 
 ```json
 {
+  "baseUrl": "https://demon1110.github.io/common-assets/glyph-fonts/",
   "categories": [
     { "key": "zhuanshu", "label": "篆书" },
     { "key": "kaishu", "label": "楷书" },
@@ -85,19 +96,36 @@ font-glyph/
   ],
   "fonts": [
     {
-      "file": "方正小篆体.ttf",
-      "path": "fonts/方正小篆体.ttf",
+      "file": "方正小篆体.woff",
+      "path": "https://demon1110.github.io/common-assets/glyph-fonts/方正小篆体.woff",
       "name": "方正小篆体",
       "cat": "zhuanshu",
       "glyphs": 8105,
       "chars": 8097,
-      "size": 5286144
+      "size": 2621440,
+      "format": "woff"
     }
   ]
 }
 ```
 
-往 `fonts/` 加新字体时，只需在同目录补一条记录（`glyphs` / `chars` 可用 fontTools 的 `len(TTFont(p).getGlyphOrder())` 与 `len(getBestCmap())` 取），刷新页面即出现在对应分类下。清单为空或读取失败（例如用 `file://` 直接打开）时，字体库区块会自动隐藏，上传功能不受影响。
+加新字体分两步：
+
+1. 把字体放进 `common-assets/glyph-fonts/`，推送后等 Pages 重建完成（`gh api repos/Demon1110/common-assets/pages/builds/latest --jq .status` 返回 `built`）
+2. 在 `fonts.json` 补一条记录，`path` 用上面那个远端地址
+
+`glyphs` / `chars` 可以用 `len(TTFont(p).getGlyphOrder())` 与 `len(getBestCmap())` 取。清单为空或读取失败时，字体库区块会自动隐藏，上传功能不受影响。
+
+### 换成 WOFF 的原因
+
+中文字体动辄二三十 MB，直接传 TTF 会让首屏等待变长。`scripts/convert_to_woff.py` 用 zlib 重打包成 WOFF，34 款合计从 **295.43 MB 降到 168.37 MB（−43%）**，且是无损的：字形、cmap、post 表里的字形名一个都不少，`opentype.js` 直接能解析。
+
+```bash
+python scripts/convert_to_woff.py --update-manifest   # 转换并回写 fonts.json
+node scripts/verify_woff.js --strict                 # 校验字形数与源文件一致
+```
+
+两款例外：`QingNiaoHuaGuangFanWeiTi-2.ttf` 的 `maxp.numGlyphs` 比 `loca` 多算了一个字形，转成 WOFF 后 `opentype.js` 会在读表时越界，所以清单里它仍指向原 TTF。
 
 ## 使用说明
 
