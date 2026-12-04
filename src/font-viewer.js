@@ -75,6 +75,18 @@ class FontViewer {
     this.renderToken = 0;
     this._toastTimer = null;
 
+    // 分块虚拟滚动：DOM 里同时存在的字格数量与字形总数无关
+    this.CHUNK = 60;
+    this._list = [];
+    this._nodes = [];
+    this._queue = [];
+    this._pumpId = 0;
+    this._nChunks = 0;
+    this._chunkH = 0;
+    this._chunkGap = 8;
+    this._cols = 1;
+    this._scrollRaf = 0;
+
     this.CATEGORIES = [
       { key: 'all', label: '全部' },
       { key: 'cjk', label: '汉字' },
@@ -160,6 +172,29 @@ class FontViewer {
     // 字形大小调节
     this.zoomInBtn.addEventListener('click', () => this.setTileSize(this.tileSize + this.TILE_STEP));
     this.zoomOutBtn.addEventListener('click', () => this.setTileSize(this.tileSize - this.TILE_STEP));
+
+    // 网格滚动：只渲染可视区附近的块
+    this.gridEl.addEventListener('scroll', () => {
+      if (this._scrollRaf) return;
+      this._scrollRaf = requestAnimationFrame(() => {
+        this._scrollRaf = 0;
+        this._syncWindow();
+      });
+    }, { passive: true });
+
+    // 宽度变化（窗口缩放、竖屏切换）导致列数变了才重排，避免滚动条出现引起的抖动循环
+    if (window.ResizeObserver) {
+      let width = this.gridEl.clientWidth;
+      this._ro = new ResizeObserver(() => {
+        if (!this.font || !this._chunkH) { width = this.gridEl.clientWidth; return; }
+        const cols = this._estimateCols();
+        if (cols === this._cols) return;
+        this._cols = cols;
+        this.renderGrid(true);
+      });
+      this._ro.observe(this.gridEl);
+      width = this.gridEl.clientWidth;
+    }
 
     // 详情弹窗
     this.modalClose.addEventListener('click', () => this.closeDetail());
@@ -346,7 +381,11 @@ class FontViewer {
     this.allCodePoints = [];
     this.panel.hidden = true;
     this.gridEl.innerHTML = '';
-    this.searchInput.value = '';
+    this._list = [];
+    this._nodes = [];
+    this._queue = [];
+    this._nChunks = 0;
+    this._chunkH = 0;    this.searchInput.value = '';
     this.query = '';
     this.searchTip.hidden = true;
     this.activeFontPath = '';
@@ -653,7 +692,7 @@ class FontViewer {
     return this._filteredEntries().flatMap((e) => (e.type === 'cp' ? [e.cp] : e.cps));
   }
 
-  /* ================= 渲染网格 ================= */
+  /* ================= 渲染网格（分块 + 可视区窗口化） ================= */
 
   /** 调整字形格大小：重设排版变量并按新尺寸重绘 */
   setTileSize(size) {
@@ -661,49 +700,202 @@ class FontViewer {
     if (next === this.tileSize) return;
     this.tileSize = next;
     this.applyTileMetrics();
-    if (this.font) this.renderGrid();
+    if (this.font) this.renderGrid(true);
   }
 
+  /** 只改 CSS 变量；尺寸变化时整体重绘，不再逐个节点写内联样式 */
   applyTileMetrics() {
     const size = this.tileSize;
     this.gridEl.style.setProperty('--tile-min', `${size + 14}px`);
     this.gridEl.style.setProperty('--tile-font', `${Math.max(10, Math.round(size * 0.19))}px`);
+    this.gridEl.style.setProperty('--tile-pad-t', `${Math.round(size * 0.13)}px`);
+    this.gridEl.style.setProperty('--tile-pad-b', `${Math.round(size * 0.11)}px`);
     this.gridEl.classList.toggle('is-compact', size < 60);
-    this.gridEl.querySelectorAll('.glyph-item').forEach((el) => {
-      el.style.padding = `${Math.round(size * 0.13)}px 4px ${Math.round(size * 0.11)}px`;
-    });
     this.zoomOutBtn.disabled = size <= this.TILE_MIN;
     this.zoomInBtn.disabled = size >= this.TILE_MAX;
   }
 
-  renderGrid() {
+  /**
+   * 渲染网格。
+   * 不再把所有字格一次性塞进 DOM：先渲染第一块量出块高，其余块用等高占位撑开滚动条，
+   * 滚动到附近时才真正建节点，离开视野就回收。这样哪怕 4 万个字形，DOM 里也只有几百个。
+   */
+  renderGrid(keepScroll) {
     const list = this._filteredEntries();
+    this._list = list;
     this.gridCountEl.textContent = list.length;
     this.gridTitleEl.textContent = this.viewMode === 'glyph' ? '字形列表' : '字符列表';
     this.gridHintEl.textContent = this.viewMode === 'glyph' ? '点击查看该字形对应的全部字符' : '点击查看写法与共用字符';
-    this.gridEl.innerHTML = '';
     this.emptyState.hidden = list.length > 0;
     this.applyTileMetrics();
 
-    const token = ++this.renderToken;
-    const batch = this.viewMode === 'glyph' ? 120 : 240;
-    const dpr = window.devicePixelRatio || 1;
-    let index = 0;
+    this.renderToken++;
+    const prevScroll = keepScroll ? this.gridEl.scrollTop : 0;
+    this.gridEl.innerHTML = '';
+    this._nodes = [];
+    this._queue = [];
+    this._nChunks = 0;
+    this._chunkH = 0;
+    this._rowsFull = 0;
+    this._cols = 1;
+    this.gridEl.scrollTop = 0;
+    if (!list.length) return;
 
-    const next = () => {
-      if (token !== this.renderToken) return;
-      const seg = list.slice(index, index + batch);
-      const frag = document.createDocumentFragment();
-      for (const e of seg) {
-        const item = e.type === 'cp' ? this._createCharTile(e.cp, dpr) : this._createGlyphTile(e, dpr);
-        if (item) frag.appendChild(item);
-      }
-      this.gridEl.appendChild(frag);
-      index += batch;
-      if (index < list.length) requestAnimationFrame(next);
-    };
-    next();
+    if (!this.gridEl.clientWidth) {
+      // 面板刚取消 hidden，宽度可能还没量出来，下一帧再试
+      if (!this.panel.hidden) requestAnimationFrame(() => this.renderGrid(keepScroll));
+      return;
+    }
+
+    this._layoutChunks();
+    if (prevScroll) this.gridEl.scrollTop = prevScroll;
+    this._syncWindow();
   }
+
+  /** 建骨架：第一块真渲染，测量块高与列数，其余全部铺占位块 */
+  _layoutChunks() {
+    const total = this._list.length;
+    const n = Math.ceil(total / this.CHUNK);
+    const cs = getComputedStyle(this.gridEl);
+    this._chunkGap = parseFloat(cs.rowGap) || 8;
+    this._nChunks = n;
+
+    const first = this._mountChunk(0);
+    this._chunkH = first.offsetHeight;
+    this._cols = this._countCols(first);
+    this._rowsFull = this._rowsFor(this.CHUNK);
+
+    const frag = document.createDocumentFragment();
+    for (let i = 1; i < n; i++) {
+      const ph = this._placeholder(i);
+      frag.appendChild(ph);
+      this._nodes[i] = ph;
+    }
+    this.gridEl.appendChild(frag);
+  }
+
+  /** 第一行有几个格子，用来估算行数与块高 */
+  _countCols(chunk) {
+    const kids = chunk.children;
+    if (!kids.length) return 1;
+    const top = kids[0].offsetTop;
+    let n = 1;
+    for (let i = 1; i < kids.length; i++) {
+      if (kids[i].offsetTop === top) n++;
+      else break;
+    }
+    return n;
+  }
+
+  _rowsFor(count) {
+    return Math.max(1, Math.ceil(count / (this._cols || 1)));
+  }
+
+  /** 单行（含行间距）的高度 */
+  _rowPitch() {
+    const rows = this._rowsFull || 1;
+    return (this._chunkH + this._chunkGap) / rows;
+  }
+
+  /** 一整块的高度（含块间距），滚动位置按它换算 */
+  _chunkPitch() {
+    return (this._rowsFull || 1) * this._rowPitch();
+  }
+
+  /** 按当前容器宽度估算列数，仅用于判断是否需要重排 */
+  _estimateCols() {
+    const cs = getComputedStyle(this.gridEl);
+    const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const gap = parseFloat(cs.columnGap) || 8;
+    const min = this.tileSize + 14;
+    const w = this.gridEl.clientWidth - pad;
+    return Math.max(1, Math.floor((w + gap) / (min + gap)));
+  }
+
+  _placeholder(i) {
+    const d = document.createElement('div');
+    d.className = 'grid-chunk is-placeholder';
+    d.dataset.chunk = i;
+    const start = i * this.CHUNK;
+    const count = Math.min(this.CHUNK, this._list.length - start);
+    const h = this._rowsFor(count) * this._rowPitch() - this._chunkGap;
+    d.style.height = `${Math.max(56, h)}px`;
+    return d;
+  }
+
+  /** 真正把一块渲染出来，替换掉同位置占位块 */
+  _mountChunk(i) {
+    const start = i * this.CHUNK;
+    const seg = this._list.slice(start, start + this.CHUNK);
+    const dpr = window.devicePixelRatio || 1;
+    const chunk = document.createElement('div');
+    chunk.className = 'grid-chunk';
+    chunk.dataset.chunk = i;
+
+    for (const e of seg) {
+      const tile = e.type === 'cp' ? this._createCharTile(e.cp, dpr) : this._createGlyphTile(e, dpr);
+      if (tile) chunk.appendChild(tile);
+    }
+
+    const old = this._nodes[i];
+    if (old && old.parentNode === this.gridEl) this.gridEl.replaceChild(chunk, old);
+    else this.gridEl.appendChild(chunk);
+    this._nodes[i] = chunk;
+    return chunk;
+  }
+
+  /** 回收远离视野的块，换成等高占位，位置不跳 */
+  _releaseChunk(i) {
+    const node = this._nodes[i];
+    if (!node || node.classList.contains('is-placeholder')) return;
+    const ph = this._placeholder(i);
+    this.gridEl.replaceChild(ph, node);
+    this._nodes[i] = ph;
+  }
+
+  /** 按当前滚动位置算需要保留的块区间 */
+  _syncWindow() {
+    if (!this._chunkH || !this._nChunks) return;
+    const el = this.gridEl;
+    const pitch = this._chunkPitch();
+    const viewH = el.clientHeight || 600;
+    const y = el.scrollTop;
+    const from = Math.max(0, Math.floor((y - viewH) / pitch));
+    const to = Math.min(this._nChunks - 1, Math.floor((y + viewH * 2) / pitch) + 1);
+    const keepFrom = Math.max(0, from - 1);
+    const keepTo = Math.min(this._nChunks - 1, to + 1);
+
+    for (let i = 0; i < this._nChunks; i++) {
+      if (i >= keepFrom && i <= keepTo) continue;
+      const node = this._nodes[i];
+      if (node && !node.classList.contains('is-placeholder')) this._releaseChunk(i);
+    }
+
+    // 缺的块排队逐帧补，避免一次建太多卡住
+    const need = [];
+    for (let i = from; i <= to; i++) {
+      const node = this._nodes[i];
+      if (node && node.classList.contains('is-placeholder')) need.push(i);
+    }
+    if (need.length) {
+      this._queue = need;
+      this._pump();
+    }
+  }
+
+  _pump() {
+    if (this._pumpId) return;
+    const step = () => {
+      this._pumpId = 0;
+      const i = this._queue.shift();
+      if (i === undefined) return;
+      const node = this._nodes[i];
+      if (node && node.classList.contains('is-placeholder')) this._mountChunk(i);
+      if (this._queue.length) this._pumpId = requestAnimationFrame(step);
+    };
+    this._pumpId = requestAnimationFrame(step);
+  }
+
 
   _createCharTile(cp, dpr) {
     const gid = this.cpToGid.get(cp);
@@ -771,7 +963,6 @@ class FontViewer {
 
     const wrap = document.createElement('div');
     wrap.className = 'glyph-item';
-    wrap.style.padding = `${Math.round(size * 0.13)}px 4px ${Math.round(size * 0.11)}px`;
     wrap.appendChild(canvas);
     return wrap;
   }
