@@ -275,6 +275,12 @@ function render() {
     return;
   }
 
+  // 田字格排不满 4 字时把选中态退回「自动排布」，免得 chip 亮着却按别的排法出图
+  if (state.layout === 'tian' && chars.length < 4) {
+    state.layout = 'auto';
+    el.layoutChips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c.dataset.layout === 'auto'));
+  }
+
   const plan = planGrid(chars.length, state.layout);
   const inset = side * (state.pad + (zhu ? state.border : state.border * 0.4));
   const inner = side - inset * 2;
