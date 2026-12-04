@@ -1425,8 +1425,22 @@ class FontViewer {
       <div class="dict-meta">${chips
         .map(([k, v]) => `<span class="dict-chip"><i>${k}</i>${this._escape(String(v))}</span>`)
         .join('')}</div>
-      <div class="dict-text">${paras || '<p>（暂无释义）</p>'}</div>`;
+      <div class="dict-text is-clamped">${paras || '<p>（暂无释义）</p>'}</div>
+      <button class="dict-more" type="button" hidden>展开全文</button>`;
     this.dictNoteEl.textContent = '数据源 chinese-xinhua（MIT）';
+
+    // 默认折叠：先按折叠态量一次，超出高度才给「展开全文」
+    const text = this.dictBoxEl.querySelector('.dict-text');
+    const btn = this.dictBoxEl.querySelector('.dict-more');
+    if (text.scrollHeight > text.clientHeight + 4) {
+      btn.hidden = false;
+      btn.addEventListener('click', () => {
+        const open = !text.classList.toggle('is-clamped');
+        btn.textContent = open ? '收起' : '展开全文';
+      });
+    } else {
+      text.classList.remove('is-clamped');
+    }
   }
 
   _escape(s) {
