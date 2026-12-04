@@ -236,7 +236,9 @@ https://github.cary.fun/?font=方正小篆体.woff&char=心&view=glyph
 点工具栏的「选择导出」进入多选模式，勾中的字格右下角会出现 ✓，底部固定栏实时显示已选数量：
 
 - **导出 SVG**：所有选中的字形拼成一张图，每字一组 `<path>`，带 `U+xxxx` 标题，可直接丢进 AI / Figma
-- **导出 TTF 子集**：只保留选中的字，重新生成一个能安装的字体文件（CFF 三次曲线会转成二次曲线）
+- **导出 TTF 子集**：只保留选中的字，重新生成一个能直接安装的 TrueType 字体
+
+TTF 子集不是拿 opentype.js 的 `font.toArrayBuffer()` 敷衍的——那个版本只会写 CFF，sfnt 头固定 `OTTO`，存成 `.ttf` 后 Windows 会判定「不是有效的字体」。项目里自带一个最小 TrueType 写出器（`_buildTtf`）：把字形转成二次曲线后自己拼 `glyf`/`loca` 与 `head`/`hhea`/`maxp`/`hmtx`/`cmap`（format 4 + 12）/`name`/`OS/2`/`post`，校验和与 `checkSumAdjustment` 按规范计算。
 
 ### 形近字检测
 
