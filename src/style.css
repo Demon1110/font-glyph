@@ -567,6 +567,13 @@ h1 {
   line-height: 1.4;
   letter-spacing: 0.2px;
 }
+/* 写法变体角标放左上，避开右上的「共用 N」 */
+.tile-tag-var {
+  right: auto;
+  left: 4px;
+  background: #eaf6ef;
+  color: #1c8a55;
+}
 .glyph-item canvas {
   display: block;
 }

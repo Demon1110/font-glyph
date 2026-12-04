@@ -1098,6 +1098,15 @@ class FontViewer {
     }
     for (const arr of this.glyphToCodepoints.values()) arr.sort((a, b) => a - b);
 
+    // 每个字形所属「同一字的写法组」大小，给字形列表打角标用
+    this.variantCount = new Array(n).fill(1);
+    this._hasVariantBadges = false;
+    for (const arr of this.variantGroups.values()) {
+      if (arr.length < 2) continue;
+      this._hasVariantBadges = true;
+      for (const gid of arr) this.variantCount[gid] = arr.length;
+    }
+
     this._cjkCpCount = 0;
     for (const cp of this.allCodePoints) if (this._isCJK(cp)) this._cjkCpCount++;
   }
@@ -1255,6 +1264,7 @@ class FontViewer {
     this._nChunks = 0;
     this._chunkH = 0;    this.searchInput.value = '';
     this.query = '';
+    this._hasVariantBadges = false;
     this.searchTip.hidden = true;
     this.activeFontPath = '';
     this._forgetFont();
@@ -1854,7 +1864,8 @@ class FontViewer {
     this.gridTitleEl.textContent = this.viewMode === 'glyph' ? '字形列表' : '字符列表';
     this.gridHintEl.textContent =
       (this.hideBlank ? '已隐藏空字形 · ' : '') +
-      (this.viewMode === 'glyph' ? '点击查看该字形对应的全部字符' : '点击查看写法与共用字符');
+      (this.viewMode === 'glyph' ? '点击查看该字形对应的全部字符' : '点击查看写法与共用字符') +
+      (this._hasVariantBadges ? ' · 左上角绿标为该字写法数' : '');
     this.emptyState.hidden = list.length > 0;
     this.applyTileMetrics();
 
@@ -2044,6 +2055,14 @@ class FontViewer {
       wrap.appendChild(tag);
     }
 
+    const vcount = this.variantCount ? this.variantCount[gid] : 1;
+    if (vcount > 1) {
+      const vtag = document.createElement('div');
+      vtag.className = 'tile-tag tile-tag-var';
+      vtag.textContent = `${vcount} 写法`;
+      wrap.appendChild(vtag);
+    }
+
     const label = document.createElement('div');
     label.className = 'glyph-char';
     label.textContent = String.fromCodePoint(cp);
@@ -2054,7 +2073,7 @@ class FontViewer {
 
     wrap.appendChild(label);
     wrap.appendChild(code);
-    wrap.title = `${String.fromCodePoint(cp)}　U+${this._hex(cp)}　点击查看写法`;
+    wrap.title = `${String.fromCodePoint(cp)}　U+${this._hex(cp)}${vcount > 1 ? `　${vcount} 种写法` : ''}　点击查看写法`;
     wrap.addEventListener('click', () => {
       if (this.selectMode) {
         if (this._pickHandled) { this._pickHandled = false; return; }
@@ -2081,6 +2100,14 @@ class FontViewer {
     const shown = chars.slice(0, 3).join('/');
     const rest = chars.length > 3 ? ` 等${chars.length}字` : '';
 
+    const vcount = this.variantCount ? this.variantCount[entry.gid] : 1;
+    if (vcount > 1) {
+      const vtag = document.createElement('div');
+      vtag.className = 'tile-tag tile-tag-var';
+      vtag.textContent = `${vcount} 写法`;
+      wrap.appendChild(vtag);
+    }
+
     const label = document.createElement('div');
     label.className = 'glyph-char';
     label.textContent = shown + rest;
@@ -2091,7 +2118,7 @@ class FontViewer {
 
     wrap.appendChild(label);
     wrap.appendChild(code);
-    wrap.title = `字形名：${this.glyphNames[entry.gid]}　对应 ${chars.length} 个字符`;
+    wrap.title = `字形名：${this.glyphNames[entry.gid]}　对应 ${chars.length} 个字符${vcount > 1 ? `　该字共 ${vcount} 种写法` : ''}`;
     wrap.addEventListener('click', () => {
       if (this.selectMode) {
         if (this._pickHandled) { this._pickHandled = false; return; }
