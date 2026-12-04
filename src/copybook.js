@@ -79,6 +79,7 @@ class CopybookMaker {
       blankRows: 0,
       progressive: true,
       caption: 'first',
+      missingMode: 'mark',
       showPinyin: true,
       showRadical: true,
       showStrokes: true,
@@ -541,7 +542,8 @@ class CopybookMaker {
 
   _countChars() {
     const list = this._chars();
-    this.charCount.innerHTML = `共 <b>${list.length}</b> 个字`;
+    const miss = list.filter((c) => this._isMissing(c.cp)).length;
+    this.charCount.innerHTML = `共 <b>${list.length}</b> 个字` + (miss ? ` · 其中 <b>${miss}</b> 个字体没有` : '');
   }
 
   /** 一行里范字 / 描红 / 空格各几格，总数不够或超了都按每行格数裁齐 */
@@ -566,14 +568,23 @@ class CopybookMaker {
     return { model: sp.m, trace: sp.t, blank: sp.b };
   }
 
+  /** 这个码点在本字体里有没有可画的轮廓（没有字体时一律不算缺） */
+  _isMissing(cp) {
+    if (!this.font) return false;
+    const gid = this.cmap && this.cmap[cp];
+    return gid === undefined || !this._pathD(gid);
+  }
+
   /** 把设置展开成行列表，再按纸张高度分页 */
   _layout() {
     const s = this.s;
-    const chars = this._chars();
+    let chars = this._chars();
+    // 「跳过不排」时，缺字的直接不进版面，后面的字顶上来
+    if (s.missingMode === 'skip') chars = chars.filter((c) => !this._isMissing(c.cp));
     const rows = [];
     chars.forEach((c) => {
       const gid = this.cmap && this.cmap[c.cp];
-      const missing = !!this.font && (gid === undefined || !this._pathD(gid));
+      const missing = this._isMissing(c.cp);
       for (let k = 0; k < s.rows; k++) {
         const sp = this._rowSplit(k, s.rows);
         rows.push({ ...c, gid, missing, ...this._rowCells(sp), cap: s.caption === 'every' || (s.caption === 'first' && k === 0) });
@@ -641,19 +652,37 @@ class CopybookMaker {
       inner += `<rect x="14" y="14" width="72" height="72" fill="none" stroke="${line}" stroke-width="0.9"/>`;
     }
     let glyph = '';
-    if (kind !== 'blank' && this.font && row.gid !== undefined) {
+    if (kind !== 'blank' && this.font) {
       if (row.missing) {
-        glyph = '<rect x="20" y="20" width="60" height="60" fill="none" stroke="#c9ced9" stroke-width="0.8" stroke-dasharray="3 2.4"/>' +
-          `<text x="50" y="57" text-anchor="middle" font-size="9" fill="#b3bacb" font-family="system-ui, sans-serif">字体未收录</text>`;
+        // 字体里没有这个字：按用户选的方式处理
+        if (s.missingMode === 'system') {
+          glyph = this._systemText(row.ch, kind);
+        } else if (s.missingMode === 'mark') {
+          glyph = '<rect x="20" y="20" width="60" height="60" fill="none" stroke="#c9ced9" stroke-width="0.8" stroke-dasharray="3 2.4"/>' +
+            `<text x="50" y="57" text-anchor="middle" font-size="9" fill="#b3bacb" font-family="system-ui, sans-serif">字体未收录</text>`;
+        }
+        // blank：什么都不画，留一个空格让学生自己写
       } else {
-        const d = this._pathD(row.gid);
-        glyph = kind === 'model'
-          ? `<path d="${d}" fill="${s.modelColor}"/>`
-          : `<path d="${d}" fill="${s.traceColor}" fill-opacity="${s.traceAlpha / 100}"/>`;
+        const d = row.gid !== undefined ? this._pathD(row.gid) : '';
+        if (d) {
+          glyph = kind === 'model'
+            ? `<path d="${d}" fill="${s.modelColor}"/>`
+            : `<path d="${d}" fill="${s.traceColor}" fill-opacity="${s.traceAlpha / 100}"/>`;
+        }
       }
     }
     return `<div class="cell"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">` +
       `<rect x="0.6" y="0.6" width="98.8" height="98.8" fill="#fff" stroke="${line}" stroke-width="1.2"/>${inner}${glyph}</svg></div>`;
+  }
+
+  /** 缺字时用系统字体补一个字，字帖照样能描能临 */
+  _systemText(ch, kind) {
+    const s = this.s;
+    const fill = kind === 'model' ? s.modelColor : s.traceColor;
+    const opacity = kind === 'model' ? 1 : s.traceAlpha / 100;
+    const fam = "'KaiTi', 'STKaiti', 'Kaiti SC', 'SimSun', 'Songti SC', 'Noto Serif CJK SC', serif";
+    return `<text x="50" y="50" text-anchor="middle" dominant-baseline="central" font-size="72" ` +
+      `fill="${fill}" fill-opacity="${opacity}" font-family="${fam}">${this._esc(ch)}</text>`;
   }
 
   _caption(row) {
@@ -663,7 +692,10 @@ class CopybookMaker {
     if (s.showPinyin && d && d.p) parts.push(this._esc(d.p));
     if (s.showRadical && d && d.r) parts.push(`部首 ${this._esc(d.r)}`);
     if (s.showStrokes && d && d.s) parts.push(`${this._esc(String(d.s))} 画`);
-    return `<div class="cap"><b>${this._esc(row.ch)}</b>${row.missing ? '<span class="miss">字体未收录</span>' : ''}` +
+    const tag = !row.missing ? ''
+      : s.missingMode === 'mark' ? '<span class="miss">字体未收录</span>'
+        : s.missingMode === 'system' ? '<span class="miss">系统字体</span>' : '';
+    return `<div class="cap"><b>${this._esc(row.ch)}</b>${tag}` +
       (parts.length ? `<span>${parts.join('　')}</span>` : '') + '</div>';
   }
 
@@ -784,10 +816,10 @@ class CopybookMaker {
 
   _render() {
     this._countChars();
-    const chars = this._chars();
-    const missing = chars.filter((c) => this.font && (this.cmap[c.cp] === undefined || !this._pathD(this.cmap[c.cp])));
+    const all = this._chars();
+    const missing = all.filter((c) => this._isMissing(c.cp));
 
-    if (!chars.length) {
+    if (!all.length) {
       this.frame.hidden = true;
       this.frame.srcdoc = '';
       this.emptyState.hidden = false;
@@ -800,14 +832,22 @@ class CopybookMaker {
 
     // 字体没到位也先把格线画出来，字等字体到了再填进去
     const L = this._layout();
+    const laid = this.s.missingMode === 'skip' ? all.length - missing.length : all.length;
     this.frame.hidden = false;
     this.emptyState.hidden = true;
     this.printBtn.disabled = this.downloadBtn.disabled = !this.font;
-    this.status.innerHTML = `<b>${chars.length}</b> 字 · <b>${L.rows.length}</b> 行 · <b>${L.pages.length}</b> 页 · ${this.s.paper} ${this.s.orient === 'landscape' ? '横向' : '纵向'} · 每行 ${this.s.cols} 格` +
+    this.status.innerHTML = `<b>${laid}</b> 字 · <b>${L.rows.length}</b> 行 · <b>${L.pages.length}</b> 页 · ${this.s.paper} ${this.s.orient === 'landscape' ? '横向' : '纵向'} · 每行 ${this.s.cols} 格` +
       (this.font ? '' : this.loading ? ' · 字体加载中，格线先预览' : ' · 未加载字体，目前只有格线');
     this.missInfo.hidden = !missing.length;
     if (missing.length) {
-      this.missInfo.innerHTML = `「${this._esc(this.fontLabel)}」里没有这些字的轮廓，会以灰框占位：${this._esc(missing.map((c) => c.ch).join(' '))}`;
+      const list = this._esc(missing.map((c) => c.ch).join(' '));
+      const how = {
+        mark: '保留格子并标灰框',
+        system: '用系统字体补上，可以照常描红',
+        blank: '只留空格，不画字',
+        skip: '整字跳过，不排进字帖'
+      }[this.s.missingMode];
+      this.missInfo.innerHTML = `「${this._esc(this.fontLabel)}」缺 ${missing.length} 个字：${list} —— 已${how}。`;
     }
     this._lastHtml = this._buildSheet();
     this.frame.srcdoc = this._lastHtml;

@@ -79,6 +79,15 @@
           <button class="cb-preset" type="button" data-preset="digits">数字</button>
         </div>
         <div class="cb-count" id="charCount"></div>
+        <div class="cb-field" style="margin-top:10px">
+          <label>字体没收的字</label>
+          <select data-set="missingMode" title="字体里没有轮廓的字怎么处理">
+            <option value="mark">标灰框占位</option>
+            <option value="system">用系统字体补</option>
+            <option value="blank">留空格</option>
+            <option value="skip">跳过不排</option>
+          </select>
+        </div>
         <div class="cb-miss" id="missInfo" hidden></div>
       </section>
 
@@ -156,12 +165,12 @@
         </div>
         <div class="cb-field">
           <label>每字练习行</label>
-          <input type="range" data-set="rows" min="1" max="6" step="1">
+          <input type="range" data-set="rows" min="1" max="100" step="1">
           <span class="cb-val" data-val-for="rows"></span>
         </div>
         <div class="cb-field">
           <label>每字后留空行</label>
-          <input type="range" data-set="blankRows" min="0" max="4" step="1">
+          <input type="range" data-set="blankRows" min="0" max="100" step="1">
           <span class="cb-val" data-val-for="blankRows"></span>
         </div>
         <div class="cb-field">
@@ -264,6 +273,6 @@
 
 <script src="./src/vendor/opentype.min.js"></script>
 <script src="./src/font-viewer.js?v=25"></script>
-<script src="./src/copybook.js?v=4"></script>
+<script src="./src/copybook.js?v=5"></script>
 </body>
 </html>
