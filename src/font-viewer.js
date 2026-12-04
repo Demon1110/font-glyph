@@ -104,8 +104,12 @@ class FontViewer {
     this.localFontSub = byId('localFontSubId');
     this.localFontSearch = byId('localFontSearchId');
     this.localFontSearchWrap = byId('localFontSearchWrapId');
+    this.localFontFilters = byId('localFontFiltersId');
     this._localFonts = null;            // 浏览器允许后缓存的字体清单，再次打开不再重复授权
     this._localFontMap = new Map();     // postscriptName -> 字体条目
+    this._localFilter = 'all';          // all / cn / en
+    this._localResolving = false;
+    this._localRowRefs = new Map();
 
     this.font = null;
     this.fontLabel = '';
@@ -300,6 +304,17 @@ class FontViewer {
     }
     if (this.localFontSearch) {
       this.localFontSearch.addEventListener('input', () => this._renderLocalFonts());
+    }
+    if (this.localFontFilters) {
+      this.localFontFilters.addEventListener('click', (e) => {
+        const btn = e.target.closest('.lf-chip');
+        if (!btn) return;
+        this._localFilter = btn.dataset.f;
+        this.localFontFilters.querySelectorAll('.lf-chip').forEach((b) => {
+          b.classList.toggle('is-active', b === btn);
+        });
+        this._renderLocalFonts();
+      });
     }
     this.worksheetBtn.addEventListener('click', () => this._openWorksheet([...this.selected.keys()]));
     this.sheetSelBtn.addEventListener('click', () => this._openWorksheet([...this.selected.keys()]));
@@ -510,6 +525,7 @@ class FontViewer {
     if (this._localFonts) {
       this.localFontSearchWrap.hidden = false;
       this._renderLocalFonts();
+      this._resolveLocalNames();
       return;
     }
 
@@ -525,6 +541,7 @@ class FontViewer {
         || (a.style || '').localeCompare(b.style || ''));
       this.localFontSearchWrap.hidden = false;
       this._renderLocalFonts();
+      this._resolveLocalNames();
     } catch (err) {
       this.localFontSub.textContent = '没有读取到本机字体';
       const msg = err && err.name === 'NotAllowedError'
@@ -534,32 +551,241 @@ class FontViewer {
     }
   }
 
+  /** 列表里优先显示字体自带的中文名，其次英文名 */
+  _localDisplayName(f) {
+    const meta = f._meta;
+    if (meta && meta.zh) return meta.zh;
+    return f.family || f.fullName || f.postscriptName || '';
+  }
+
+  /** 中文名 / 英文名并排：主标题给中文，副标题留英文，方便对照 */
+  _localSubName(f) {
+    const zh = f._meta && f._meta.zh;
+    const en = (f._meta && f._meta.en) || f.family || '';
+    if (zh && en && zh !== en) return en;
+    return f.postscriptName || '';
+  }
+
+  /** 中文字体判定：OS/2 里声明了 CJK 统一表意区，或者名字本身是中文 */
+  _isCjkFont(f) {
+    if (f._meta && f._meta.cjk) return true;
+    const text = `${this._localDisplayName(f)} ${f.family || ''}`;
+    return /[\u3400-\u9FFF]/.test(text);
+  }
+
   _renderLocalFonts() {
     const all = this._localFonts || [];
     const q = (this.localFontSearch.value || '').trim().toLowerCase();
-    const hay = (f) => `${f.family || ''} ${f.fullName || ''} ${f.postscriptName || ''} ${f.style || ''}`.toLowerCase();
-    const hit = q ? all.filter((f) => hay(f).includes(q)) : all;
+    const f2 = this._localFilter;
 
-    this.localFontSub.textContent = `已安装 ${all.length} 个字体` +
-      (q ? ` · 匹配 ${hit.length} 个` : '') +
-      (hit.length > 300 ? ' · 只列前 300 个，输入关键字缩小范围' : '');
+    const cnCount = all.filter((f) => this._isCjkFont(f)).length;
+    const passType = (f) => f2 === 'all' || (f2 === 'cn' ? this._isCjkFont(f) : !this._isCjkFont(f));
+    const typed = all.filter(passType);
+    const hay = (f) => `${this._localDisplayName(f)} ${this._localSubName(f)} ${f.family || ''} ${f.fullName || ''} ${f.postscriptName || ''} ${f.style || ''}`.toLowerCase();
+    const hit = q ? typed.filter((f) => hay(f).includes(q)) : typed;
+
+    // 带中文名之后再按中文名排，没解析出中文名的先按英文名
+    hit.sort((a, b) => this._localDisplayName(a).localeCompare(this._localDisplayName(b), 'zh-Hans-CN')
+      || (a.style || '').localeCompare(b.style || ''));
+
+    this.localFontSub.textContent =
+      `已安装 ${all.length} 个 · 中文 ${cnCount} · 英文 ${all.length - cnCount}` +
+      (q || f2 !== 'all' ? ` · 当前 ${hit.length} 个` : '') +
+      (hit.length > 300 ? ' · 只列前 300 个，输入关键字缩小范围' : '') +
+      (this._localResolving ? ' · 正在读取中文名…' : '');
+
+    // 分类计数挂在 chip 上
+    if (this.localFontFilters) {
+      const mapCount = { all: all.length, cn: cnCount, en: all.length - cnCount };
+      this.localFontFilters.querySelectorAll('.lf-chip').forEach((b) => {
+        const k = b.dataset.f;
+        const base = { all: '全部', cn: '中文字体', en: '英文字体' }[k];
+        b.textContent = `${base} ${mapCount[k] || 0}`;
+        b.classList.toggle('is-active', k === f2);
+      });
+    }
 
     if (!hit.length) {
-      this.localFontList.innerHTML = '<div class="sec-empty">没有匹配的字体，换个关键字试试。</div>';
+      this.localFontList.innerHTML = '<div class="sec-empty">没有匹配的字体，换个关键字或切回「全部」。</div>';
+      this._localRowRefs.clear();
       return;
     }
 
     this._localFontMap.clear();
+    this._localRowRefs.clear();
     const rows = hit.slice(0, 300).map((f) => {
       this._localFontMap.set(f.postscriptName, f);
-      const family = f.family || f.fullName || f.postscriptName || '';
+      const name = this._localDisplayName(f);
+      const sub = this._localSubName(f);
       return `<button class="local-item" type="button" data-ps="${this._escape(f.postscriptName || '')}">` +
-        `<span class="lf-name">${this._escape(family)}</span>` +
+        `<span class="lf-name">${this._escape(name)}</span>` +
         (f.style ? `<span class="lf-style">${this._escape(f.style)}</span>` : '') +
-        `<span class="lf-ps">${this._escape(f.postscriptName || '')}</span>` +
+        `<span class="lf-ps" title="${this._escape(f.postscriptName || '')}">${this._escape(sub)}</span>` +
         '</button>';
     });
     this.localFontList.innerHTML = rows.join('');
+
+    // 记住每一行的两个文本节点，解析出中文名后就地换字，不整表重绘
+    this.localFontList.querySelectorAll('.local-item').forEach((el) => {
+      this._localRowRefs.set(el.dataset.ps, {
+        nameEl: el.querySelector('.lf-name'),
+        subEl: el.querySelector('.lf-ps')
+      });
+    });
+  }
+
+  /** 读 font 的 name / OS/2 两张小表，拿本地化名字并判断是否中文字体 */
+  async _readFontMeta(f) {
+    const empty = { zh: '', en: f.family || '', cjk: false };
+    let blob;
+    try { blob = await f.blob(); } catch (e) { return empty; }
+
+    // 先看字体集合头（.ttc 里可能打包了多个字面），拿到每个字面的表目录位置
+    const head = await blob.slice(0, 64).arrayBuffer();
+    if (head.byteLength < 12) return empty;
+    const hv = new DataView(head);
+    const tagAt = (b, o) => String.fromCharCode(b.getUint8(o), b.getUint8(o + 1), b.getUint8(o + 2), b.getUint8(o + 3));
+    let dirOffsets = [];
+    if (tagAt(hv, 0) === 'ttcf') {
+      const n = Math.min(hv.getUint32(8), 16);
+      const tail = n * 4 + 12 <= head.byteLength
+        ? hv
+        : new DataView(await blob.slice(0, 12 + n * 4).arrayBuffer());
+      for (let i = 0; i < n; i++) dirOffsets.push(tail.getUint32(12 + i * 4));
+    } else {
+      dirOffsets = [0];
+    }
+
+    // 逐个字面读 name / OS/2，挑和浏览器给的 family 对得上的那个
+    let best = null;
+    for (const dirOff of dirOffsets) {
+      const dir = await this._readFaceMeta(blob, dirOff);
+      if (!dir) continue;
+      const same = (x) => x && f.family && x.toLowerCase() === f.family.toLowerCase();
+      dir.score = (same(dir.en) ? 2 : 0) + (same(dir.zh) ? 2 : 0) + (dir.en ? 1 : 0);
+      if (!best || dir.score > best.score) best = dir;
+      if (dir.score >= 2) break;
+    }
+    if (!best) return empty;
+
+    const out = { zh: best.zh || '', en: best.en || f.family || '', cjk: best.cjk };
+    if (out.zh && /[\u3400-\u9FFF]/.test(out.zh)) out.cjk = true;
+    return out;
+  }
+
+  /** 读单个字面（TTC 集合里的一个或独立字体）的 name + OS/2 */
+  async _readFaceMeta(blob, dirOff) {
+    const headBuf = await blob.slice(dirOff, dirOff + 16).arrayBuffer();
+    if (headBuf.byteLength < 16) return null;
+    const hv = new DataView(headBuf);
+    const numTables = hv.getUint16(4);
+    if (!numTables || numTables > 512) return null;
+    const dirBuf = await blob.slice(dirOff + 12, dirOff + 12 + numTables * 16).arrayBuffer();
+    const dv = new DataView(dirBuf);
+    const dirs = new Map();
+    for (let i = 0; i < numTables; i++) {
+      const o = i * 16;
+      if (o + 16 > dv.byteLength) break;
+      const tag = String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+      dirs.set(tag, { off: dv.getUint32(o + 8), len: dv.getUint32(o + 12) });
+    }
+
+    const out = { zh: '', en: '', cjk: false };
+
+    const os2 = dirs.get('OS/2');
+    if (os2 && os2.len >= 58) {
+      try {
+        const ob = await blob.slice(os2.off, os2.off + Math.min(os2.len, 96)).arrayBuffer();
+        const ov = new DataView(ob);
+        if (ov.byteLength >= 58) {
+          // ulUnicodeRange2 的 bit16 = CJK Unified Ideographs（总第 48 位）
+          out.cjk = (ov.getUint32(46) & (1 << 16)) !== 0;
+        }
+      } catch (e) { /* 读不到就当没有 OS/2 */ }
+    }
+
+    const nameDir = dirs.get('name');
+    if (nameDir && nameDir.len > 6 && nameDir.len < 200000) {
+      try {
+        const nb = await blob.slice(nameDir.off, nameDir.off + nameDir.len).arrayBuffer();
+        const nv = new DataView(nb);
+        const count = nv.getUint16(2);
+        const strOff = nv.getUint16(4);
+        let zhId1 = '', zhAny = '', en = '';
+        for (let i = 0; i < count; i++) {
+          const o = 6 + i * 12;
+          if (o + 12 > nv.byteLength) break;
+          const plat = nv.getUint16(o);
+          const lang = nv.getUint16(o + 4);
+          const id = nv.getUint16(o + 6);
+          const len = nv.getUint16(o + 8);
+          const off = nv.getUint16(o + 10);
+          if (id !== 1 && id !== 16) continue;
+          const start = strOff + off;
+          if (len === 0 || start + len > nv.byteLength) continue;
+          let s = '';
+          if (plat === 3 || plat === 0) {
+            for (let k = 0; k + 1 < len; k += 2) {
+              s += String.fromCharCode((nv.getUint8(start + k) << 8) | nv.getUint8(start + k + 1));
+            }
+          } else if (plat === 1) {
+            for (let k = 0; k < len; k++) s += String.fromCharCode(nv.getUint8(start + k));
+          }
+          s = s.replace(/\u0000/g, '').trim();
+          if (!s) continue;
+          const isZh = [0x804, 0x404, 0x1004, 0x0C04, 0x1404].includes(lang) && /[\u3400-\u9FFF]/.test(s);
+          if (isZh) {
+            if (id === 1 && !zhId1) zhId1 = s;
+            if (!zhAny) zhAny = s;
+          } else if (!en && ((plat === 3 && lang === 0x409) || plat === 1)) {
+            en = s;
+          }
+        }
+        out.zh = zhId1 || zhAny;
+        out.en = en;
+      } catch (e) { /* name 表读坏了也不影响选择 */ }
+    }
+    return out;
+  }
+
+  /** 逐批把中文名补进列表；478 个字体也就几百次 1KB 级读取，分批并发避免串行拖长 */
+  async _resolveLocalNames() {
+    if (this._localResolving) return;
+    const list = (this._localFonts || []).filter((f) => !f._meta);
+    if (!list.length) return;
+    this._localResolving = true;
+    const BATCH = 12;
+    for (let i = 0; i < list.length; i += BATCH) {
+      await Promise.all(list.slice(i, i + BATCH).map(async (f) => {
+        try { f._meta = await this._readFontMeta(f); }
+        catch (e) { f._meta = { zh: '', en: f.family || '', cjk: false }; }
+      }));
+      this._patchLocalRows();
+      await new Promise((r) => setTimeout(r, 0));   // 让出主线程，列表滚动不卡
+    }
+    this._localResolving = false;
+    this._renderLocalFonts();     // 全部解析完，按中文名重排一次
+  }
+
+  /** 就地改名字，不重建 DOM，避免解析过程中列表跳动 */
+  _patchLocalRows() {
+    if (!this._localRowRefs.size) return;
+    this._localRowRefs.forEach((refs, ps) => {
+      const f = this._localFontMap.get(ps);
+      if (!f) return;
+      const name = this._localDisplayName(f);
+      if (refs.nameEl.textContent !== name) refs.nameEl.textContent = name;
+      const sub = this._localSubName(f);
+      if (refs.subEl.textContent !== sub) {
+        refs.subEl.textContent = sub;
+        refs.subEl.title = f.postscriptName || '';
+      }
+    });
+    const all = this._localFonts || [];
+    const cn = all.filter((f) => this._isCjkFont(f)).length;
+    this.localFontSub.textContent =
+      `已安装 ${all.length} 个 · 中文 ${cn} · 英文 ${all.length - cn}` +
+      (this._localResolving ? ' · 正在读取中文名…' : '');
   }
 
   async _useLocalFont(ps) {
