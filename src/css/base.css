@@ -102,6 +102,61 @@ body {
   }
 }
 
+/* ---------- 滚动提示条 ----------
+   上面的细滚动条是「脚本没跑起来」时的兜底。正常情况下 core/scroll-hint.js
+   会给 <html> 挂上 has-scroll-hint，把原生滚动条整体藏掉，改成一条只在滚动时
+   浮现、停手 0.9 秒淡出的浮层滑块。 */
+/* 注意 html 自己不是 html 的后代，`*` 选不中它，必须单独列出来，
+   否则整页滚动条还留着一条 8px 的槽，右侧会空出一道白边 */
+html.has-scroll-hint,
+html.has-scroll-hint * {
+  scrollbar-width: none;
+}
+
+html.has-scroll-hint::-webkit-scrollbar,
+html.has-scroll-hint ::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.scroll-hint {
+  position: fixed;
+  width: 10px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.24s ease;
+  /* 要在详情弹窗（z-index 34）之上，否则弹窗里的滚动提示会被挡住 */
+  z-index: 50;
+}
+
+.scroll-hint.is-on {
+  opacity: 1;
+}
+
+.scroll-hint__bar {
+  position: absolute;
+  right: 0;
+  width: 6px;
+  border-radius: 999px;
+  background: rgba(27, 31, 39, 0.34);
+  pointer-events: auto;
+  cursor: default;
+  transition: background-color 0.16s ease;
+}
+
+/* 淡出状态下别接住鼠标，免得挡住下面的点击 */
+.scroll-hint:not(.is-on) .scroll-hint__bar {
+  pointer-events: none;
+}
+
+.scroll-hint__bar:hover {
+  background: rgba(27, 31, 39, 0.46);
+}
+
+.scroll-hint.is-drag .scroll-hint__bar {
+  background: rgba(27, 31, 39, 0.58);
+}
+
 /* 系统开了「减少动态效果」时，去掉所有过渡与位移动画 */
 @media (prefers-reduced-motion: reduce) {
   *,

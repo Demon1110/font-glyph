@@ -3,6 +3,7 @@
  */
 
 import { FontViewer } from './font-viewer.js';
+import { installScrollHints } from '../core/scroll-hint.js';
 
 new FontViewer({
   dropZoneId: 'dropZone',
@@ -76,3 +77,6 @@ new FontViewer({
   dictVer: '2',
   toastId: 'toast'
 });
+
+// 滚动条只在滚动时浮现：字形网格、弹窗正文、提示面板、拼音面板
+installScrollHints(['#glyphGrid', '.modal-scroll', '.tips-panel', '.pp-chars']);

@@ -79,7 +79,8 @@ font-glyph/
 │       │   ├── dom.js              # 转义、复制、下载、提示条、体积/码点格式化
 │       │   ├── storage.js          # localStorage 读写包装
 │       │   ├── fontkit.js          # TTC 拆面、name / OS/2 表读取
-│       │   └── dict.js             # 字典分片与别名解析（DictStore）
+│       │   ├── dict.js             # 字典分片与别名解析（DictStore）
+│       │   └── scroll-hint.js      # 滚动提示条：藏掉原生滚动条，滚动时才浮出滑块
 │       ├── viewer/
 │       │   ├── main.js             # 入口：DOM 取号 + 实例化
 │       │   ├── font-viewer.js      # 核心类：事件、键盘、加载、索引、筛选、列表
@@ -124,7 +125,9 @@ Pages 响应带 `Access-Control-Allow-Origin: *`，页面可以跨域 `fetch`；
 
 `index.html` 只负责 DOM 与引用，逻辑全在 `src/js/viewer/` 里：`font-viewer.js` 是核心类（构造函数接收一组元素 id，因此可以整体嵌到别的页面里复用），网格、详情、导出、TTF 写出、形近字、分享图各自一个模块，通过 `mixin.js` 挂到同一个原型上，所以拆文件不影响互相调用。
 
-两个页面共用 `src/js/core/`：`fontkit.js` 管 TTC 拆面与 name 表、`dict.js` 管字典分片与别名、`dom.js` 管复制/下载/提示条这些零碎。字帖页不再借用查看器的原型方法，直接 `import` 这几个模块。
+两个页面共用 `src/js/core/`：`fontkit.js` 管 TTC 拆面与 name 表、`dict.js` 管字典分片与别名、`dom.js` 管复制/下载/提示条这些零碎、`scroll-hint.js` 管滚动提示。字帖页不再借用查看器的原型方法，直接 `import` 这几个模块。
+
+滚动条走的是「隐形」路线：原生滚动条由 `scroll-hint.js` 在 `<html>` 上挂 `has-scroll-hint` 后整体隐藏，改成一条固定定位的浮层滑块，滚动时浮现、停手 0.9 秒淡出，并且可以拖动。因为浮层挂在外层 body 上而不是塞进滚动容器（绝对定位的子元素在滚动容器内会跟着内容一起滚），所以窗口滚动、容器滚动、弹窗滚动要分别调用 `installScrollHints()` 注册。
 
 ### 内置字体清单
 
