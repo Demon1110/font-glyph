@@ -36,6 +36,7 @@ class FontViewer {
     this.copyLinkBtn = byId('copyLinkBtnId');
     this.modal = byId('modalId');
     this.modalClose = byId('modalCloseId');
+    this.modalScrollEl = this.modal.querySelector('.modal-scroll');
     this.detailGlyphBox = byId('detailGlyphBoxId');
     this.detailTitle = byId('detailTitleId');
     this.detailSub = byId('detailSubId');
@@ -1232,6 +1233,7 @@ class FontViewer {
     this.detailGlyphBox.innerHTML = '';
     this.detailChars.innerHTML = '';
     this.variantGrid.innerHTML = '';
+    if (this.modalScrollEl) this.modalScrollEl.scrollTop = 0;
 
     this._paintMain(gid, cp);
 
@@ -1423,20 +1425,8 @@ class FontViewer {
       <div class="dict-meta">${chips
         .map(([k, v]) => `<span class="dict-chip"><i>${k}</i>${this._escape(String(v))}</span>`)
         .join('')}</div>
-      <div class="dict-text">${paras || '<p>（暂无释义）</p>'}</div>
-      <button class="dict-more" type="button" hidden>展开全文</button>`;
+      <div class="dict-text">${paras || '<p>（暂无释义）</p>'}</div>`;
     this.dictNoteEl.textContent = '数据源 chinese-xinhua（MIT）';
-
-    // 释义默认折到固定高度，超出的部分给个展开按钮
-    const text = this.dictBoxEl.querySelector('.dict-text');
-    const btn = this.dictBoxEl.querySelector('.dict-more');
-    if (text.scrollHeight > text.clientHeight + 8) {
-      btn.hidden = false;
-      btn.addEventListener('click', () => {
-        const open = text.classList.toggle('is-open');
-        btn.textContent = open ? '收起' : '展开全文';
-      });
-    }
   }
 
   _escape(s) {

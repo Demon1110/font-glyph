@@ -503,10 +503,13 @@
     }
     .modal-body {
       position: relative;
+      display: flex;
+      flex-direction: column;
       width: 100%;
       max-width: 720px;
       max-height: 84vh;
-      overflow-y: auto;
+      /* 头部固定，只有下面的内容区滚动 */
+      overflow: hidden;
       padding: 22px 24px 24px;
       border-radius: 16px;
       background: #fff;
@@ -514,6 +517,15 @@
       animation: pop .18s ease;
     }
     @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.99); } }
+    .modal-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      /* 负外边距把滚动条推到卡片内边，正文对齐不受影响 */
+      margin: 2px -10px 0;
+      padding: 0 10px 2px;
+    }
     .modal-close {
       position: absolute;
       right: 14px; top: 12px;
@@ -614,39 +626,22 @@
       letter-spacing: .2px;
     }
     .dict-text {
-      max-height: 264px;
-      overflow: hidden;
-      position: relative;
+      /* 释义自己滚：长条目不会把「写法变体」推得很远 */
+      max-height: 42vh;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-right: 6px;
       font-size: 13px;
       line-height: 1.85;
       color: #333a47;
       /* 长段落里混着竖排的书名号和半角标点，统一折行就好 */
       word-break: break-word;
     }
-    .dict-text.is-open { max-height: none; }
+    .dict-text::-webkit-scrollbar { width: 6px; }
+    .dict-text::-webkit-scrollbar-thumb { background: #dfe3ec; border-radius: 3px; }
+    .dict-text::-webkit-scrollbar-thumb:hover { background: #ccd2e0; }
     .dict-text p { margin: 0 0 8px; }
     .dict-text p:last-child { margin-bottom: 0; }
-    /* 折叠时底部淡出，暗示还有内容 */
-    .dict-box:has(.dict-text:not(.is-open)) .dict-text::after {
-      content: '';
-      position: absolute;
-      left: 0; right: 0; bottom: 0;
-      height: 46px;
-      background: linear-gradient(180deg, rgba(255,255,255,0), #fff 78%);
-      pointer-events: none;
-    }
-    .dict-more {
-      margin-top: 6px;
-      padding: 0;
-      border: 0;
-      background: none;
-      color: var(--accent);
-      font-size: 12.5px;
-      font-family: inherit;
-      cursor: pointer;
-    }
-    .dict-more:hover { text-decoration: underline; }
-    .dict-more[hidden] { display: none; }
 
     .footnote {
       margin-top: 18px;
