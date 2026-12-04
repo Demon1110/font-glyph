@@ -586,6 +586,68 @@
     .sec-empty { padding: 16px 0 4px; font-size: 12.5px; color: var(--text-mute); }
     .sec-empty[hidden] { display: none; }
 
+    /* ---------- 字典释义 ---------- */
+    .sec-note { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--text-mute); }
+    /* 弹窗里预览的字形如果是空字形，给个虚线底提示 */
+    .modal-glyph.is-blank {
+      background: #f6f7fa;
+      border-style: dashed;
+      border-color: #dde1ea;
+    }
+    .dict-box { padding-top: 12px; }
+    .dict-hint { font-size: 12.5px; color: var(--text-mute); line-height: 1.7; }
+    .dict-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .dict-chip {
+      display: inline-flex; align-items: baseline; gap: 5px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: #f6f7fb;
+      border: 1px solid #eef0f6;
+      font-size: 12.5px;
+      color: var(--text-dim);
+      max-width: 100%;
+    }
+    .dict-chip i {
+      font-style: normal;
+      font-size: 10.5px;
+      color: var(--text-mute);
+      letter-spacing: .2px;
+    }
+    .dict-text {
+      max-height: 264px;
+      overflow: hidden;
+      position: relative;
+      font-size: 13px;
+      line-height: 1.85;
+      color: #333a47;
+      /* 长段落里混着竖排的书名号和半角标点，统一折行就好 */
+      word-break: break-word;
+    }
+    .dict-text.is-open { max-height: none; }
+    .dict-text p { margin: 0 0 8px; }
+    .dict-text p:last-child { margin-bottom: 0; }
+    /* 折叠时底部淡出，暗示还有内容 */
+    .dict-box:has(.dict-text:not(.is-open)) .dict-text::after {
+      content: '';
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 46px;
+      background: linear-gradient(180deg, rgba(255,255,255,0), #fff 78%);
+      pointer-events: none;
+    }
+    .dict-more {
+      margin-top: 6px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--accent);
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .dict-more:hover { text-decoration: underline; }
+    .dict-more[hidden] { display: none; }
+
     .footnote {
       margin-top: 18px;
       text-align: center;

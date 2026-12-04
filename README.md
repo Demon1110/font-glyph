@@ -25,16 +25,18 @@
 | 拖拽 / 选择上传 | 支持 `.ttf` `.otf` `.woff`，拖到虚线区即解析 |
 | 内置字体库 | 收在一个下拉框里，34 款按篆书 / 楷书 / 行草 / 金石甲骨 / 美术创意分组 |
 | 按需下载 | 只拉取当前选中的那一款字体，几十 MB 的书体也不会一次性加载 |
-| 字体概况 | 字形总数、可显示字符数、写法组数、汉字数、unitsPerEm |
+| 字体概况 | 字形总数、有字形 / 空占位（按轮廓有无判定）、写法组数、汉字数、unitsPerEm |
 | 按字符浏览 | 每个 cmap 字符一格，显示字形轮廓 + 字符 + 码点 |
 | 按字形浏览 | 按轮廓去重，多个字共用一个轮廓时合并成一组 |
 | 共用标注 | 「共用 2」角标，直接看出「万 / 萬」「与 / 與」这类同形字 |
 | 写法变体 | 点开任意字格，铺开该字的全部写法（如「天」147 种） |
+| 字典释义 | 弹窗里给出拼音、部首、笔画与释义；繁体字形指回正字释义 |
 | 批量校验 | 一次输入多个汉字或码点，逐字告诉你收录 / 未收录 |
 | 分类筛选 | 全部 / 汉字 / 字母数字 / 符号 |
+| 空字形过滤 | 一键隐藏「有映射没轮廓」的占位格，只看画得出来的字 |
 | 字形缩放 | 字符列表标题后的 − / +，40–120px 共 11 档 |
 | 清单导出 | 按当前筛选与搜索结果导出 txt，一行一个字符 + 码点 |
-| 细节处理 | 空白字符画虚线框标注「空白」，而非留一个空框 |
+| 细节处理 | 空字形格子淡灰底 + 虚线框 + 「空」角标，和真字形一眼分得开 |
 
 ## 快速开始
 
@@ -59,13 +61,17 @@ font-glyph/
 ├── index.html                      # 页面入口：结构 + 样式 + 初始化
 ├── src/
 │   ├── font-viewer.js              # FontViewer 类：解析、索引、渲染、交互
+│   ├── style.css                   # 页面样式
 │   └── vendor/
 │       └── opentype.min.js         # opentype.js 1.3.4，本地托管
+├── data/dict/                      # 字典释义分片，按码点高字节切（60.json = U+6000~U+60FF）
 ├── fonts/
 │   └── fonts.json                  # 内置字体清单：名称、分类、字数、体积、远端地址
 ├── scripts/
 │   ├── convert_to_woff.py          # TTF → WOFF 批量转换，并同步清单
 │   └── verify_woff.js              # 逐款解析校验：字形数 / cmap 是否与源文件一致
+├── tools/
+│   └── build-dict.py               # 由 chinese-xinhua 原始数据生成 data/dict 分片
 ├── .github/workflows/
 │   └── pages-deploy.yml            # GitHub Pages 自动部署
 ├── LICENSE
@@ -129,6 +135,27 @@ node scripts/verify_woff.js --strict                 # 校验字形数与源文�
 ```
 
 两款例外：`QingNiaoHuaGuangFanWeiTi-2.ttf` 的 `maxp.numGlyphs` 比 `loca` 多算了一个字形，转成 WOFF 后 `opentype.js` 会在读表时越界，所以清单里它仍指向原 TTF。
+
+### 字典释义数据
+
+点开任何一个字，弹窗里会给拼音、部首、笔画与释义。数据结构是「按码点高字节切片」：
+
+```
+data/dict/4e.json      # U+4E00 ~ U+4EFF，256 个字
+data/dict/60.json      # U+6000 ~ U+60FF
+data/dict/alias.json   # 2392 条繁体 / 异体 → 正字的别名表
+```
+
+查一个字只请求它所在的那一片（几十 KB），同片再查直接走内存；繁体字形（如「總」）在《新华字典》里没有独立条目，会顺着 `alias.json` 指回正字「总」的释义，并在弹窗里标出「释义取自」。
+
+源数据来自 [chinese-xinhua](https://github.com/pwxcoo/chinese-xinhua)（MIT），`word.json` 27.3 MB、16,141 个单字条目。`tools/build-dict.py` 做三件事：压平网页抓取留下的碎空格和空行、去掉首段的标题行、按码点切分片。产出 **83 个文件 / 5.34 MB**。
+
+```bash
+python tools/build-dict.py            # 默认从 GitHub 拉 word.json
+python tools/build-dict.py word.json  # 也可以用本地下载好的文件
+```
+
+数据重新生成后，把 `index.html` 里 `new FontViewer({ ... dictVer: '1' })` 的版本号加一，即可顶掉浏览器里的旧分片缓存。
 
 ## 使用说明
 

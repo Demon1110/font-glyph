@@ -43,6 +43,13 @@ class FontViewer {
     this.variantGrid = byId('variantGridId');
     this.variantCount = byId('variantCountId');
     this.variantEmpty = byId('variantEmptyId');
+    // 字典：按码点高字节分片，用到哪片拉哪片
+    this.dictBoxEl = byId('dictBoxId');
+    this.dictNoteEl = byId('dictNoteId');
+    this.dictUrl = opts.dictUrl || './data/dict/';
+    this.dictVer = opts.dictVer || '1';   // 数据重新生成时改这个版本号，顶掉旧缓存
+    this._dictCache = new Map();        // 分片路径 -> 条目对象
+    this._dictToken = 0;
     this.toastEl = byId('toastId');
 
     // 内置字体库
@@ -1237,6 +1244,8 @@ class FontViewer {
 
     this.detailSub.textContent = `U+${this._hex(cp)} · 字形名 ${this.glyphNames[gid]} · 共 ${group.length} 种写法`;
 
+    this._renderDict(cp);
+
     // 共用同一轮廓的字符
     shared.forEach((c) => {
       const chip = document.createElement('button');
@@ -1303,11 +1312,13 @@ class FontViewer {
     big.height = 96 * dpr;
     big.style.width = '96px';
     big.style.height = '96px';
-    this._paintGlyph(this.font.glyphs.get(gid), big.getContext('2d'), 96, dpr, this._isBlankGid(gid));
+    const blank = this._isBlankGid(gid);
+    this.detailGlyphBox.classList.toggle('is-blank', blank);
+    this._paintGlyph(this.font.glyphs.get(gid), big.getContext('2d'), 96, dpr, blank);
 
     const tag = document.createElement('div');
     tag.className = 'preview-tag';
-    tag.textContent = this._variantLabel(this.glyphNames[gid]);
+    tag.textContent = this._variantLabel(this.glyphNames[gid]) + (blank ? ' · 空字形' : '');
     tag.style.cssText = 'position:absolute;right:6px;bottom:4px;font-size:10px;font-family:ui-monospace,monospace;color:#8b94a6;background:#f2f4f8;padding:1px 5px;border-radius:5px';
 
     this.detailGlyphBox.appendChild(big);
@@ -1328,8 +1339,110 @@ class FontViewer {
   closeDetail() {
     this.modal.hidden = true;
     this.currentDetailCp = null;
+    this._dictToken++;
     document.body.style.overflow = '';
   }
+
+  /* ================= 字典释义 =================
+   * 字典按码点高字节切成 256 字一片（data/dict/60.json = U+6000~U+60FF），
+   * 查一个字只拉一片，几十 KB，之后同片直接走内存。
+   */
+
+  _dictShard(cp) {
+    const hi = (cp >> 8).toString(16).padStart(2, '0');
+    const hit = this._dictCache.get(hi);
+    if (hit) return hit;
+
+    const p = fetch(`${this.dictUrl}${hi}.json?v=${this.dictVer}`, { cache: 'force-cache' })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
+    this._dictCache.set(hi, p);   // 存 Promise：同一个片并发查也只发一次请求
+    return p;
+  }
+
+  /** 繁简/异体别名表，只在遇到没收录的字时才拉一次 */
+  _dictAlias() {
+    if (!this._aliasPromise) {
+      this._aliasPromise = fetch(`${this.dictUrl}alias.json?v=${this.dictVer}`, { cache: 'force-cache' })
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null);
+    }
+    return this._aliasPromise;
+  }
+
+  async _renderDict(cp) {
+    const token = ++this._dictToken;
+    const ch = String.fromCodePoint(cp);
+    this.dictNoteEl.textContent = '';
+    this.dictBoxEl.innerHTML = '<div class="dict-hint">正在查字典…</div>';
+
+    const key = cp.toString(16).toUpperCase().padStart(4, '0');
+    const shard = await this._dictShard(cp);
+    if (token !== this._dictToken) return;   // 已经切到别的字了
+
+    let e = shard && shard[key];
+    let via = '';
+
+    // 《新华字典》按简体收字，繁体字形常常只能通过别名找回正字的释义
+    if (!e) {
+      const alias = await this._dictAlias();
+      if (token !== this._dictToken) return;
+      const target = alias && alias[key];
+      if (target) {
+        const tcp = parseInt(target, 16);
+        const tshard = await this._dictShard(tcp);
+        if (token !== this._dictToken) return;
+        e = tshard && tshard[target];
+        if (e) via = String.fromCodePoint(tcp);
+      }
+    }
+
+    if (!e) {
+      this.dictBoxEl.innerHTML = `<div class="dict-hint">字典里没有收录「${this._escape(ch)}」${
+        cp > 0x9fa5 ? '，这个字在《新华字典》收字范围之外（扩展区生僻字常见如此）' : ''
+      }。</div>`;
+      this.dictNoteEl.textContent = '数据源 chinese-xinhua';
+      return;
+    }
+
+    const chips = [];
+    if (e.p) chips.push(['拼音', e.p]);
+    if (e.r) chips.push(['部首', e.r]);
+    if (e.s) chips.push(['笔画', e.s]);
+    if (e.o) chips.push(['繁体', e.o]);
+    if (via) chips.push(['释义取自', via]);
+
+    const paras = (e.e || '')
+      .split('\n\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((s) => `<p>${this._escape(s)}</p>`)
+      .join('');
+
+    this.dictBoxEl.innerHTML = `
+      <div class="dict-meta">${chips
+        .map(([k, v]) => `<span class="dict-chip"><i>${k}</i>${this._escape(String(v))}</span>`)
+        .join('')}</div>
+      <div class="dict-text">${paras || '<p>（暂无释义）</p>'}</div>
+      <button class="dict-more" type="button" hidden>展开全文</button>`;
+    this.dictNoteEl.textContent = '数据源 chinese-xinhua（MIT）';
+
+    // 释义默认折到固定高度，超出的部分给个展开按钮
+    const text = this.dictBoxEl.querySelector('.dict-text');
+    const btn = this.dictBoxEl.querySelector('.dict-more');
+    if (text.scrollHeight > text.clientHeight + 8) {
+      btn.hidden = false;
+      btn.addEventListener('click', () => {
+        const open = text.classList.toggle('is-open');
+        btn.textContent = open ? '收起' : '展开全文';
+      });
+    }
+  }
+
+  _escape(s) {
+    return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  }
+
 
   /* ================= 导出 ================= */
 
