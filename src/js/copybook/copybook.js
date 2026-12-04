@@ -1136,6 +1136,8 @@ class CopybookMaker {
           `<div class="cut cut-v"></div>${L.nrow > 1 ? '<div class="cut cut-h"></div>' : ''}</div>`;
       } else {
         body = pageRows.map(rowHtml).join('');
+        // 横排的落款落在最后一页右下角，绝对定位，不占排版的格子
+        if (pi === L.pages.length - 1) body += this._signHtml(true);
       }
       const f = foot.replace('__P__', pi + 1).replace('__T__', L.pages.length);
       return `<section class="page">${head}${body}${f}</section>`;
@@ -1183,6 +1185,12 @@ class CopybookMaker {
     ::-webkit-scrollbar-thumb:hover { background-color: rgba(27, 31, 39, 0.38); }
   }
   .hd { height: ${L.headMm}mm; margin-bottom: 3mm; }
+  /* 横排落款：钉在最后一页右下角，不占排版的格子 */
+  .sign-h { position: absolute; left: ${L.m}mm; right: ${L.m}mm; bottom: ${(L.footMm + 2).toFixed(1)}mm;
+            display: flex; justify-content: flex-end; align-items: center; gap: 3mm; }
+  .sign-h .sign-text { font-size: 4.2mm; letter-spacing: 0.8mm; color: #1b1f27; }
+  .sign-h .seal { width: 10mm; height: 10mm; border: 0.6mm solid #c0392b; border-radius: 1mm; color: #c0392b;
+                  font-size: 4.6mm; line-height: 8.6mm; text-align: center; font-weight: 700; }
   .hd-title { height: 10mm; line-height: 10mm; font-size: 5.4mm; font-weight: 650; text-align: center; letter-spacing: 1mm; }
   .hd-meta { height: 7mm; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 6mm;
              font-size: 3.4mm; color: #616a78; }
@@ -1210,12 +1218,13 @@ class CopybookMaker {
 <body>${pagesHtml || `<section class="page"><div class="hd"><div class="hd-title">还没有可排版的内容</div></div></section>`}</body></html>`;
   }
 
-  /** 落款与印章：写在竖排的最末一列（最左），没有文字就不占位 */
-  _signHtml() {
+  /** 落款与印章：竖排写在最末一列（最左），横排落在最后一页右下角；没有文字就不占位 */
+  _signHtml(horizontal) {
     const s = this.s;
     if (!s.signature && !s.seal) return '';
-    return `<div class="sign">${s.signature ? `<div class="sign-text">${this._esc(s.signature)}</div>` : ''}` +
-      `${s.seal ? `<div class="seal">${this._esc(s.seal)}</div>` : ''}</div>`;
+    const text = s.signature ? `<div class="sign-text">${this._esc(s.signature)}</div>` : '';
+    const seal = s.seal ? `<div class="seal">${this._esc(s.seal)}</div>` : '';
+    return horizontal ? `<div class="sign-h">${text}${seal}</div>` : `<div class="sign">${text}${seal}</div>`;
   }
 
   /** 页脚二维码：指向当前这份字帖的在线版，手机扫一下就能打开
