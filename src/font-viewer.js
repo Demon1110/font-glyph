@@ -239,7 +239,10 @@ class FontViewer {
     this.resetBtn.addEventListener('click', () => this.reset());
     this.copyLinkBtn.addEventListener('click', () => {
       const ch = this.currentDetailCp;
-      this._copy(location.href, ch !== null ? `链接已复制（含「${String.fromCodePoint(ch)}」）` : '页面链接已复制');
+      const local = !this.activeFontPath && this.font;
+      let msg = ch !== null ? `链接已复制（含「${String.fromCodePoint(ch)}」）` : '页面链接已复制';
+      if (local) msg += '，字体是本机字体，不会随链接分享';
+      this._copy(location.href, msg);
     });
 
     // 字形大小调节
@@ -1292,7 +1295,7 @@ class FontViewer {
       // 链接里可能写路径、文件名、字体名，甚至「字体名.woff」，逐个对一遍
       const raw = this._linkFont;
       const base = raw.split('/').pop();
-      const stem = base.replace(/\.(woff2?|ttf|otf)$/i, '');
+      const stem = base.replace(/\.(woff2?|ttf|otf|ttc|otc)$/i, '');
       const entry = this.libData.fonts.find((f) => {
         const fbase = (f.path || '').split('/').pop();
         return f.path === raw || f.file === raw || f.name === raw
@@ -1303,7 +1306,9 @@ class FontViewer {
         this.loadBuiltin(entry);
         return;
       }
-      this.toast(`链接里的字体没找到：${base}，已回退到上次用的字体`, true);
+      // 本机字体（KaiTi.ttf 这类）不在内置库里，链接本来就还原不出来：
+      // 不弹错，静默回落到上次用的字体，地址栏随后会被 _syncUrl 洗掉这一段
+      this._linkFont = null;
     }
     this._restoreFont();
   }
@@ -1313,9 +1318,14 @@ class FontViewer {
     if (this._linkView === 'glyph') this.setView('glyph', true);
     const cp = this._linkChar;
     this._linkChar = null;
-    if (cp === null) return;
+    if (cp === null) {
+      // 没有要定位的字，也顺手把地址栏洗一遍：无效的 font 参数（本机字体）会在这被清掉
+      this._syncUrl(null);
+      return;
+    }
     if (!this.cpToGid.has(cp)) {
       this.toast(`链接里的字不在该字体中：U+${this._hex(cp)}`, true);
+      this._syncUrl(null);
       return;
     }
     requestAnimationFrame(() => {
@@ -1329,7 +1339,9 @@ class FontViewer {
   /** 把当前字体 / 字写回地址栏，复制出去的链接就能直接落到同一个字 */
   _syncUrl(cp) {
     const sp = new URLSearchParams();
-    const fontKey = this.activeFontPath || this.fileName || '';
+    // 只有内置字库里的字体有稳定地址；本机字体 / 临时拖入的文件写进链接也是无效的，
+    // 别人打开只会找不到，所以干脆不写，只把字带过去
+    const fontKey = this.activeFontPath || '';
     if (fontKey) sp.set('font', fontKey);
     if (cp !== undefined && cp !== null) sp.set('char', String.fromCodePoint(cp));
     if (this.viewMode === 'glyph') sp.set('view', 'glyph');
