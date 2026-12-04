@@ -320,10 +320,10 @@ class FontViewer {
 
     // 本机字体
     if (this.localFontBtn) this.localFontBtn.addEventListener('click', () => this._openLocalFonts());
-    if (this.localFontClose) this.localFontClose.addEventListener('click', () => { this.localFontModal.hidden = true; });
+    if (this.localFontClose) this.localFontClose.addEventListener('click', () => { this.localFontModal.hidden = true; this._syncBodyScroll(); });
     if (this.localFontModal) {
       const lfBack = this.localFontModal.querySelector('[data-close-local]');
-      if (lfBack) lfBack.addEventListener('click', () => { this.localFontModal.hidden = true; });
+      if (lfBack) lfBack.addEventListener('click', () => { this.localFontModal.hidden = true; this._syncBodyScroll(); });
       this.localFontList.addEventListener('click', (e) => {
         const btn = e.target.closest('.local-item');
         if (btn) this._useLocalFont(btn.dataset.ps);
@@ -350,9 +350,9 @@ class FontViewer {
     });
     this.shareCardBtn.addEventListener('click', () => this._shareCard());
     this.similarBtn.addEventListener('click', () => this._detectSimilar());
-    this.similarClose.addEventListener('click', () => { this.similarModal.hidden = true; });
+    this.similarClose.addEventListener('click', () => { this.similarModal.hidden = true; this._syncBodyScroll(); });
     const simBack = this.similarModal.querySelector('[data-close-similar]');
-    if (simBack) simBack.addEventListener('click', () => { this.similarModal.hidden = true; });
+    if (simBack) simBack.addEventListener('click', () => { this.similarModal.hidden = true; this._syncBodyScroll(); });
 
     this._parseLink();
     this._initLibrary();
@@ -362,9 +362,18 @@ class FontViewer {
 
   _onKeydown(e) {
     if (e.key === 'Escape') {
-      if (this.localFontModal && !this.localFontModal.hidden) { this.localFontModal.hidden = true; return; }
-      if (this.similarModal && !this.similarModal.hidden) { this.similarModal.hidden = true; return; }
-      if (!this.modal.hidden) this.closeDetail();
+      // 详情弹窗可能叠在「形近字」上面，先关最上面那层
+      if (!this.modal.hidden) { this.closeDetail(); return; }
+      if (this.localFontModal && !this.localFontModal.hidden) {
+        this.localFontModal.hidden = true;
+        this._syncBodyScroll();
+        return;
+      }
+      if (this.similarModal && !this.similarModal.hidden) {
+        this.similarModal.hidden = true;
+        this._syncBodyScroll();
+        return;
+      }
       return;
     }
 
@@ -685,6 +694,7 @@ class FontViewer {
   async _openLocalFonts() {
     if (!this.localFontModal) return;
     this.localFontModal.hidden = false;
+    this._syncBodyScroll();
     this.localFontSearch.value = '';
 
     if (typeof window.queryLocalFonts !== 'function') {
@@ -980,6 +990,7 @@ class FontViewer {
       this.activeFontPath = '';          // 本机字体没有远端地址，下拉框回到未选中
       this._syncLibActive();
       this.localFontModal.hidden = true;
+      this._syncBodyScroll();
       await this.loadFile(file, { family: entry.family || entry.fullName || '' });
     } catch (err) {
       this.toast(`读取字体失败：${err && err.message ? err.message : err}`, true);
@@ -2284,12 +2295,20 @@ class FontViewer {
     this.detailSub.title = `正在预览：${this.glyphNames[gid]}`;
   }
 
+  /** 只要还有任何弹窗开着，页面就别跟着滚 */
+  _syncBodyScroll() {
+    const open = (this.modal && !this.modal.hidden)
+      || (this.similarModal && !this.similarModal.hidden)
+      || (this.localFontModal && !this.localFontModal.hidden);
+    document.body.style.overflow = open ? 'hidden' : '';
+  }
+
   closeDetail() {
     this.modal.hidden = true;
     this.currentDetailCp = null;
     this._lastDictEntry = null;
     this._dictToken++;
-    document.body.style.overflow = '';
+    this._syncBodyScroll();
     this._syncUrl(null);
   }
 
@@ -3141,12 +3160,14 @@ class FontViewer {
     if (!this.font) return;
     if (this._simRunning) {
       this.similarModal.hidden = false;
+      this._syncBodyScroll();
       return;
     }
     this._simRunning = true;
     this.similarBtn.disabled = true;
     this.similarBtn.textContent = '检测中…';
     this.similarModal.hidden = false;
+    this._syncBodyScroll();
     this.similarList.innerHTML = '';
     this.similarSub.textContent = '正在逐个字形算 24×24 轮廓指纹，只跑一次，换字体才算重来…';
 
@@ -3323,8 +3344,7 @@ class FontViewer {
           item.appendChild(code);
           item.addEventListener('click', () => {
             if (!cps.length) return;
-            this.similarModal.hidden = true;
-            this._selectCp(cps[0], true);
+            // 详情直接叠在「形近字」弹窗之上：不关列表、不动主网格，关掉详情还能接着看下一对
             this.openDetail(cps[0]);
           });
           items.appendChild(item);
