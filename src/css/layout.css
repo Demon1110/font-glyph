@@ -1,7 +1,6 @@
 /* 版式层：页头、页脚这类整页级结构
    两个页面共用 */
 
-46
 .page-header {
   display: flex;
   align-items: center;

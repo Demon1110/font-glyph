@@ -104,7 +104,6 @@
   cursor: progress;
 }
 
-739
 .lib-local {
   display: inline-flex;
   align-items: center;
@@ -340,7 +339,6 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
-1524
 .modal-actions {
   display: flex;
   gap: 8px;
@@ -348,12 +346,10 @@
   margin-top: 10px;
 }
 
-1552
 .modal-body.is-wide {
   max-width: 880px;
 }
 
-1639
 .toast {
   position: fixed;
   left: 50%;

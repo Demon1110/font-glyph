@@ -29,7 +29,6 @@
   border-color: transparent;
 }
 
-165
 .dropzone {
   position: relative;
   display: flex;
@@ -116,7 +115,6 @@
   height: 13px;
 }
 
-242
 #resultPanel[hidden] {
   display: none;
 }
@@ -185,7 +183,6 @@
   gap: 8px;
 }
 
-310
 .toolbar-card {
   display: flex;
   align-items: center;
@@ -232,7 +229,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-351
 .chip.toggle {
   margin-left: auto;
 }
@@ -297,7 +293,6 @@
   box-shadow: 0 0 0 3px rgba(76, 92, 245, 0.12);
 }
 
-409
 .tip-line {
   display: flex;
   align-items: center;
@@ -334,7 +329,6 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
-441
 .grid-card {
   padding: 0;
   overflow: hidden;
@@ -411,7 +405,6 @@
   scrollbar-width: thin;
 }
 
-509
 .grid-chunk {
   grid-column: 1 / -1;
   display: grid;
@@ -423,8 +416,6 @@
   align-content: start;
 }
 
-520
-521
 .grid-chunk.is-placeholder {
   min-height: 56px;
   border-radius: 10px;
@@ -477,7 +468,6 @@
   letter-spacing: 0.2px;
 }
 
-569
 .tile-tag-var {
   right: auto;
   left: 4px;
@@ -489,7 +479,6 @@
   display: block;
 }
 
-579
 #glyphGrid.is-pick-mode {
   cursor: crosshair;
   touch-action: none;
@@ -504,7 +493,6 @@
   box-shadow: none;
 }
 
-591
 .glyph-item.is-blank {
   background: #f6f7fa;
   border-style: dashed;
@@ -572,8 +560,6 @@
   display: none;
 }
 
-651
-652
 .lib-card {
   margin-top: 14px;
   display: flex;
@@ -690,7 +676,6 @@
   transition: opacity 0.14s ease, transform 0.14s ease, visibility 0.14s;
 }
 
-928
 .tips-panel::before {
   content: '';
   position: absolute;
@@ -700,7 +685,6 @@
   height: 10px;
 }
 
-937
 .tips-panel::after {
   content: '';
   position: absolute;
@@ -775,7 +759,6 @@
   font-weight: 600;
 }
 
-1004
 .segmented {
   display: inline-flex;
   padding: 3px;
@@ -803,7 +786,6 @@
   box-shadow: 0 1px 3px rgba(20, 26, 40, 0.12);
 }
 
-1042
 #detailModal {
   z-index: 34;
 }
@@ -926,7 +908,6 @@
   display: none;
 }
 
-1220
 .sec-note {
   margin-left: auto;
   font-size: 11px;
@@ -934,7 +915,6 @@
   color: var(--text-mute);
 }
 
-1227
 .modal-glyph.is-blank {
   background: #f6f7fa;
   border-style: dashed;
@@ -987,7 +967,6 @@
   word-break: break-word;
 }
 
-1273
 .dict-text.is-clamped {
   max-height: 264px;
   overflow: hidden;
@@ -1015,6 +994,14 @@
   cursor: pointer;
 }
 
+.dict-more:hover {
+  text-decoration: underline;
+}
+
+.dict-more[hidden] {
+  display: none;
+}
+
 .dict-text p {
   margin: 0 0 8px;
 }
@@ -1023,8 +1010,6 @@
   margin-bottom: 0;
 }
 
-1307
-1308
 .toolbar-card {
   display: flex;
   flex-direction: column;
@@ -1101,7 +1086,6 @@
   white-space: nowrap;
 }
 
-1375
 .pinyin-panel {
   padding: 10px 14px 12px;
   border: 1px solid #e2e6f2;
@@ -1176,7 +1160,6 @@
   color: var(--text-mute);
 }
 
-1441
 .glyph-item.is-picked {
   border-color: var(--accent);
   background: #f3f5ff;
@@ -1199,7 +1182,6 @@
   line-height: 1;
 }
 
-1462
 .glyph-item.is-sel {
   outline: 2px solid rgba(76, 92, 245, 0.5);
   outline-offset: -1px;
@@ -1266,7 +1248,6 @@
   flex: 1 1 12px;
 }
 
-1519
 .select-bar:not([hidden]) ~ .toast {
   bottom: 108px;
 }
