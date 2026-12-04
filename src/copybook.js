@@ -13,6 +13,11 @@
 /** 标点：CJK 与西文标点都算（～ 是符号类，单独补上） */
 const PUNCT_RE = /[\p{P}～]/u;
 
+/** canvas 里画字帖用的字体栈：正文与缺字兜底 */
+const PNG_FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
+const PNG_KAI = '"KaiTi", "STKaiti", "Kaiti SC", "SimSun", "Songti SC", "Noto Serif CJK SC", serif';
+const GRID_NAME = { tian: '田字格', mi: '米字格', fang: '方格', hui: '回宫格' };
+
 class CopybookMaker {
   constructor() {
     const $ = (id) => document.getElementById(id);
@@ -36,8 +41,13 @@ class CopybookMaker {
     this.frame = $('sheetFrame');
     this.emptyState = $('emptyState');
     this.printBtn = $('printBtn');
+    this.pngBtn = $('pngBtn');
     this.downloadBtn = $('downloadBtn');
     this.copyLinkBtn = $('copyLinkBtn');
+    this.printTip = $('printTip');
+    this.printTipClose = $('printTipClose');
+    this.resetBtn = $('resetBtn');
+    this.resetHint = $('resetHint');
 
     this.localFontModal = $('localFontModal');
     this.localFontClose = $('localFontClose');
@@ -62,6 +72,39 @@ class CopybookMaker {
       baijiaxing: '赵钱孙李周吴郑王冯陈褚卫蒋沈韩杨朱秦尤许何吕施张孔曹严华金魏陶姜戚谢邹喻柏水窦章云苏潘葛奚范彭郎鲁韦昌马苗凤花方俞任袁柳鲍史唐费廉岑薛雷贺倪汤滕殷罗毕郝邬安常乐于时傅皮卞齐康伍余元卜顾孟平黄',
       common: '的一是不了人我在有他这为之大来以个中上们到说国和地也子时道出而要于就下得可你年生自会那后能对着事其里所去行过家十用发天如然作方成者多日都三小军二无同么经法当起与好看学进种将还分此心前面又定见只主没公从',
       digits: '0123456789'
+    };
+
+    // 场景预设：一次把纸张、格线、范字描红比例、标注全配好，之后照旧可以改
+    this.SCENES = {
+      newchar: {
+        label: '生字描红',
+        s: { paper: 'A4', orient: 'portrait', cols: 8, margin: 12, grid: 'tian', model: 1, trace: 3, blank: 4,
+             traceAlpha: 18, rows: 2, blankRows: 1, progressive: true, caption: 'first',
+             showPinyin: true, showRadical: false, showStrokes: false,
+             title: '生字练习', nameLine: true, footer: true, pageNo: true }
+      },
+      poem: {
+        label: '古诗抄写',
+        s: { paper: 'A4', orient: 'portrait', cols: 10, margin: 14, grid: 'tian', model: 1, trace: 2, blank: 2,
+             traceAlpha: 16, rows: 1, blankRows: 0, progressive: false, caption: 'none',
+             showPinyin: false, showRadical: false, showStrokes: false,
+             title: '古诗抄写', nameLine: true, footer: true, pageNo: true, punctMode: 'model' }
+      },
+      digits: {
+        label: '数字练习',
+        s: { paper: 'A5', orient: 'portrait', cols: 6, margin: 12, grid: 'fang', model: 1, trace: 3, blank: 2,
+             traceAlpha: 20, rows: 2, blankRows: 0, progressive: true, caption: 'none',
+             showPinyin: false, showRadical: false, showStrokes: false, missingMode: 'system',
+             title: '数字练习', nameLine: true, footer: false, pageNo: true, punctMode: 'drop' },
+        chars: '0123456789'
+      },
+      big: {
+        label: '大字临写',
+        s: { paper: 'A4', orient: 'portrait', cols: 4, margin: 10, grid: 'hui', model: 1, trace: 0, blank: 3,
+             traceAlpha: 18, rows: 4, blankRows: 1, progressive: false, caption: 'none',
+             showPinyin: false, showRadical: false, showStrokes: false,
+             title: '大字临写', nameLine: true, footer: true, pageNo: true }
+      }
     };
 
     this.DEFAULTS = {
@@ -115,6 +158,8 @@ class CopybookMaker {
     this._toastTimer = 0;
 
     this._bindEvents();
+    this._wireA11y();
+    this._initPrintTip();
     this._restore();
     this._syncInputs();
     this._render();            // 先把格线排出来，不必等字体
@@ -163,7 +208,9 @@ class CopybookMaker {
     document.querySelectorAll('[data-set]').forEach((el) => {
       const key = el.dataset.set;
       if (el.tagName === 'BUTTON') {
-        el.classList.toggle('is-active', s[key] === el.dataset.val);
+        const on = s[key] === el.dataset.val;
+        el.classList.toggle('is-active', on);
+        el.setAttribute('aria-pressed', on ? 'true' : 'false');
       } else if (el.type === 'checkbox') {
         el.checked = !!s[key];
       } else if (el.type === 'range' || el.type === 'color' || el.type === 'text') {
@@ -180,6 +227,74 @@ class CopybookMaker {
     });
     const sp = this._split(s.model, s.trace, s.blank);
     this.formula.textContent = `每行 ${s.cols} 格 = 范字 ${sp.m} + 描红 ${sp.t} + 空白 ${sp.b}`;
+    if (this.resetHint) {
+      this.resetHint.textContent = `当前 ${s.paper} ${s.orient === 'landscape' ? '横向' : '纵向'} · ${GRID_NAME[s.grid] || ''} · 每行 ${s.cols} 格`;
+    }
+  }
+
+  /** 场景预设：把整套版式一次换掉，文字不动（数字练习会顺手填上 0-9） */
+  _applyScene(name, btn) {
+    const sc = this.SCENES[name];
+    if (!sc) return;
+    Object.assign(this.s, sc.s);
+    if (sc.chars) {
+      this.charsInput.value = sc.chars;
+      this.s.chars = sc.chars;
+    }
+    this._syncInputs();
+    this._countChars();
+    this._save();
+    this._render();
+    if (btn) {
+      btn.classList.add('is-flash');
+      setTimeout(() => btn.classList.remove('is-flash'), 620);
+    }
+    this.toast(`已套用「${sc.label}」版式，还可以继续微调`);
+  }
+
+  /** 退回默认设置，练习的文字保留 */
+  _reset() {
+    const keepChars = this.charsInput.value;
+    this.s = { ...this.DEFAULTS, chars: keepChars };
+    try { localStorage.removeItem(this.SET_KEY); } catch (e) { /* ignore */ }
+    this.charsInput.value = keepChars;
+    this._syncInputs();
+    this._countChars();
+    this._save();
+    this._render();
+    this.toast('已恢复默认设置，练习的文字保留');
+  }
+
+  /** label 与控件关联、滑块补无障碍名称 —— 读屏和键盘 Tab 才说得清这一项是什么 */
+  _wireA11y() {
+    document.querySelectorAll('[data-set]').forEach((el) => {
+      const key = el.dataset.set;
+      if (!el.id) el.id = `cb-set-${key}`;
+      const prev = el.previousElementSibling;
+      if (prev && prev.tagName === 'LABEL' && !prev.hasAttribute('for')) prev.setAttribute('for', el.id);
+      if (!el.hasAttribute('aria-label') && el.title) el.setAttribute('aria-label', el.title);
+    });
+    document.querySelectorAll('input[type="range"][data-set]').forEach((el) => {
+      if (el.hasAttribute('aria-label')) return;
+      const prev = el.previousElementSibling;
+      const name = prev ? (prev.textContent || '').trim() : '';
+      if (name) el.setAttribute('aria-label', name);
+    });
+    document.querySelectorAll('.cb-seg').forEach((g) => {
+      if (!g.getAttribute('role')) g.setAttribute('role', 'group');
+    });
+    this.charsInput.setAttribute('aria-label', '要练习的字');
+  }
+
+  _initPrintTip() {
+    let off = false;
+    try { off = localStorage.getItem('copybook:print-tip') === 'off'; } catch (e) { /* ignore */ }
+    this.printTip.hidden = off;
+  }
+
+  _dismissPrintTip() {
+    this.printTip.hidden = true;
+    try { localStorage.setItem('copybook:print-tip', 'off'); } catch (e) { /* ignore */ }
   }
 
   _bindEvents() {
@@ -251,8 +366,17 @@ class CopybookMaker {
     });
 
     this.printBtn.addEventListener('click', () => this.print());
+    this.pngBtn.addEventListener('click', () => this.exportPng());
     this.downloadBtn.addEventListener('click', () => this.download());
     this.copyLinkBtn.addEventListener('click', () => this.copyLink());
+
+    document.getElementById('scenes').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-scene]');
+      if (!b) return;
+      this._applyScene(b.dataset.scene, b);
+    });
+    this.resetBtn.addEventListener('click', () => this._reset());
+    this.printTipClose.addEventListener('click', () => this._dismissPrintTip());
 
     window.addEventListener('resize', () => this._fit());
     this.frame.addEventListener('load', () => this._fit());
@@ -853,7 +977,7 @@ class CopybookMaker {
     const laid = this.s.missingMode === 'skip' ? all.length - missing.length : all.length;
     this.frame.hidden = false;
     this.emptyState.hidden = true;
-    this.printBtn.disabled = this.downloadBtn.disabled = !this.font;
+    this.printBtn.disabled = this.downloadBtn.disabled = this.pngBtn.disabled = !this.font;
     this.status.innerHTML = `<b>${laid}</b> 字 · <b>${L.rows.length}</b> 行 · <b>${L.pages.length}</b> 页 · ${this.s.paper} ${this.s.orient === 'landscape' ? '横向' : '纵向'} · 每行 ${this.s.cols} 格` +
       (this.font ? '' : this.loading ? ' · 字体加载中，格线先预览' : ' · 未加载字体，目前只有格线');
     this.missInfo.hidden = !missing.length;
@@ -891,6 +1015,7 @@ class CopybookMaker {
     if (!this._lastHtml) { this.toast('还没有可打印的字帖', true); return; }
     const win = this.frame.contentWindow;
     if (!win) return;
+    if (!this.printTip.hidden) this.toast('打印窗口里把「边距」选无、取消「页眉和页脚」，格子才不会被缩小');
     win.focus();
     win.print();
   }
@@ -905,6 +1030,228 @@ class CopybookMaker {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 4000);
     this.toast('字帖 HTML 已保存，双击打开即可打印');
+  }
+
+  /** 导出一张 PNG：单页就是一页，多页竖着拼成一张长图，方便发微信或交给打印店 */
+  async exportPng() {
+    if (!this._lastHtml) { this.toast('还没有可导出的字帖', true); return; }
+    const L = this._layout();
+    const pages = L.pages;
+    if (!pages.length) { this.toast('还没有可导出的内容', true); return; }
+
+    const gapMm = pages.length > 1 ? 6 : 0;
+    const totalMm = pages.length * L.H + (pages.length - 1) * gapMm;
+    await this._hydrateDict();                 // 标注数据可能还在路上，等它到齐再画
+    let dpi = 200;                            // 200 dpi 打出来已经够清楚
+    while ((totalMm / 25.4) * dpi > 14000 && dpi > 100) dpi -= 20;
+    const k = dpi / 25.4;                      // 每毫米多少像素
+
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(L.W * k);
+    cv.height = Math.round(totalMm * k);
+    const ctx = cv.getContext('2d');
+    if (!ctx) { this.toast('这个浏览器画不了图，换个浏览器试试', true); return; }
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+
+    const dateStr = (() => {
+      const t = new Date();
+      return `${t.getFullYear()} 年 ${t.getMonth() + 1} 月 ${t.getDate()} 日`;
+    })();
+
+    pages.forEach((rows, pi) => {
+      const oy = pi * (L.H + gapMm) * k;
+      ctx.save();
+      ctx.translate(0, oy);
+      this._pngPage(ctx, L, rows, pi, pages.length, k, dateStr);
+      ctx.restore();
+      // 页与页之间给一道淡分隔，长图里能看出这是一页翻一页
+      if (pages.length > 1) {
+        ctx.fillStyle = '#e6e9f0';
+        ctx.fillRect(0, oy + L.H * k, cv.width, gapMm * k);
+      }
+    });
+
+    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+    if (!blob) { this.toast('导出失败，换 Chrome / Edge 再试', true); return; }
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${this.s.title || '字帖'}-${this._safeName(this.fontLabel)}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    this.toast(pages.length > 1 ? `已导出 PNG，共 ${pages.length} 页拼成一张长图` : '已导出 PNG 图片');
+  }
+
+  /** 在 canvas 上重画一页：布局参数和网页版是同一份，所以位置不会漂 */
+  _pngPage(ctx, L, rows, pi, total, k, dateStr) {
+    const s = this.s;
+    const px = (v) => v * k;
+    let y = px(L.m);
+
+    if (s.title || s.nameLine) {
+      if (s.title) {
+        ctx.fillStyle = '#1b1f27';
+        ctx.font = `600 ${px(5.4)}px ${PNG_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(s.title, px(L.W / 2), y + px(5));
+        y += px(10);
+      }
+      if (s.nameLine) {
+        ctx.font = `${px(3.4)}px ${PNG_FONT}`;
+        ctx.fillStyle = '#616a78';
+        ctx.textBaseline = 'middle';
+        const pad = px(6);
+        const slot = (px(L.W) - pad * 2) / 3;
+        ['姓名：', '日期：', '用时：'].forEach((t, i) => {
+          const x = pad + slot * i;
+          ctx.textAlign = 'left';
+          ctx.fillText(t, x, y + px(4.4));
+          const w = ctx.measureText(t).width;
+          const lineW = Math.max(px(10), Math.min(px(28), slot - w - px(8)));
+          ctx.strokeStyle = '#98a1b0';
+          ctx.lineWidth = px(0.3);
+          ctx.beginPath();
+          ctx.moveTo(x + w + px(1.5), y + px(6.4));
+          ctx.lineTo(x + w + px(1.5) + lineW, y + px(6.4));
+          ctx.stroke();
+        });
+        y += px(7);
+      }
+      y += px(3);
+    }
+
+    const cellW = px(L.cellMm);
+    const gapPx = px(L.gap);
+    rows.forEach((row) => {
+      if (row.cap) {
+        this._pngCaption(ctx, row, px(L.m), y, px(L.capMm), k);
+        y += px(L.capMm);
+      } else {
+        y += px(L.capMm);                     // 无标注的行靠上边距留白，跟网页版一致
+      }
+      const n = row.model + row.trace + row.blank;
+      for (let i = 0; i < n; i++) {
+        const kind = i < row.model ? 'model' : i < row.model + row.trace ? 'trace' : 'blank';
+        this._pngCell(ctx, row, kind, px(L.m) + i * (cellW + gapPx), y, cellW, k);
+      }
+      y += cellW + px(L.rowGap);
+    });
+
+    if (s.footer || s.pageNo) {
+      const fy = px(L.H) - px(6.5);
+      ctx.font = `${px(3)}px ${PNG_FONT}`;
+      ctx.fillStyle = '#98a1b0';
+      ctx.textBaseline = 'middle';
+      if (s.footer) {
+        ctx.textAlign = 'left';
+        ctx.fillText(`${this.fontLabel} · ${dateStr}`, px(L.m), fy);
+      }
+      if (s.pageNo) {
+        ctx.textAlign = 'right';
+        ctx.fillText(`第 ${pi + 1} 页 / 共 ${total} 页`, px(L.W - L.m), fy);
+      }
+    }
+  }
+
+  _pngCell(ctx, row, kind, x, y, size, k) {
+    const s = this.s;
+    const u = size / 100;                      // 和 SVG 一样按 100×100 的格子算
+    ctx.save();
+    ctx.translate(x, y);
+
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = s.lineColor;
+    ctx.lineWidth = 1.2 * u;
+    ctx.strokeRect(0.6 * u, 0.6 * u, 98.8 * u, 98.8 * u);
+
+    ctx.setLineDash([2.6 * u, 2.2 * u]);
+    ctx.lineWidth = 0.7 * u;
+    ctx.beginPath();
+    if (s.grid !== 'fang') {
+      ctx.moveTo(50 * u, 1 * u); ctx.lineTo(50 * u, 99 * u);
+      ctx.moveTo(1 * u, 50 * u); ctx.lineTo(99 * u, 50 * u);
+    }
+    if (s.grid === 'mi') {
+      ctx.moveTo(2.5 * u, 2.5 * u); ctx.lineTo(97.5 * u, 97.5 * u);
+      ctx.moveTo(97.5 * u, 2.5 * u); ctx.lineTo(2.5 * u, 97.5 * u);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (s.grid === 'hui') {
+      ctx.lineWidth = 0.9 * u;
+      ctx.strokeRect(14 * u, 14 * u, 72 * u, 72 * u);
+    }
+
+    if (kind !== 'blank' && this.font) {
+      if (row.missing) {
+        if (s.missingMode === 'system') {
+          ctx.fillStyle = kind === 'model' ? s.modelColor : s.traceColor;
+          ctx.globalAlpha = kind === 'model' ? 1 : s.traceAlpha / 100;
+          ctx.font = `${72 * u}px ${PNG_KAI}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(row.ch, 50 * u, 52 * u);
+          ctx.globalAlpha = 1;
+        } else if (s.missingMode === 'mark') {
+          ctx.setLineDash([3 * u, 2.4 * u]);
+          ctx.strokeStyle = '#c9ced9';
+          ctx.lineWidth = 0.8 * u;
+          ctx.strokeRect(20 * u, 20 * u, 60 * u, 60 * u);
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#b3bacb';
+          ctx.font = `${9 * u}px ${PNG_FONT}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('字体未收录', 50 * u, 51 * u);
+        }
+      } else if (row.gid !== undefined) {
+        const d = this._pathD(row.gid);
+        if (d) {
+          ctx.save();
+          ctx.scale(u, u);
+          ctx.fillStyle = kind === 'model' ? s.modelColor : s.traceColor;
+          ctx.globalAlpha = kind === 'model' ? 1 : s.traceAlpha / 100;
+          ctx.fill(new Path2D(d));
+          ctx.restore();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  _pngCaption(ctx, row, x, y, h, k) {
+    const s = this.s;
+    const d = this.dict.get(row.cp);
+    const cy = y + h / 2;
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.font = `600 ${3.8 * k}px ${PNG_FONT}`;
+    ctx.fillStyle = '#1b1f27';
+    ctx.fillText(row.ch, x, cy);
+    let cx = x + ctx.measureText(row.ch).width + 4 * k;
+
+    if (row.missing && (s.missingMode === 'mark' || s.missingMode === 'system')) {
+      ctx.font = `${3 * k}px ${PNG_FONT}`;
+      ctx.fillStyle = '#c2410c';
+      const tag = s.missingMode === 'mark' ? '字体未收录' : '系统字体';
+      ctx.fillText(tag, cx, cy);
+      cx += ctx.measureText(tag).width + 4 * k;
+    }
+
+    const parts = [];
+    if (s.showPinyin && d && d.p) parts.push(d.p);
+    if (s.showRadical && d && d.r) parts.push(`部首 ${d.r}`);
+    if (s.showStrokes && d && d.s) parts.push(`${d.s} 画`);
+    if (parts.length) {
+      ctx.font = `${3.3 * k}px ${PNG_FONT}`;
+      ctx.fillStyle = '#616a78';
+      ctx.fillText(parts.join('　'), cx, cy);
+    }
+    ctx.restore();
   }
 
   /** 链接里带上文字、内置字体和全部版式设置，别人打开就是同一份字帖 */
