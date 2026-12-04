@@ -72,13 +72,16 @@ font-glyph/
 └── README.md
 ```
 
-字体二进制**不在本仓库**，统一放在公共资源仓库 `Demon1110/common-assets` 的 `glyph-fonts/` 目录下，经 GitHub Pages 发布：
+字体二进制**不在本仓库**，统一放在公共资源仓库 `Demon1110/common-assets`，经 GitHub Pages（已绑自定义域名 `assets.cary.fun`）发布：
 
 ```
-https://demon1110.github.io/common-assets/glyph-fonts/<文件名>
+https://assets.cary.fun/glyph-fonts/<文件名>.woff     # 页面实际加载的 WOFF
+https://assets.cary.fun/glyph-fonts/ttf/<文件名>      # 原始 TTF/OTF 备份
 ```
 
 Pages 响应带 `Access-Control-Allow-Origin: *`，页面可以跨域 `fetch`；而 GitHub Release 附件不发这个头，所以不能直接把 `path` 指向 release 直链。
+
+`glyph-fonts/ttf/` 里是 35 个原始字体（33 TTF + 2 OTF，共 302.37 MB），只作备份与二次转换的源文件，页面不会请求它。
 
 `index.html` 只负责 DOM 与样式，逻辑全在 `src/font-viewer.js` 的 `FontViewer` 类里，构造函数接收一组元素 id，因此可以整体嵌到别的页面里复用。
 
@@ -88,7 +91,7 @@ Pages 响应带 `Access-Control-Allow-Origin: *`，页面可以跨域 `fetch`；
 
 ```json
 {
-  "baseUrl": "https://demon1110.github.io/common-assets/glyph-fonts/",
+  "baseUrl": "https://assets.cary.fun/glyph-fonts/",
   "categories": [
     { "key": "zhuanshu", "label": "篆书" },
     { "key": "kaishu", "label": "楷书" },
@@ -97,7 +100,7 @@ Pages 响应带 `Access-Control-Allow-Origin: *`，页面可以跨域 `fetch`；
   "fonts": [
     {
       "file": "方正小篆体.woff",
-      "path": "https://demon1110.github.io/common-assets/glyph-fonts/方正小篆体.woff",
+      "path": "https://assets.cary.fun/glyph-fonts/方正小篆体.woff",
       "name": "方正小篆体",
       "cat": "zhuanshu",
       "glyphs": 8105,
