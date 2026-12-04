@@ -570,6 +570,18 @@ h1 {
 .glyph-item canvas {
   display: block;
 }
+/* 选择模式：十字光标 + 关掉 hover 的位移，拖动刷选时画面不抖 */
+#glyphGrid.is-pick-mode {
+  cursor: crosshair;
+  touch-action: none;
+}
+#glyphGrid.is-pick-mode .glyph-item {
+  cursor: crosshair;
+}
+#glyphGrid.is-pick-mode .glyph-item:hover {
+  transform: none;
+  box-shadow: none;
+}
 /* 空字形：cmap 里有这个码点，但字体没画轮廓。淡灰底 + 虚线框 + 角标，和真字形一眼分得开 */
 .glyph-item.is-blank {
   background: #f6f7fa;
@@ -1287,9 +1299,9 @@ h1 {
 .sb-grow {
   flex: 1 1 12px;
 }
-/* 选择条挡住了默认 toast 的位置，往上让一截 */
+/* 选择条挡住了默认 toast 的位置，往上让一截（条子窄屏会折成两行，按两行留高度） */
 .select-bar:not([hidden]) ~ .toast {
-  bottom: 84px;
+  bottom: 108px;
 }
 
 /* ---------- 弹窗小按钮（分享图 / 字帖） ---------- */

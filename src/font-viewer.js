@@ -273,6 +273,9 @@ class FontViewer {
     });
     this.exportSvgBtn.addEventListener('click', () => this._exportSvg());
     this.exportFontBtn.addEventListener('click', () => this._exportFont());
+
+    // 选择模式：按住鼠标滑过多选。第一格的状态决定是「刷选」还是「擦除」
+    if (this.gridEl) this._bindPickDrag();
     this.worksheetBtn.addEventListener('click', () => this._openWorksheet([...this.selected.keys()]));
     this.sheetSelBtn.addEventListener('click', () => this._openWorksheet([...this.selected.keys()]));
     this.sheetOneBtn.addEventListener('click', () => {
@@ -1509,6 +1512,7 @@ class FontViewer {
     wrap.title = `${String.fromCodePoint(cp)}　U+${this._hex(cp)}　点击查看写法`;
     wrap.addEventListener('click', () => {
       if (this.selectMode) {
+        if (this._pickHandled) { this._pickHandled = false; return; }
         this._togglePick(cp, wrap);
         return;
       }
@@ -1545,6 +1549,7 @@ class FontViewer {
     wrap.title = `字形名：${this.glyphNames[entry.gid]}　对应 ${chars.length} 个字符`;
     wrap.addEventListener('click', () => {
       if (this.selectMode) {
+        if (this._pickHandled) { this._pickHandled = false; return; }
         this._togglePick(cp, wrap);
         return;
       }
@@ -1908,20 +1913,76 @@ class FontViewer {
 
   /* ================= 选择导出 ================= */
 
+  /** 网格上的按住滑动多选：落点那格当前是空就一路刷上，已勾就一路擦掉 */
+  _bindPickDrag() {
+    const grid = this.gridEl;
+    const tileAt = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      return el && el.closest ? el.closest('.glyph-item') : null;
+    };
+
+    grid.addEventListener('pointerdown', (e) => {
+      if (!this.selectMode || e.button !== 0) return;
+      const tile = e.target.closest && e.target.closest('.glyph-item');
+      if (!tile || !tile.dataset.cp) return;
+      const cp = Number(tile.dataset.cp);
+      if (!Number.isFinite(cp)) return;
+      e.preventDefault();
+      this._drag = { want: !this.selected.has(cp), lastCp: cp };
+      this._pickHandled = true;             // 后续的 click 不再重复切换
+      this._applyPick(cp, this._drag.want, tile);
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      const d = this._drag;
+      if (!d) return;
+      // 拖到网格上下边缘时自动滚，长距离连选不用来回松手
+      const box = grid.getBoundingClientRect();
+      if (e.clientY < box.top + 40) grid.scrollTop -= 18;
+      else if (e.clientY > box.bottom - 40) grid.scrollTop += 18;
+      const tile = tileAt(e.clientX, e.clientY);
+      if (!tile || !tile.dataset.cp) return;
+      const cp = Number(tile.dataset.cp);
+      if (!Number.isFinite(cp) || cp === d.lastCp) return;
+      d.lastCp = cp;
+      this._applyPick(cp, d.want, tile);
+    });
+
+    const end = () => {
+      this._drag = null;
+      // click 紧跟 pointerup 触发，等它消费完这面旗子再复原，避免误吞下一次点击
+      setTimeout(() => { this._pickHandled = false; }, 0);
+    };
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  }
+
   _setSelectMode(on) {
     this.selectMode = !!on;
     this.selectModeBtn.classList.toggle('is-active', this.selectMode);
     this.selectModeBtn.setAttribute('aria-pressed', this.selectMode ? 'true' : 'false');
     this.selectBar.hidden = !this.selectMode;
+    if (this.gridEl) this.gridEl.classList.toggle('is-pick-mode', this.selectMode);
+    // 退出选择模式就清空，避免下次进来还挂着一堆看不见的旧勾选
+    if (!this.selectMode && this.selected.size) {
+      this.selected.clear();
+      this._refreshPicked();
+    }
     this._updateSelBar();
-    if (this.selectMode) this.toast('选择模式：点字格勾选，选完导出 SVG / 字体子集 / 字帖');
+    if (this.selectMode) {
+      this.toast('选择模式：点一下勾选，按住拖动可连续多选；选完导出 SVG / 字体子集 / 字帖');
+    }
+  }
+
+  _applyPick(cp, want, tile) {
+    if (want) this.selected.set(cp, true);
+    else this.selected.delete(cp);
+    if (tile) tile.classList.toggle('is-picked', want);
+    this._updateSelBar();
   }
 
   _togglePick(cp, tile) {
-    if (this.selected.has(cp)) this.selected.delete(cp);
-    else this.selected.set(cp, true);
-    if (tile) tile.classList.toggle('is-picked', this.selected.has(cp));
-    this._updateSelBar();
+    this._applyPick(cp, !this.selected.has(cp), tile);
   }
 
   _refreshPicked() {
