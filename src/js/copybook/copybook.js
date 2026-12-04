@@ -71,6 +71,26 @@ class CopybookMaker {
       digits: '0123456789'
     };
 
+    // 配色预设：一次换掉格线、范字、描红三处颜色和纸面底色。
+    // 单个颜色框仍然可调，改过就不再跟着预设走（这里只负责「一键」）
+    this.PALETTES = {
+      plain: { label: '素白', bg: '#ffffff', line: '#d9a3a3', trace: '#e04b4b', model: '#1b1f27' },
+      green: { label: '护眼绿', bg: '#eef6ec', line: '#a3bd97', trace: '#71975c', model: '#2a3527' },
+      sepia: { label: '米黄', bg: '#fbf3e2', line: '#ccb187', trace: '#b8813f', model: '#463726' },
+      ink: { label: '墨灰', bg: '#f4f6f8', line: '#b6c0ca', trace: '#8b97a4', model: '#1b1f27' }
+    };
+
+    // 每种格线的几何：ratio 是「格高 / 格宽」，gap 是横向缝（横线类格线要连成一整条，不留缝）
+    this.GRID_META = {
+      tian: { ratio: 1, gap: 1.6 },
+      mi: { ratio: 1, gap: 1.6 },
+      hui: { ratio: 1, gap: 1.6 },
+      fang: { ratio: 1, gap: 1.6 },
+      line: { ratio: 0.62, gap: 0 },
+      four: { ratio: 0.5, gap: 0 },
+      num: { ratio: 0.5, gap: 0 }
+    };
+
     // 场景预设：一次把纸张、格线、范字描红比例、标注全配好，之后照旧可以改
     this.SCENES = {
       newchar: {
@@ -101,6 +121,38 @@ class CopybookMaker {
              traceAlpha: 18, rows: 4, blankRows: 1, progressive: false, caption: 'none',
              showPinyin: false, showRadical: false, showStrokes: false,
              title: '大字临写', nameLine: true, footer: true, pageNo: true }
+      },
+      name: {
+        label: '姓名帖',
+        s: { paper: 'A4', orient: 'portrait', cols: 6, margin: 14, grid: 'tian', model: 1, trace: 2, blank: 3,
+             traceAlpha: 18, rows: 3, blankRows: 1, progressive: true, caption: 'first', unit: 'word', dir: 'h',
+             showPinyin: false, showRadical: false, showStrokes: false, missingMode: 'system',
+             title: '姓名书写练习', nameLine: false, footer: true, pageNo: true, punctMode: 'drop' },
+        chars: '张浩然\n李思远\n王雨桐'
+      },
+      wordlist: {
+        label: '词表帖',
+        s: { paper: 'A4', orient: 'portrait', cols: 8, margin: 12, grid: 'tian', model: 2, trace: 3, blank: 1,
+             traceAlpha: 18, rows: 2, blankRows: 1, progressive: false, caption: 'first', unit: 'word', dir: 'h',
+             showPinyin: true, showRadical: false, showStrokes: false, missingMode: 'system',
+             title: '词语练习', nameLine: true, footer: true, pageNo: true, punctMode: 'drop' },
+        chars: '春天 花朵 朋友 光明'
+      },
+      poemv: {
+        label: '竖排古诗',
+        s: { paper: 'A4', orient: 'portrait', cols: 8, margin: 16, grid: 'fang', model: 1, trace: 0, blank: 0,
+             traceAlpha: 16, rows: 1, blankRows: 0, progressive: false, caption: 'none', dir: 'v', trad: true,
+             showPinyin: false, showRadical: false, showStrokes: false,
+             title: '', nameLine: false, footer: false, pageNo: false, punctMode: 'model' },
+        chars: '春眠不觉晓处处闻啼鸟夜来风雨声花落知多少'
+      },
+      english: {
+        label: '英语四线格',
+        s: { paper: 'A4', orient: 'portrait', cols: 10, margin: 14, grid: 'four', model: 1, trace: 2, blank: 2,
+             traceAlpha: 20, rows: 1, blankRows: 1, progressive: false, caption: 'none', unit: 'word', dir: 'h',
+             showPinyin: false, showRadical: false, showStrokes: false, missingMode: 'system',
+             title: 'English Writing', nameLine: true, footer: true, pageNo: true, punctMode: 'drop' },
+        chars: 'apple banana'
       }
     };
 
@@ -112,6 +164,14 @@ class CopybookMaker {
       margin: 12,
       grid: 'tian',
       lineColor: '#d9a3a3',
+      theme: 'plain',
+      dir: 'h',
+      unit: 'char',
+      impose: 1,
+      trad: false,
+      signature: '',
+      seal: '',
+      qr: false,
       model: 1,
       trace: 3,
       blank: 2,
@@ -160,6 +220,9 @@ class CopybookMaker {
     this._syncInputs();
     this._render();            // 先把格线排出来，不必等字体
     this._loadLib();
+    // 繁体对照表在 alias.json 里已经有了，拿到后若开着繁体就重排一次
+    this._ensureTrad().then(() => { if (this.s.trad) this._render(); });
+    this._bindStrokePanel();
   }
 
   /* ================= 设置 ================= */
@@ -193,9 +256,29 @@ class CopybookMaker {
 
   _set(key, val) {
     this.s[key] = val;
+    if (key === 'theme') this._applyTheme(val);
     this._syncInputs();
     this._save();
     this._scheduleRender();
+  }
+
+  /** 套用配色预设：三处颜色一起换，纸面底色交给 _buildSheet */
+  _applyTheme(name) {
+    const p = this.PALETTES[name] || this.PALETTES.plain;
+    this.s.lineColor = p.line;
+    this.s.traceColor = p.trace;
+    this.s.modelColor = p.model;
+  }
+
+  /** 当前这份字帖的分享地址：文字 + 字体 + 全部版式设置 */
+  _shareUrl() {
+    const chars = (this.charsInput.value || '').trim();
+    if (!chars) return '';
+    const q = new URLSearchParams({ chars });
+    if (this.activeFontPath) q.set('font', this.activeFontPath);
+    const { chars: _c, ...rest } = this.s;
+    q.set('s', btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(rest)))));
+    return `${location.origin}${location.pathname}?${q.toString()}`;
   }
 
   /** 把所有控件刷成当前设置：分段按钮的高亮、颜色框、滑块读数 */
@@ -222,9 +305,13 @@ class CopybookMaker {
       if (t) el.textContent = t;
     });
     const sp = this._split(s.model, s.trace, s.blank);
-    this.formula.textContent = `每行 ${s.cols} 格 = 范字 ${sp.m} + 描红 ${sp.t} + 空白 ${sp.b}`;
+    // 竖排是按列走的，文案跟着换成「列」，免得看了对不上
+    const per = s.dir === 'v' ? '每列' : '每行';
+    this.formula.textContent = s.unit === 'word'
+      ? `${per} ${s.cols} 格 · 每个词 ${s.rows} 遍（范字 / 描红 / 空格）`
+      : `${per} ${s.cols} 格 = 范字 ${sp.m} + 描红 ${sp.t} + 空白 ${sp.b}`;
     if (this.resetHint) {
-      this.resetHint.textContent = `当前 ${s.paper} ${s.orient === 'landscape' ? '横向' : '纵向'} · ${GRID_NAME[s.grid] || ''} · 每行 ${s.cols} 格`;
+      this.resetHint.textContent = `当前 ${s.paper} ${s.orient === 'landscape' ? '横向' : '纵向'} · ${GRID_NAME[s.grid] || ''} · ${per} ${s.cols} 格`;
     }
   }
 
@@ -232,7 +319,9 @@ class CopybookMaker {
   _applyScene(name, btn) {
     const sc = this.SCENES[name];
     if (!sc) return;
-    Object.assign(this.s, sc.s);
+    // 场景先回到「横排 · 单联 · 逐字」，再由场景自己的设置覆盖，
+    // 否则上一套版式（竖排、联版）会残留下来，看着像没生效
+    Object.assign(this.s, { dir: 'h', impose: 1, unit: 'char', trad: false }, sc.s);
     if (sc.chars) {
       this.charsInput.value = sc.chars;
       this.s.chars = sc.chars;
@@ -650,24 +739,65 @@ class CopybookMaker {
 
   /* ================= 字帖内容 ================= */
 
-  /** 输入的文字 → 去重后的码点列表；空格与换行只当分隔符，标点按 punctMode 处理 */
+  /** 简→繁：用 OpenCC 的 STCharacters 整理出的单字对照表（data/dict/s2t.json，Apache-2.0） */
+  async _ensureTrad() {
+    if (this._s2t) return this._s2t;
+    this._s2t = new Map();
+    try {
+      const res = await fetch(`${this._dictUrl}s2t.json?v=2`, { cache: 'force-cache' });
+      if (!res.ok) return this._s2t;
+      const table = await res.json();
+      Object.keys(table).forEach((s) => {
+        const out = table[s];
+        if (!out || out.length !== 1) return;
+        this._s2t.set(s.codePointAt(0), out.codePointAt(0));
+      });
+    } catch (e) { /* 表拿不到就原样输出，不影响别的功能 */ }
+    return this._s2t;
+  }
+
+  /** 简体转繁体（按需）；转换表还没到位时原样返回 */
+  _trad(ch, cp) {
+    if (!this.s.trad || !this._s2t) return { ch, cp };
+    const t = this._s2t.get(cp);
+    return t ? { ch: String.fromCodePoint(t), cp: t } : { ch, cp };
+  }
+
+  /** 输入框 → 字符列表；空格换行只当分隔符，标点按 punctMode 处理 */
   _chars() {
     const keepPunct = this.s.punctMode !== 'drop';
     const seen = new Set();
     const out = [];
     for (const ch of this.charsInput.value) {
       if (/\s/.test(ch)) continue;
-      const cp = ch.codePointAt(0);
+      const cp0 = ch.codePointAt(0);
       if (PUNCT_RE.test(ch)) {
         // 标点不做去重：一首诗里两个逗号就是该占两个格子
-        if (keepPunct) out.push({ ch, cp, punct: true });
+        if (keepPunct) out.push({ ch, cp: cp0, punct: true });
         continue;
       }
-      if (seen.has(cp)) continue;
-      seen.add(cp);
-      out.push({ ch, cp });
+      const c = this._trad(ch, cp0);
+      if (seen.has(c.cp)) continue;
+      seen.add(c.cp);
+      out.push(c);
     }
     return out;
+  }
+
+  /** 词组模式：输入按空白 / 换行切成组（一个姓名、一个词语算一组） */
+  _tokens() {
+    return this.charsInput.value
+      .split(/[\s\u3000]+/)
+      .filter(Boolean)
+      .map((tok) => {
+        const list = [];
+        for (const ch of tok) {
+          if (PUNCT_RE.test(ch)) continue;
+          list.push(this._trad(ch, ch.codePointAt(0)));
+        }
+        return list;
+      })
+      .filter((list) => list.length);
   }
 
   _countChars() {
@@ -696,6 +826,18 @@ class CopybookMaker {
     return this._split(m, t, s.blank);
   }
 
+  /** 竖排的拆分：一格一个字往下走，空格就是「真空格」，不能像横排那样补齐整行 */
+  _vSplit(k, n) {
+    const s = this.s;
+    let m = Math.min(s.model, s.cols);
+    let t = Math.min(s.trace, Math.max(0, s.cols - m));
+    if (s.progressive && k > 0) {
+      m = k === 1 && n > 2 ? Math.min(m, 1) : 0;
+      t = Math.round(t * (1 - k / n));
+    }
+    return { m, t, b: s.blank };
+  }
+
   /** 把一行拆成「范字 / 描红 / 空白」三种格子的数量，供模板直接使用 */
   _rowCells(sp) {
     return { model: sp.m, trace: sp.t, blank: sp.b };
@@ -711,44 +853,98 @@ class CopybookMaker {
   /** 把设置展开成行列表，再按纸张高度分页 */
   _layout() {
     const s = this.s;
-    let chars = this._chars();
-    // 「跳过不排」时，缺字的直接不进版面，后面的字顶上来
-    if (s.missingMode === 'skip') chars = chars.filter((c) => !this._isMissing(c.cp));
+    const meta = this.GRID_META[s.grid] || this.GRID_META.tian;
     const rows = [];
-    chars.forEach((c) => {
-      const gid = this.cmap && this.cmap[c.cp];
-      const missing = this._isMissing(c.cp);
-      // 标点占一格就够：只出一遍，不跟着「每字练习几行」重复
-      const lines = c.punct && s.punctMode === 'model' ? 1 : s.rows;
-      for (let k = 0; k < lines; k++) {
-        const sp = c.punct && s.punctMode === 'model'
-          ? this._split(1, 0, 0, s.cols)
-          : this._rowSplit(k, s.rows);
-        const cap = !c.punct && (s.caption === 'every' || (s.caption === 'first' && k === 0));
-        rows.push({ ...c, gid, missing, ...this._rowCells(sp), cap });
-      }
-      for (let j = 0; j < s.blankRows; j++) rows.push({ ch: '', cp: 0, model: 0, trace: 0, blank: s.cols, cap: false, spacer: true });
-    });
+
+    if (s.unit === 'word') {
+      // 词组：一个词占一行，第 1 遍范字、第 2 遍描红（有描红格时），往后留空自己写
+      this._tokens().forEach((list) => {
+        // 一个词比一行格数还长时按行宽折开，别把后半截吞掉
+        for (let i = 0; i < list.length; i += s.cols) {
+          const take = list.slice(i, i + s.cols).map((c) => ({
+            ...c, gid: this.cmap && this.cmap[c.cp], missing: this._isMissing(c.cp)
+          }));
+          const passes = Math.max(1, s.rows);
+          for (let k = 0; k < passes; k++) {
+            const kind = k === 0 ? 'model' : (k === 1 && s.trace > 0 ? 'trace' : 'blank');
+            rows.push({ list: take, kind, word: take.map((c) => c.ch).join(''), cap: k === 0 && s.caption !== 'none' });
+          }
+          for (let j = 0; j < s.blankRows; j++) rows.push({ spacer: true, list: [], cap: false });
+        }
+      });
+    } else {
+      let chars = this._chars();
+      // 「跳过不排」时，缺字的直接不进版面，后面的字顶上来
+      if (s.missingMode === 'skip') chars = chars.filter((c) => !this._isMissing(c.cp));
+      chars.forEach((c) => {
+        const gid = this.cmap && this.cmap[c.cp];
+        const missing = this._isMissing(c.cp);
+        // 标点占一格就够：只出一遍，不跟着「每字练习几行」重复
+        const lines = c.punct && s.punctMode === 'model' ? 1 : s.rows;
+        for (let k = 0; k < lines; k++) {
+          const sp = c.punct && s.punctMode === 'model'
+            ? this._split(1, 0, 0, s.cols)
+            : (s.dir === 'v' ? this._vSplit(k, s.rows) : this._rowSplit(k, s.rows));
+          const cap = !c.punct && (s.caption === 'every' || (s.caption === 'first' && k === 0));
+          rows.push({ ...c, gid, missing, ...this._rowCells(sp), cap });
+        }
+        for (let j = 0; j < s.blankRows; j++) rows.push({ ch: '', cp: 0, model: 0, trace: 0, blank: s.cols, cap: false, spacer: true });
+      });
+    }
 
     const [pw, ph] = this.PAPER[s.paper];
     const W = s.orient === 'landscape' ? ph : pw;
     const H = s.orient === 'landscape' ? pw : ph;
     const m = s.margin;
-    const gap = 1.6;
+    const gap = meta.gap;
     const rowGap = 3.2;
     const capMm = s.caption === 'none' ? 0 : 5.2;
-    const headMm = (s.title ? 10 : 0) + (s.nameLine ? 7 : 0);
+    const headMm = (s.title ? 10 : 0) + (s.signature ? 0 : 0) + (s.nameLine ? 7 : 0);
     const footMm = s.footer || s.pageNo ? 8 : 0;
     const contentW = W - 2 * m;
-    const cellMm = Math.max(6, (contentW - (s.cols - 1) * gap) / s.cols);
     const availH = H - 2 * m - headMm - footMm;
-    const rowMm = capMm + cellMm + rowGap;
-    const perPage = Math.max(1, Math.floor((availH + rowGap) / rowMm));
+
+    // 多联拼版：一页切成 2 块（左右）或 4 块（四宫），每块自己排一整份
+    const ncol = s.dir === 'v' ? 1 : (s.impose >= 2 ? 2 : 1);
+    const nrow = s.dir === 'v' ? 1 : (s.impose === 4 ? 2 : 1);
+    const cutGap = 4;                                   // 两联之间的空当，裁切线画在这里
+    const subW = (contentW - (ncol - 1) * cutGap) / ncol;
+    const subH = (availH - (nrow - 1) * cutGap) / nrow;
+    const padIn = s.impose > 1 ? 3 : 0;                 // 联内再留一点空，裁完不至于贴边
+
+    if (s.dir === 'v') {
+      // 竖排：按书写顺序把格子自上而下灌满一列（满 s.cols 格换下一列），整页从右往左
+      const side = Math.max(6, (subH - (s.cols - 1) * gap) / s.cols);
+      const flow = [];
+      rows.forEach((row) => {
+        if (row.list) {
+          row.list.forEach((it) => flow.push({ it, kind: row.kind }));
+          return;
+        }
+        for (let i = 0; i < row.model; i++) flow.push({ it: row, kind: 'model' });
+        for (let i = 0; i < row.trace; i++) flow.push({ it: row, kind: 'trace' });
+        for (let i = 0; i < row.blank; i++) flow.push({ it: row, kind: 'blank' });
+      });
+      const columns = [];
+      for (let i = 0; i < flow.length; i += s.cols) columns.push(flow.slice(i, i + s.cols));
+      const perPage = Math.max(1, Math.floor((subW + gap) / (side + gap)));
+      const pages = [];
+      for (let i = 0; i < columns.length; i += perPage) pages.push(columns.slice(i, i + perPage));
+      return { rows, columns, pages, W, H, m, gap, rowGap, capMm: 0, headMm, footMm,
+        cellMm: side, cellH: side, cellW: side, mode: 'v', colW: side, perPage };
+    }
+
+    const cellMm = Math.max(6, (subW - 2 * padIn - (s.cols - 1) * gap) / s.cols);
+    const cellH = cellMm * meta.ratio;
+    const rowMm = capMm + cellH + rowGap;
+    const perSub = Math.max(1, Math.floor((subH - 2 * padIn + rowGap) / rowMm));
+    const perPage = perSub * ncol * nrow;
 
     const pages = [];
     for (let i = 0; i < rows.length; i += perPage) pages.push(rows.slice(i, i + perPage));
 
-    return { rows, pages, W, H, m, gap, rowGap, capMm, headMm, footMm, cellMm };
+    return { rows, pages, W, H, m, gap, rowGap, capMm, headMm, footMm,
+      cellMm, cellH, cellW: cellMm, mode: 'h', perSub, ncol, nrow, subW, subH, cutGap, padIn, availH, contentW };
   }
 
   /* ---------- 字形路径 ---------- */
@@ -774,13 +970,16 @@ class CopybookMaker {
     return d;
   }
 
-  /** 一格的 SVG：底框 + 格线 + 字；kind = model / trace / blank */
-  _cell(row, kind) {
+  /** 一格的 SVG：底框 + 格线 + 字；kind = model / trace / blank
+   *  横线本、四线三格、数字格不是正方形，viewBox 高度按 GRID_META.ratio 压扁 */
+  _cell(item, kind) {
     const s = this.s;
     const line = s.lineColor;
+    const meta = this.GRID_META[s.grid] || this.GRID_META.tian;
+    const VH = 100 * meta.ratio;
     const dash = `stroke="${line}" stroke-width="0.7" stroke-dasharray="2.6 2.2" fill="none"`;
     let inner = '';
-    if (s.grid !== 'fang') {
+    if (s.grid === 'tian' || s.grid === 'mi' || s.grid === 'hui') {
       inner += `<path d="M50 1V99M1 50H99" ${dash}/>`;
     }
     if (s.grid === 'mi') {
@@ -789,28 +988,67 @@ class CopybookMaker {
     if (s.grid === 'hui') {
       inner += `<rect x="14" y="14" width="72" height="72" fill="none" stroke="${line}" stroke-width="0.9"/>`;
     }
-    let glyph = '';
-    if (kind !== 'blank' && this.font) {
-      if (row.missing) {
-        // 字体里没有这个字：按用户选的方式处理
-        if (s.missingMode === 'system') {
-          glyph = this._systemText(row.ch, kind);
-        } else if (s.missingMode === 'mark') {
-          glyph = '<rect x="20" y="20" width="60" height="60" fill="none" stroke="#c9ced9" stroke-width="0.8" stroke-dasharray="3 2.4"/>' +
-            `<text x="50" y="57" text-anchor="middle" font-size="9" fill="#b3bacb" font-family="system-ui, sans-serif">字体未收录</text>`;
-        }
-        // blank：什么都不画，留一个空格让学生自己写
-      } else {
-        const d = row.gid !== undefined ? this._pathD(row.gid) : '';
-        if (d) {
-          glyph = kind === 'model'
-            ? `<path d="${d}" fill="${s.modelColor}"/>`
-            : `<path d="${d}" fill="${s.traceColor}" fill-opacity="${s.traceAlpha / 100}"/>`;
-        }
-      }
+    // 三种非方格格线：横线贯通整行（gap = 0），左边不留边，右边跟下一格接上
+    let frame = '';
+    if (s.grid === 'line') {
+      frame = `<path d="M0 ${VH - 1}H100" stroke="${line}" stroke-width="1.2"/>`;
+    } else if (s.grid === 'four') {
+      const q = VH / 3;
+      frame = `<path d="M0 0.6H100M0 ${VH - 0.6}H100" stroke="${line}" stroke-width="1"/>` +
+        `<path d="M0 ${q}H100M0 ${2 * q}H100" stroke="${line}" stroke-width="0.7" stroke-dasharray="2.6 2.2"/>`;
+    } else if (s.grid === 'num') {
+      frame = `<path d="M0 ${VH * 0.1}H100M0 ${VH * 0.9}H100" stroke="${line}" stroke-width="1"/>` +
+        `<path d="M0 ${VH / 2}H100" stroke="${line}" stroke-width="0.7" stroke-dasharray="2.6 2.2"/>`;
+    } else {
+      frame = `<rect x="0.6" y="0.6" width="98.8" height="${VH - 1.2}" fill="#fff" stroke="${line}" stroke-width="1.2"/>`;
     }
-    return `<div class="cell"><svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">` +
-      `<rect x="0.6" y="0.6" width="98.8" height="98.8" fill="#fff" stroke="${line}" stroke-width="1.2"/>${inner}${glyph}</svg></div>`;
+
+    let glyph = this._glyphOf(item, kind);
+    if (glyph && meta.ratio !== 1) {
+      const f = (VH - 6) / 100;             // 顺着格高缩一遍，字不会被压扁
+      glyph = `<g transform="translate(50 ${VH / 2}) scale(${f}) translate(-50 -50)">${glyph}</g>`;
+    }
+
+    const svg = `<svg viewBox="0 0 100 ${VH.toFixed(1)}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none">` +
+      `${frame}${inner}${glyph}</svg>`;
+    const cellMm = this._L ? this._L.cellMm : 20;
+    const h = `height:${(cellMm * meta.ratio).toFixed(2)}mm`;
+    // 范字格点一下能跳到查看器的单字详情（只有内置字库的字体有稳定地址）
+    const href = kind === 'model' ? this._viewerLink(item) : '';
+    return href
+      ? `<a class="cell is-link" href="${href}" target="_blank" rel="noopener" title="在字体查看器里看这个字" style="${h}">${svg}</a>`
+      : `<div class="cell" style="${h}">${svg}</div>`;
+  }
+
+  /** 一格里的字：正常字形、缺字标记、系统字体兜底 */
+  _glyphOf(item, kind) {
+    const s = this.s;
+    if (kind === 'blank' || !this.font || !item) return '';
+    if (item.missing) {
+      if (s.missingMode === 'system') return this._systemText(item.ch, kind);
+      if (s.missingMode === 'mark') {
+        return '<rect x="20" y="20" width="60" height="60" fill="none" stroke="#c9ced9" stroke-width="0.8" stroke-dasharray="3 2.4"/>' +
+          `<text x="50" y="57" text-anchor="middle" font-size="9" fill="#b3bacb" font-family="system-ui, sans-serif">字体未收录</text>`;
+      }
+      return '';
+    }
+    const d = item.gid !== undefined ? this._pathD(item.gid) : '';
+    if (!d) return '';
+    return kind === 'model'
+      ? `<path d="${d}" fill="${s.modelColor}"/>`
+      : `<path d="${d}" fill="${s.traceColor}" fill-opacity="${s.traceAlpha / 100}"/>`;
+  }
+
+  /** 反向跳转：字帖 → 查看器的这个字 */
+  _viewerLink(item) {
+    if (!item || item.missing || !item.cp) return '';
+    if (!this.activeFontPath) return '';                 // 本机字体对方打不开，不做链接
+    const cp = item.cp;
+    if (this.cmap && this.cmap[cp] === undefined) return '';
+    const url = new URL('index.html', location.href);
+    url.searchParams.set('font', this.activeFontPath);
+    url.searchParams.set('char', String.fromCodePoint(cp));
+    return url.href.replace(/&/g, '&amp;');
   }
 
   /** 缺字时用系统字体补一个字，字帖照样能描能临 */
@@ -825,6 +1063,8 @@ class CopybookMaker {
 
   _caption(row) {
     const s = this.s;
+    // 词组帖：标注就是整个词，拼音逐字拼着不好看，这里只给词形
+    if (row.word) return `<div class="cap"><b>${this._esc(row.word)}</b></div>`;
     const d = this.dict.get(row.cp);
     const parts = [];
     if (s.showPinyin && d && d.p) parts.push(this._esc(d.p));
@@ -842,31 +1082,78 @@ class CopybookMaker {
   _buildSheet() {
     const s = this.s;
     const L = this._layout();
+    this._L = L;
+    const pal = this.PALETTES[s.theme] || this.PALETTES.plain;
+    const bg = s.theme === 'plain' ? '#ffffff' : pal.bg;
     const today = new Date();
     const dateStr = `${today.getFullYear()} 年 ${today.getMonth() + 1} 月 ${today.getDate()} 日`;
     const fontName = this.font ? this.fontLabel : '';
     const sizeDecl = `${s.paper} ${s.orient}`;
 
-    const pagesHtml = L.pages.map((rows, pi) => {
-      const body = rows.map((row) => {
-        if (row.spacer) {
-          return `<div class="row no-cap"><div class="cells">${Array.from({ length: row.blank }, () => this._cell(row, 'blank')).join('')}</div></div>`;
-        }
-        const cells = Array.from({ length: row.model }, () => this._cell(row, 'model')).join('') +
-          Array.from({ length: row.trace }, () => this._cell(row, 'trace')).join('') +
-          Array.from({ length: row.blank }, () => this._cell(row, 'blank')).join('');
-        return `<div class="row${row.cap ? '' : ' no-cap'}">${row.cap ? this._caption(row) : ''}<div class="cells">${cells}</div></div>`;
-      }).join('');
+    // 一行里的格子：词组模式用 row.list，单字模式用范字/描红/空白的格数
+    const cellsOf = (row) => {
+      if (row.list) return row.list.map((it) => this._cell(it, row.kind)).join('');
+      return Array.from({ length: row.model }, () => this._cell(row, 'model')).join('') +
+        Array.from({ length: row.trace }, () => this._cell(row, 'trace')).join('') +
+        Array.from({ length: row.blank }, () => this._cell(row, 'blank')).join('');
+    };
 
-      const head = (s.title || s.nameLine)
-        ? `<div class="hd">${s.title ? `<div class="hd-title">${this._esc(s.title)}</div>` : ''}
-            ${s.nameLine ? '<div class="hd-meta"><span>姓名：<i></i></span><span>日期：<i></i></span><span>用时：<i></i></span></div>' : ''}</div>`
-        : '';
-      const foot = (s.footer || s.pageNo)
-        ? `<div class="ft"><span>${s.footer ? `${this._esc(fontName)} · ${dateStr}` : ''}</span>${s.pageNo ? `<span>第 ${pi + 1} 页 / 共 ${L.pages.length} 页</span>` : ''}</div>`
-        : '';
-      return `<section class="page">${head}${body}${foot}</section>`;
+    const rowHtml = (row) => {
+      const cap = row.cap ? this._caption(row) : '';
+      return `<div class="row${row.cap ? '' : ' no-cap'}">${cap}<div class="cells">${cellsOf(row)}</div></div>`;
+    };
+
+    const head = (s.title || s.nameLine)
+      ? `<div class="hd">${s.title ? `<div class="hd-title">${this._esc(s.title)}</div>` : ''}
+          ${s.nameLine ? '<div class="hd-meta"><span>姓名：<i></i></span><span>日期：<i></i></span><span>用时：<i></i></span></div>' : ''}</div>`
+      : '';
+
+    const qr = s.qr ? this._qrHtml(14) : '';
+    const foot = (s.footer || s.pageNo || qr)
+      ? `<div class="ft"><span>${s.footer ? `${this._esc(fontName)} · ${dateStr}` : ''}</span>` +
+        `${qr ? `<span class="ft-qr">${qr}<em>扫码打开在线版</em></span>` : ''}` +
+        `${s.pageNo ? `<span>第 __P__ 页 / 共 __T__ 页</span>` : ''}</div>`
+      : '';
+
+    const pagesHtml = L.pages.map((pageRows, pi) => {
+      let body = '';
+      if (L.mode === 'v') {
+        // 页面里的一列就是走完的 data 流，从右往左由 row-reverse 排
+        const cols = pageRows.map((col) =>
+          `<div class="vcol"><div class="vcells">${col.map((c) => this._cell(c.it, c.kind)).join('')}</div></div>`).join('');
+        body = `<div class="vbody">${cols}${this._signHtml()}</div>`;
+      } else if (L.ncol * L.nrow > 1) {
+        // 联版：把这一页的行按联的顺序切开，每联自己排一份，中间留裁切线
+        const subs = [];
+        const slots = L.ncol * L.nrow;
+        // 内容不满一页时按联数均分，免得前半页排满、后几联空着
+        const per = Math.max(1, Math.min(L.perSub, Math.ceil(pageRows.length / slots)));
+        for (let i = 0; i < slots; i++) {
+          subs.push(pageRows.slice(i * per, (i + 1) * per));
+        }
+        body = `<div class="impose n${L.ncol}${L.nrow}" style="grid-template-columns:repeat(${L.ncol},1fr)">` +
+          subs.map((g) => `<div class="sub">${g.map(rowHtml).join('')}</div>`).join('') +
+          `<div class="cut cut-v"></div>${L.nrow > 1 ? '<div class="cut cut-h"></div>' : ''}</div>`;
+      } else {
+        body = pageRows.map(rowHtml).join('');
+      }
+      const f = foot.replace('__P__', pi + 1).replace('__T__', L.pages.length);
+      return `<section class="page">${head}${body}${f}</section>`;
     }).join('');
+
+    const isV = L.mode === 'v';
+    const gridCss = isV
+      ? `.vbody { display: flex; flex-direction: row-reverse; gap: ${L.gap}mm; align-items: flex-start;
+                 height: ${(L.H - 2 * L.m - L.headMm - L.footMm).toFixed(2)}mm; }
+         .vcol { width: ${L.cellMm.toFixed(2)}mm; }
+         .vcells { display: flex; flex-direction: column; gap: ${L.gap}mm; }
+         .sign { display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+                 padding-bottom: ${(s.cols * 0.6).toFixed(1)}mm; gap: 3mm; }
+         .sign-text { writing-mode: vertical-rl; font-size: 4mm; color: #1b1f27; letter-spacing: 1mm; }
+         .seal { width: 11mm; height: 11mm; border: 0.7mm solid #c0392b; border-radius: 1mm; color: #c0392b;
+                 font-size: 5mm; line-height: 9.4mm; text-align: center; font-weight: 700; }
+         .row .cells { display: grid; grid-template-columns: repeat(${s.cols}, ${L.cellMm.toFixed(2)}mm); gap: ${L.gap}mm; }`
+      : `.row .cells { display: grid; grid-template-columns: repeat(${s.cols}, ${L.cellMm.toFixed(2)}mm); gap: ${L.gap}mm; }`;
 
     return `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>${this._esc(s.title || '字帖')}</title>
@@ -876,7 +1163,7 @@ class CopybookMaker {
   html, body { margin: 0; padding: 0; background: #fff; }
   body { color: #1b1f27; font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
          -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .page { position: relative; width: ${L.W}mm; height: ${L.H}mm; padding: ${L.m}mm; overflow: hidden; background: #fff;
+  .page { position: relative; width: ${L.W}mm; height: ${L.H}mm; padding: ${L.m}mm; overflow: hidden; background: ${bg};
           page-break-after: always; break-after: page; }
   .page:last-child { page-break-after: auto; break-after: auto; }
   @media screen { body { padding: 0; } .page { margin: 0 auto 6mm; box-shadow: 0 1px 10px rgba(20, 26, 40, 0.14); } }
@@ -903,13 +1190,65 @@ class CopybookMaker {
   .cap { height: ${L.capMm}mm; line-height: ${L.capMm}mm; font-size: 3.3mm; color: #616a78; }
   .cap b { margin-right: 4mm; font-size: 3.8mm; color: #1b1f27; }
   .cap .miss { margin-right: 4mm; color: #c2410c; font-size: 3mm; }
-  .cells { display: grid; grid-template-columns: repeat(${s.cols}, 1fr); gap: ${L.gap}mm; }
-  .cell { height: ${L.cellMm}mm; }
+  .cell { display: block; }
   .cell svg { display: block; width: 100%; height: 100%; }
-  .ft { position: absolute; left: ${L.m}mm; right: ${L.m}mm; bottom: 4mm; height: 5mm; line-height: 5mm;
-        display: flex; justify-content: space-between; font-size: 3mm; color: #98a1b0; }
+  a.cell { text-decoration: none; }
+  .impose { display: grid; align-content: start; column-gap: ${L.imposeGap || 4}mm; row-gap: ${L.imposeGap || 4}mm; position: relative; }
+  .sub { padding: ${L.padIn || 0}mm; }
+  .cut { position: absolute; border-color: #c9ced9; }
+  .cut-v { top: -${L.m}mm; bottom: -${L.m}mm; left: 50%; border-left: 0.2mm dashed #c9ced9; }
+  .cut-h { left: -${L.m}mm; right: -${L.m}mm; top: 50%; border-top: 0.2mm dashed #c9ced9; }
+  .ft { position: absolute; left: ${L.m}mm; right: ${L.m}mm; bottom: 3mm; min-height: 5mm;
+        display: flex; justify-content: space-between; align-items: flex-end; font-size: 3mm; color: #98a1b0; }
+  .ft-qr { display: inline-flex; align-items: center; gap: 1.5mm; }
+  .ft-qr svg { width: 14mm; height: 14mm; display: block; }
+  .ft-qr em { font-style: normal; font-size: 2.6mm; }
+  ${gridCss}
 </style></head>
 <body>${pagesHtml || `<section class="page"><div class="hd"><div class="hd-title">还没有可排版的内容</div></div></section>`}</body></html>`;
+  }
+
+  /** 落款与印章：写在竖排的最末一列（最左），没有文字就不占位 */
+  _signHtml() {
+    const s = this.s;
+    if (!s.signature && !s.seal) return '';
+    return `<div class="sign">${s.signature ? `<div class="sign-text">${this._esc(s.signature)}</div>` : ''}` +
+      `${s.seal ? `<div class="seal">${this._esc(s.seal)}</div>` : ''}</div>`;
+  }
+
+  /** 页脚二维码：指向当前这份字帖的在线版，手机扫一下就能打开
+   *  整串设置塞进二维码会到 100+ 个模块，印出来扫不动；太长就只带文字和字体 */
+  _qrHtml(mm) {
+    try {
+      const chars = (this.charsInput.value || '').trim();
+      if (!chars || !window.qrcode) return '';
+      // 只带文字（够长才带字体文件名）：整串设置塞进去要 100 多个模块，印出来扫不动
+      const base = `${location.origin}${location.pathname}`;
+      const fname = (this.activeFontPath || '').split('/').pop();
+      // 直接写中文能少三倍字节（二维码是 UTF-8 字节模式，扫码照样进得去），
+      // 模块数越少越好扫，所以先试「原样中文」，不行再退回百分号编码
+      const variants = [];
+      if (fname) variants.push(`${base}?chars=${chars}&font=${fname}`);
+      variants.push(`${base}?chars=${chars}`);
+      variants.push(`${base}?${new URLSearchParams({ chars }).toString()}`);
+
+      for (const url of variants) {
+        const qr = window.qrcode(0, 'L');
+        qr.addData(url);
+        qr.make();
+        const n = qr.getModuleCount();
+        if (n > 49) continue;                    // 模块太碎就换短一点的那版
+        let d = '';
+        for (let r = 0; r < n; r++) {
+          for (let c = 0; c < n; c++) {
+            if (qr.isDark(r, c)) d += `M${c} ${r}h1v1h-1z`;
+          }
+        }
+        return `<svg viewBox="0 0 ${n} ${n}" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges">` +
+          `<rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#1b1f27"/></svg>`;
+      }
+      return '';
+    } catch (e) { return ''; }
   }
 
   /* ---------- 字典：拼音 / 部首 / 笔画 ---------- */
@@ -967,8 +1306,11 @@ class CopybookMaker {
     const laid = this.s.missingMode === 'skip' ? all.length - missing.length : all.length;
     this.frame.hidden = false;
     this.emptyState.hidden = true;
-    this.printBtn.disabled = this.downloadBtn.disabled = this.pngBtn.disabled = !this.font;
-    this.status.innerHTML = `<b>${laid}</b> 字 · <b>${L.rows.length}</b> 行 · <b>${L.pages.length}</b> 页 · ${this.s.paper} ${this.s.orient === 'landscape' ? '横向' : '纵向'} · 每行 ${this.s.cols} 格` +
+    this.printBtn.disabled = this.downloadBtn.disabled = !this.font;
+    // 竖排与联版的重画逻辑跟网格版式不是一套，图片导出先只支持横排单联
+    this.pngBtn.disabled = !this.font || this.s.dir === 'v' || this.s.impose > 1;
+    const modeNote = this.s.dir === 'v' ? ' · 竖排' : this.s.impose > 1 ? ` · ${this.s.impose} 联拼版` : '';
+    this.status.innerHTML = `<b>${laid}</b> 字 · <b>${L.mode === 'v' ? (L.columns || []).length : L.rows.length}</b> ${this.s.dir === 'v' ? '列' : '行'} · <b>${L.pages.length}</b> 页 · ${this.s.paper} ${this.s.orient === 'landscape' ? '横向' : '纵向'} · 每${this.s.dir === 'v' ? '列' : '行'} ${this.s.cols} 格${modeNote}` +
       (this.font ? '' : this.loading ? ' · 字体加载中，格线先预览' : ' · 未加载字体，目前只有格线');
     this.missInfo.hidden = !missing.length;
     if (missing.length) {
@@ -1024,14 +1366,8 @@ class CopybookMaker {
 
   /** 链接里带上文字、内置字体和全部版式设置，别人打开就是同一份字帖 */
   copyLink() {
-    const chars = this._chars().map((c) => c.ch).join('');
-    if (!chars) { this.toast('先输入要练的字', true); return; }
-    const q = new URLSearchParams({ chars });
-    if (this.activeFontPath) q.set('font', this.activeFontPath);
-    const { chars: _c, ...rest } = this.s;
-    const json = JSON.stringify(rest);
-    q.set('s', btoa(String.fromCharCode(...new TextEncoder().encode(json))));
-    const url = `${location.origin}${location.pathname}?${q.toString()}`;
+    const url = this._shareUrl();
+    if (!url) { this.toast('先输入要练的字', true); return; }
     const done = () => this.toast(this.activeFontPath ? '链接已复制，含文字、字体与版式设置' : '链接已复制；当前字体不是内置字体，对方打开后需自行选择字体');
     if (navigator.clipboard && window.isSecureContext) {
       navigator.clipboard.writeText(url).then(done).catch(() => this._fallbackCopy(url, done));

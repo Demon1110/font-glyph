@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Crect x='7' y='7' width='18' height='18' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3Cpath d='M16 7v18M7 16h18' stroke='%23fff' stroke-width='1.2' stroke-dasharray='2.5 2'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./src/css/base.css?v=9">
-  <link rel="stylesheet" href="./src/css/layout.css?v=9">
-  <link rel="stylesheet" href="./src/css/components.css?v=9">
-  <link rel="stylesheet" href="./src/css/copybook.css?v=9">
+  <link rel="stylesheet" href="./src/css/base.css?v=12">
+  <link rel="stylesheet" href="./src/css/layout.css?v=12">
+  <link rel="stylesheet" href="./src/css/components.css?v=12">
+  <link rel="stylesheet" href="./src/css/copybook.css?v=12">
 </head>
 <body>
 <div class="app">
@@ -55,6 +55,18 @@
           </button>
           <button class="cb-scene" type="button" data-scene="big">
             <b>大字临写</b><span>A4 · 回宫格 · 一行 4 格 · 只留空格</span>
+          </button>
+          <button class="cb-scene" type="button" data-scene="name">
+            <b>姓名帖</b><span>每行一个名字 · 词组连着写 · 带拼音格</span>
+          </button>
+          <button class="cb-scene" type="button" data-scene="wordlist">
+            <b>词表帖</b><span>A4 · 田字格 · 词语整词描红</span>
+          </button>
+          <button class="cb-scene" type="button" data-scene="poemv">
+            <b>竖排古诗</b><span>A4 · 繁体 · 自右向左 · 带落款位</span>
+          </button>
+          <button class="cb-scene" type="button" data-scene="english">
+            <b>英语四线格</b><span>A4 · 四线三格 · 单词连写</span>
           </button>
         </div>
         <div class="cb-hint" style="margin-top:8px">点一下把纸张、格线、范字描红全配好，之后照旧可以逐项微调。</div>
@@ -105,6 +117,13 @@
         </div>
         <div class="cb-count" id="charCount"></div>
         <div class="cb-field" style="margin-top:10px">
+          <label>练习单位</label>
+          <span class="cb-seg" role="group" aria-label="练习单位">
+            <button type="button" data-set="unit" data-val="char">逐字</button>
+            <button type="button" data-set="unit" data-val="word" title="按空格 / 换行分组，一组（姓名或词语）占一行，整组连着写">词组 / 姓名</button>
+          </span>
+        </div>
+        <div class="cb-field" style="margin-top:10px">
           <label>标点符号</label>
           <select data-set="punctMode" title="输入内容里的逗号、句号、顿号等怎么处理">
             <option value="drop">忽略，只当分隔符</option>
@@ -144,11 +163,14 @@
         </div>
         <div class="cb-field">
           <label>格线</label>
-          <span class="cb-seg" role="group" aria-label="格线样式">
+          <span class="cb-seg cb-seg-wrap" role="group" aria-label="格线样式">
             <button type="button" data-set="grid" data-val="tian">田字格</button>
             <button type="button" data-set="grid" data-val="mi">米字格</button>
             <button type="button" data-set="grid" data-val="fang">方格</button>
             <button type="button" data-set="grid" data-val="hui">回宫格</button>
+            <button type="button" data-set="grid" data-val="line" title="整行一条横线，适合抄句子、抄英文">横线本</button>
+            <button type="button" data-set="grid" data-val="four" title="英语四线三格，字母写在中格里">四线格</button>
+            <button type="button" data-set="grid" data-val="num" title="数字练习格：上下两道实线，中间一道虚线">数字格</button>
           </span>
           <input type="color" data-set="lineColor" title="格线颜色" aria-label="格线颜色">
         </div>
@@ -161,6 +183,47 @@
           <label>页边距</label>
           <input type="range" data-set="margin" min="8" max="24" step="1">
           <span class="cb-val" data-val-for="margin"></span>
+        </div>
+      </section>
+
+      <!-- 排版与套色 -->
+      <section class="card cb-group">
+        <div class="cb-group-head">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h7v7H4z"/><path d="M13 4h7v7h-7z"/><path d="M4 13h7v7H4z"/><path d="M13 13h7v7h-7z"/></svg>排版与套色</span>
+        </div>
+        <div class="cb-field">
+          <label>方向</label>
+          <span class="cb-seg" role="group" aria-label="行文方向">
+            <button type="button" data-set="dir" data-val="h">横排</button>
+            <button type="button" data-set="dir" data-val="v" title="传统竖排：自上而下，从右往左，可加落款">竖排</button>
+          </span>
+          <span class="cb-seg" role="group" aria-label="联版">
+            <button type="button" data-set="impose" data-val="1" title="一页一份">单联</button>
+            <button type="button" data-set="impose" data-val="2" title="一页左右两联，裁开是两份">2 联</button>
+            <button type="button" data-set="impose" data-val="4" title="一页四宫格，裁开是四份">4 联</button>
+          </span>
+        </div>
+        <div class="cb-field">
+          <label>配色</label>
+          <div class="cb-themes" id="themes">
+            <button class="cb-theme" type="button" data-set="theme" data-val="plain" title="素白"><i style="background:#fff;border-color:#d9a3a3"></i>素白</button>
+            <button class="cb-theme" type="button" data-set="theme" data-val="green" title="淡绿纸，长时间看不容易累"><i style="background:#eef6ec;border-color:#a3bd97"></i>护眼绿</button>
+            <button class="cb-theme" type="button" data-set="theme" data-val="sepia" title="米黄纸，接近纸质书">      <i style="background:#fbf3e2;border-color:#ccb187"></i>米黄</button>
+            <button class="cb-theme" type="button" data-set="theme" data-val="ink" title="浅灰纸，墨色对比更稳">      <i style="background:#f4f6f8;border-color:#b6c0ca"></i>墨灰</button>
+          </div>
+        </div>
+        <div class="cb-field">
+          <label class="cb-check"><input type="checkbox" data-set="trad" title="按繁简对照把简体转成繁体，字体里没有的字会自动走缺字处理">繁体字形</label>
+          <label class="cb-check"><input type="checkbox" data-set="qr" title="页脚放一个二维码，手机扫一下打开这份字帖的在线版">页脚二维码</label>
+        </div>
+        <div class="cb-field">
+          <label>落款</label>
+          <input type="text" data-set="signature" maxlength="20" placeholder="竖排时写在最左一列，如：某某 书">
+        </div>
+        <div class="cb-field">
+          <label>印章</label>
+          <input type="text" data-set="seal" maxlength="2" placeholder="1–2 个字，朱红方印">
+          <button class="cb-linkbtn" id="strokeBtn" type="button" title="逐笔演示当前输入的第一个字怎么写">笔顺演示</button>
         </div>
       </section>
 
@@ -314,7 +377,30 @@
 
 <div class="toast" id="toast"></div>
 
+<!-- 笔顺演示 -->
+<div class="modal" id="strokeModal" hidden>
+  <div class="modal-backdrop" data-close-stroke></div>
+  <div class="modal-body stroke-card" role="dialog" aria-modal="true" aria-labelledby="strokeTitle">
+    <div class="modal-head">
+      <div>
+        <div class="modal-title" id="strokeTitle">笔顺演示</div>
+        <div class="modal-sub" id="strokeSub">逐笔显示，看清起笔、收笔和笔顺</div>
+      </div>
+      <button class="modal-close" id="strokeClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="stroke-stage" id="strokeStage"></div>
+    <div class="stroke-bar">
+      <button class="btn" id="strokePrev" type="button">上一笔</button>
+      <button class="btn is-primary" id="strokePlay" type="button">播放</button>
+      <button class="btn" id="strokeNext" type="button">下一笔</button>
+      <span class="stroke-count" id="strokeCount">—</span>
+    </div>
+    <div class="stroke-char" id="strokeChars"></div>
+  </div>
+</div>
+
 <script src="./src/js/vendor/opentype.min.js"></script>
-<script type="module" src="./src/js/copybook/main.js?v=9"></script>
+<script src="./src/js/vendor/qrcode.js?v=12"></script>
+<script type="module" src="./src/js/copybook/main.js?v=12"></script>
 </body>
 </html>
