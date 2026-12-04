@@ -9,7 +9,7 @@
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <!-- 内联 SVG 图标，避免多一次 favicon.ico 请求 -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Ctext x='16' y='23.5' font-size='19' text-anchor='middle' fill='%23fff' font-family='PingFang SC,Microsoft YaHei,sans-serif'%3E%E5%AD%97%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./src/style.css?v=5">
+  <link rel="stylesheet" href="./src/style.css?v=7">
 </head>
 <body>
 <div class="app">
@@ -83,17 +83,34 @@
     </div>
 
     <div class="card toolbar-card">
-      <div class="segmented" id="viewSwitch">
-        <button class="seg is-active" type="button" data-view="char">按字符</button>
-        <button class="seg" type="button" data-view="glyph">按字形</button>
+      <div class="toolbar-main">
+        <div class="segmented" id="viewSwitch">
+          <button class="seg is-active" type="button" data-view="char">按字符</button>
+          <button class="seg" type="button" data-view="glyph">按字形</button>
+        </div>
+        <div class="filters" id="filters"></div>
+        <button class="chip toggle" id="hideBlank" type="button" aria-pressed="false"
+                title="只看真正有轮廓的字形，过滤掉只有字符映射、没有笔画的那种">隐藏空字形</button>
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+          <input type="text" id="searchInput" placeholder="字 / 码点 / 拼音（xin、zhang）· 空格分隔多个" autocomplete="off" spellcheck="false">
+        </div>
       </div>
-      <div class="filters" id="filters"></div>
-      <button class="chip toggle" id="hideBlank" type="button" aria-pressed="false"
-              title="只看真正有轮廓的字形，过滤掉只有字符映射、没有笔画的那种">隐藏空字形</button>
-      <div class="search-wrap">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input type="text" id="searchInput" placeholder="输入字符查看写法，可输入多个字或多个码点（空格分隔）" autocomplete="off">
+      <div class="toolbar-tools">
+        <span class="tools-label">工具</span>
+        <button class="tool-btn" id="selectModeBtn" type="button" aria-pressed="false"
+                title="打开后点击字格即可勾选，勾完导出 SVG 或字体子集">选择导出</button>
+        <button class="tool-btn" id="similarBtn" type="button"
+                title="用轮廓指纹找出字形几乎一样的字，核对重复与形近">形近字检测</button>
+        <button class="tool-btn" id="worksheetBtn" type="button"
+                title="把选中字（或用当前字）排成田字格字帖，可直接打印">字帖</button>
+        <span class="tools-hint" id="toolsHint">← → ↑ ↓ 移动 · Enter 查看 · / 搜索</span>
       </div>
+    </div>
+
+    <div class="pinyin-panel" id="pinyinPanel" hidden>
+      <div class="pp-head" id="pinyinHead"></div>
+      <div class="pp-chars" id="pinyinChars"></div>
     </div>
 
     <div class="tip-line" id="searchTip" hidden></div>
@@ -133,6 +150,10 @@
       <li><span class="idx">7</span><span>目前支持 ttf / otf / woff；<span class="hi">woff2 需要额外的 brotli 解码</span>，暂未纳入。</span></li>
       <li><span class="idx">8</span><span>内置字体库收在<span class="hi">一个下拉框</span>里，按篆书 / 楷书 / 行草 / 金石甲骨等书体分组，每款只在选中时才下载。</span></li>
       <li><span class="idx">9</span><span>点开任意一个字，弹窗里会给出<span class="hi">拼音、部首、笔画和释义</span>；释义按码点分片存放，查哪个字才拉哪一片，繁体字形会自动指回正字的释义。数据取自 chinese-xinhua（MIT）。</span></li>
+      <li><span class="idx">10</span><span>地址栏会记住状态：<span class="hi">?font=…&amp;char=…</span>，复制这条链接给别人，打开就是他正在看的那个字。</span></li>
+      <li><span class="idx">11</span><span>键盘党：<span class="hi">方向键</span>在字格间移动、<span class="hi">Enter</span> 看详情、<span class="hi">/</span> 直接跳到搜索框；弹窗里按左右键还能接着翻上一个 / 下一个字。</span></li>
+      <li><span class="idx">12</span><span>搜索框也能<span class="hi">按拼音查</span>：输入 xin、zhang 会列出本字体里所有同音字；结果会顺手过滤掉字体没画的空字形。</span></li>
+      <li><span class="idx">13</span><span>「<span class="hi">选择导出</span>」勾几个字，可以导出成一张矢量 SVG，或打包成一个只含这几字的 <span class="hi">TTF 子集</span>；「形近字检测」用轮廓指纹把几乎同形的字排在一起，「字帖」能排成田字格直接打印。</span></li>
     </ul>
   </section>
 
@@ -149,6 +170,16 @@
         <div class="modal-title" id="detailTitle">—</div>
         <div class="modal-sub" id="detailSub"></div>
         <div class="modal-chars" id="detailChars"></div>
+        <div class="modal-actions">
+          <button class="mini-btn" id="shareCardBtn" type="button">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 16l5-4 4 3 3-2 6 4"/><circle cx="9" cy="9" r="1.4"/></svg>
+            存为分享图
+          </button>
+          <button class="mini-btn" id="sheetOneBtn" type="button">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 5h16M4 19h16M8 5v14M16 5v14M12 5v14"/></svg>
+            单字字帖
+          </button>
+        </div>
       </div>
     </div>
     <div class="modal-scroll">
@@ -167,12 +198,40 @@
   </div>
 </div>
 
+<div class="modal" id="similarModal" hidden>
+  <div class="modal-backdrop" data-close-similar></div>
+  <div class="modal-body is-wide" role="dialog" aria-modal="true">
+    <button class="modal-close" id="similarClose" type="button" aria-label="关闭">×</button>
+    <div class="modal-head">
+      <div style="min-width:0">
+        <div class="modal-title">形近字 / 重复轮廓</div>
+        <div class="modal-sub" id="similarSub">正在准备…</div>
+      </div>
+    </div>
+    <div class="modal-scroll">
+      <div class="similar-list" id="similarList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="select-bar" id="selectBar" hidden>
+  <span class="sb-info">已选 <b id="selectCount">0</b> 字</span>
+  <span class="sb-sep"></span>
+  <button class="sb-btn" id="exportSvgBtn" type="button" title="导出为一张矢量 SVG，多字自动排成网格">导出 SVG</button>
+  <button class="sb-btn" id="exportFontBtn" type="button" title="只把这几个字打包成一个小字体文件">导出 TTF 子集</button>
+  <button class="sb-btn" id="sheetSelBtn" type="button">生成字帖</button>
+  <span class="sb-grow"></span>
+  <button class="sb-btn" id="clearSelBtn" type="button">清空</button>
+  <button class="sb-btn is-ghost" id="exitSelBtn" type="button">退出选择</button>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script src="./src/vendor/opentype.min.js"></script>
-<script src="./src/font-viewer.js?v=14"></script>
+<script src="./src/font-viewer.js?v=16"></script>
 <script>
-  new FontViewer({
+  // 暴露实例，方便在控制台调试，也便于页面内自动化验收
+  window.fontViewer = new FontViewer({
     dropZoneId: 'dropZone',
     inputId: 'fileInput',
     pickBtnId: 'pickBtn',
@@ -185,6 +244,9 @@
     hideBlankId: 'hideBlank',
     searchInputId: 'searchInput',
     searchTipId: 'searchTip',
+    pinyinPanelId: 'pinyinPanel',
+    pinyinHeadId: 'pinyinHead',
+    pinyinCharsId: 'pinyinChars',
     gridId: 'glyphGrid',
     gridTitleId: 'gridTitle',
     gridCountId: 'gridCount',
@@ -200,6 +262,22 @@
     exportBtnId: 'exportBtn',
     resetBtnId: 'resetBtn',
     copyLinkBtnId: 'copyLinkBtn',
+    selectModeBtnId: 'selectModeBtn',
+    selectBarId: 'selectBar',
+    selectCountId: 'selectCount',
+    exportSvgBtnId: 'exportSvgBtn',
+    exportFontBtnId: 'exportFontBtn',
+    clearSelBtnId: 'clearSelBtn',
+    exitSelBtnId: 'exitSelBtn',
+    similarBtnId: 'similarBtn',
+    similarModalId: 'similarModal',
+    similarCloseId: 'similarClose',
+    similarListId: 'similarList',
+    similarSubId: 'similarSub',
+    worksheetBtnId: 'worksheetBtn',
+    sheetSelBtnId: 'sheetSelBtn',
+    sheetOneBtnId: 'sheetOneBtn',
+    shareCardBtnId: 'shareCardBtn',
     modalId: 'detailModal',
     modalCloseId: 'detailClose',
     detailGlyphBoxId: 'detailGlyphBox',
@@ -212,7 +290,7 @@
     dictBoxId: 'dictBox',
     dictNoteId: 'dictNote',
     dictUrl: './data/dict/',
-    dictVer: '1',
+    dictVer: '2',
     toastId: 'toast'
   });
 </script>

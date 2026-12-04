@@ -19,6 +19,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import urllib.request
 from collections import defaultdict
 
@@ -55,10 +56,33 @@ def drop_title(text, word):
     return "\n\n".join(parts).strip()
 
 
+# 拼音注音里混着几种「长得像拉丁字母」的字符：ɡ(U+0261)、ü 的各种声调形式、
+# 以及组合附加符号。拼音反查只要无声调的主音节，所以先统一替换再去掉组合符号。
+_PINYIN_MAP = {
+    "\u0261": "g",          # ɡ 拉丁小写 g 的书写变体
+    "\u00fc": "v", "\u01d6": "v", "\u01d8": "v", "\u01da": "v", "\u01dc": "v",
+    "\u00ea": "e", "\u00e9": "e", "\u00e8": "e", "\u0113": "e", "\u011b": "e",
+    "\u0144": "n", "\u01f9": "n",
+    "\u3000": " ",
+}
+
+
+def syllable(raw):
+    """把一个带声调的注音压成无声调、可键入的字母串：chánɡ -> chang"""
+    s = raw.strip().lower()
+    for k, v in _PINYIN_MAP.items():
+        s = s.replace(k, v)
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    s = re.sub(r"[^a-z]", "", s)
+    return s
+
+
 def main():
     rows = load(SRC)
     shards = defaultdict(dict)
     alias = {}
+    pinyin_index = defaultdict(list)
     kept = 0
 
     for item in rows:
@@ -89,6 +113,11 @@ def main():
         key = "%04X" % cp
         shards["%02x" % (cp >> 8)][key] = entry
         kept += 1
+        # 拼音反查索引：一个字可能有多个读音，每个读音都挂上这个字
+        for reading in re.split(r"[,，;；/、\s]+", pinyin):
+            syl = syllable(reading)
+            if 1 <= len(syl) <= 8:
+                pinyin_index[syl].append(cp)
         # 繁体/异体字在《新华字典》里没有独立条目，记个别名指回正字
         if len(oldword) == 1 and oldword != word:
             alias["%04X" % ord(oldword)] = key
@@ -111,8 +140,20 @@ def main():
     with open(alias_path, "wb") as fp:
         fp.write(payload)
 
-    print("条目 %d 个，分片 %d 个，繁简别名 %d 条，合计 %.1f MB"
-          % (kept, len(shards), len(alias), (total + len(payload)) / 1048576))
+    # 拼音索引：{"xin": "伈心芯莘锌…"}，按音节排序，方便前端做前缀匹配
+    pinyin_path = os.path.join(OUT_DIR, "pinyin.json")
+    pinyin_payload = json.dumps(
+        {k: "".join(chr(c) for c in sorted(set(v))) for k, v in sorted(pinyin_index.items())},
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    with open(pinyin_path, "wb") as fp:
+        fp.write(pinyin_payload)
+
+    print("条目 %d 个，分片 %d 个，繁简别名 %d 条，拼音音节 %d 个，合计 %.1f MB"
+          % (kept, len(shards), len(alias), len(pinyin_index),
+             (total + len(payload) + len(pinyin_payload)) / 1048576))
+    print("拼音索引 %.1f KB" % (len(pinyin_payload) / 1024))
 
 
 if __name__ == "__main__":
