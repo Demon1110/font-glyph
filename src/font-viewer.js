@@ -1969,12 +1969,13 @@ class FontViewer {
       const s = (cell * 0.74) / Math.max(w, h);
       const cx = (i % cols + 0.5) * cell;
       const cy = (Math.floor(i / cols) + 0.5) * cell;
+      // opentype 的 getPath 已经是屏幕坐标（y 向下），和 canvas 一致，不能再翻 y
       const tx = cx - (s * (bb.x1 + bb.x2)) / 2;
-      const ty = cy + (s * (bb.y1 + bb.y2)) / 2;
+      const ty = cy - (s * (bb.y1 + bb.y2)) / 2;
       const ch = this._escape(String.fromCodePoint(cp));
       parts.push(
         `<g id="U${this._hex(cp)}"><title>${ch} U+${this._hex(cp)}</title>` +
-        `<path d="${path.toPathData(2)}" transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${s.toFixed(5)} ${(-s).toFixed(5)})"/></g>`
+        `<path d="${path.toPathData(2)}" transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${s.toFixed(5)})"/></g>`
       );
     });
 
