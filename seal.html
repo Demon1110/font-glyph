@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>篆刻印稿生成器 · 姓名斋号排成印章，导出 PNG / SVG</title>
+  <meta name="description" content="输入名字或斋号，挑篆书字库里的写法，排成白文 / 朱文印面，实时预览并导出高清 PNG 或可编辑 SVG，给篆刻、书画、纹样设计用。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%239e2b25'/%3E%3Crect x='8' y='8' width='16' height='16' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='%23fff' stroke-width='1' opacity='.55'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./src/css/base.css?v=9">
+  <link rel="stylesheet" href="./src/css/layout.css?v=9">
+  <link rel="stylesheet" href="./src/css/components.css?v=9">
+  <link rel="stylesheet" href="./src/css/tools.css?v=3">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo" style="background:linear-gradient(135deg,#b3413b,#7d1f1b)">印</div>
+      <div>
+        <h1>篆刻印稿生成器</h1>
+        <p class="sub">名字 / 斋号 → 篆书多写法挑选 → 白文朱文印面，导出 PNG 与 SVG</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./index.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./subset.html">子集生成</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+    </div>
+  </header>
+
+  <div class="seal-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span><span class="step">1</span>刻什么字</span><span class="hint">2–4 字最像样，最多 6 字</span></div>
+        <input id="sealText" class="seal-input" maxlength="12" placeholder="例：陈明之印 / 听雨斋" value="听雨斋">
+        <div class="src-state" id="textState"></div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span><span class="step">2</span>篆书字库</span><span class="hint" id="fontHint"></span></div>
+        <div class="font-source">
+          <select id="libSelect" class="lib-select" hidden></select>
+          <button id="localBtn" class="btn btn-ghost" type="button">本机字体</button>
+        </div>
+        <div class="src-state" id="srcState">正在准备篆书字库…</div>
+      </section>
+
+      <section class="card tool-card" id="variantCard" hidden>
+        <div class="tool-card-head"><span><span class="step">3</span>每个字选一种写法</span><span class="hint">同一字的异体，点缩略图切换</span></div>
+        <div class="char-variants" id="variants"></div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span><span class="step">4</span>印面</span></div>
+        <div class="chip-row" id="styleChips">
+          <button class="chip is-active" type="button" data-style="bai">白文（红底白字）</button>
+          <button class="chip" type="button" data-style="zhu">朱文（白底红字）</button>
+        </div>
+        <div class="chip-row" id="layoutChips">
+          <button class="chip is-active" type="button" data-layout="auto">自动排布</button>
+          <button class="chip" type="button" data-layout="col">竖排一列</button>
+          <button class="chip" type="button" data-layout="row">横排一行</button>
+          <button class="chip" type="button" data-layout="tian">田字 2×2</button>
+        </div>
+        <label class="switch" style="flex-direction:column;align-items:stretch;gap:4px">
+          <span style="display:flex;justify-content:space-between"><span>边栏粗细</span><span id="borderVal">6%</span></span>
+          <input id="borderRange" type="range" min="0" max="14" value="6">
+        </label>
+        <label class="switch" style="flex-direction:column;align-items:stretch;gap:4px">
+          <span style="display:flex;justify-content:space-between"><span>留边</span><span id="padVal">7%</span></span>
+          <input id="padRange" type="range" min="2" max="16" value="7">
+        </label>
+        <div class="font-source">
+          <label class="switch" style="flex:1">印面边长 <span id="sizeVal" style="margin-left:4px">30 mm</span>
+            <input id="sizeRange" type="range" min="18" max="60" value="30" style="width:100%">
+          </label>
+          <label class="switch" style="flex:none">印泥色 <input id="inkColor" type="color" value="#9e2b25" style="width:34px;height:26px;border:none;background:none"></label>
+        </div>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card seal-stage">
+        <div class="seal-canvas-wrap"><canvas id="sealCanvas" width="600" height="600"></canvas></div>
+        <div class="seal-actions">
+          <button id="pngBtn" class="btn" type="button">下载 PNG</button>
+          <button id="svgBtn" class="btn btn-ghost" type="button">下载 SVG</button>
+        </div>
+        <div class="hint" id="stageHint" style="font-size:12px;color:var(--text-mute);text-align:center">—</div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    传统印面从右往左、从上往下读 · 字形直接取自字库轮廓，不上色不做旧 ·
+    <a href="./index.html">字形查看器</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script src="./src/js/vendor/opentype.min.js"></script>
+<script type="module" src="./src/js/tools/seal.js?v=4"></script>
+</body>
+</html>

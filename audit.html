@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>字体体检报告 · 字符覆盖 / 空字形 / 字面质量</title>
+  <meta name="description" content="把任意 TTF / OTF / WOFF / TTC 丢进来，看它覆盖多少常用字、缺哪些字、空字形有多少、字面大小与重心是否统一，并给出一句话结论。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Cpath d='M10 16h3l2-5 2 10 2-5h3' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./src/css/base.css?v=9">
+  <link rel="stylesheet" href="./src/css/layout.css?v=9">
+  <link rel="stylesheet" href="./src/css/components.css?v=9">
+  <link rel="stylesheet" href="./src/css/tools.css?v=3">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">检</div>
+      <div>
+        <h1>字体体检报告</h1>
+        <p class="sub">这套字到底收了多少常用字、缺哪些、画得匀不匀，一次看清</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./index.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./subset.html">子集生成</a>
+      <a class="btn btn-ghost" href="./seal.html">印稿生成</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">1</span>选择要体检的字体</span>
+          <span class="hint">内置字库 / 本机字体 / 拖入文件</span>
+        </div>
+        <div class="font-source">
+          <select id="libSelect" class="lib-select" hidden></select>
+          <button id="localBtn" class="btn btn-ghost" type="button">本机字体</button>
+          <button id="fileBtn" class="btn btn-ghost" type="button">打开字体文件</button>
+        </div>
+        <div class="src-state" id="srcState">还没选字体</div>
+        <div class="drop" id="dropZone">把 .ttf / .otf / .woff / .ttc 拖到这里，或点一下选文件</div>
+      </section>
+
+      <section class="card tool-card" id="reportCard" hidden>
+        <div class="tool-card-head"><span>体检报告</span><span class="hint" id="reportFor"></span></div>
+
+        <div class="report-section">
+          <div class="report-title">基本信息</div>
+          <dl class="kv" id="kvBase"></dl>
+        </div>
+
+        <div class="report-section">
+          <div class="report-title">字符覆盖<span class="note">按 cmap 映射统计，包含没有轮廓的空字形</span></div>
+          <div id="coverList" style="display:flex;flex-direction:column;gap:8px"></div>
+        </div>
+
+        <div class="report-section">
+          <div class="report-title">字形质量<span class="note">有映射但画不出来，网页上就是一片空白</span></div>
+          <dl class="kv" id="kvGlyph"></dl>
+          <div id="blankSample" class="tag-list"></div>
+        </div>
+
+        <div class="report-section">
+          <div class="report-title">字面一致性<span class="note">抽样汉字量出来的，不是逐个精算</span></div>
+          <dl class="kv" id="kvFace"></dl>
+        </div>
+
+        <div class="report-section">
+          <div class="report-title">命名表（name）</div>
+          <dl class="kv" id="kvName"></dl>
+        </div>
+
+        <div class="report-section">
+          <div class="report-title">表结构<span class="note" id="tableCount"></span></div>
+          <div class="tag-list" id="tableList"></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>一句话结论</span></div>
+        <div class="verdict" id="verdict">选一款字体，报告马上出来</div>
+        <div class="stat-grid">
+          <div class="stat"><div class="k">字形总数</div><div class="v" id="stGlyphs">—</div></div>
+          <div class="stat"><div class="k">码点</div><div class="v" id="stCps">—</div></div>
+          <div class="stat"><div class="k">汉字</div><div class="v" id="stCjk">—</div></div>
+          <div class="stat"><div class="k">空字形</div><div class="v" id="stBlank">—</div></div>
+          <div class="stat"><div class="k">常用字覆盖</div><div class="v" id="stCover">—</div></div>
+          <div class="stat"><div class="k">文件</div><div class="v" id="stSize">—</div></div>
+        </div>
+        <div class="result-actions">
+          <button id="copyReportBtn" class="btn btn-ghost" type="button" disabled>复制报告文本</button>
+          <button id="copyMissingBtn" class="btn btn-ghost" type="button" disabled>复制缺失常用字</button>
+        </div>
+      </section>
+
+      <section class="card tool-card" id="missingCard" hidden>
+        <div class="tool-card-head"><span>常用字缺字</span><span class="hint" id="missingHint"></span></div>
+        <div class="missing" id="missingBox"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    统计口径：cmap 覆盖 + 轮廓有无 · 字面一致性抽 400 个汉字测量 ·
+    <a href="./index.html">字形查看器</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script src="./src/js/vendor/opentype.min.js"></script>
+<script type="module" src="./src/js/tools/audit.js?v=3"></script>
+</body>
+</html>

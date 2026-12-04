@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>字体子集生成器 · 只打包用到的字，几 MB 变几十 KB</title>
+  <meta name="description" content="把网页文案里用到的字重新打包成一个小体积 TTF 子集，自动生成 @font-face，附带缺字清单与压缩比。全程在浏览器本地完成，字体不上传。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Cpath d='M9 22 16 9l7 13z' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./src/css/base.css?v=9">
+  <link rel="stylesheet" href="./src/css/layout.css?v=9">
+  <link rel="stylesheet" href="./src/css/components.css?v=9">
+  <link rel="stylesheet" href="./src/css/tools.css?v=3">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">子</div>
+      <div>
+        <h1>字体子集生成器</h1>
+        <p class="sub">粘贴文案，只把用到的字打进新字体，自动给出 @font-face</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./index.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+      <a class="btn btn-ghost" href="./seal.html">印稿生成</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">1</span>选择源字体</span>
+          <span class="hint">内置字库 / 本机字体 / 拖入文件</span>
+        </div>
+        <div class="font-source">
+          <select id="libSelect" class="lib-select" hidden></select>
+          <button id="localBtn" class="btn btn-ghost" type="button">本机字体</button>
+          <button id="fileBtn" class="btn btn-ghost" type="button">打开字体文件</button>
+        </div>
+        <div class="src-state" id="srcState">还没选字体</div>
+        <div class="drop" id="dropZone">把 .ttf / .otf / .woff / .ttc 拖到这里，或点一下选文件</div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">2</span>要保留哪些字</span>
+          <span class="hint" id="charHint">—</span>
+        </div>
+        <textarea id="text" class="tool-textarea" spellcheck="false"
+          placeholder="把网页上会用到的文字粘进来：标题、按钮、正文、页脚……&#10;也可以直接点下面的字符集按钮，一次补齐常用字。"></textarea>
+        <div class="chip-row" id="charSets">
+          <button class="chip" type="button" data-set="gb1">追加常用 3500 字</button>
+          <button class="chip" type="button" data-set="gb2">追加次常用 3000 字</button>
+          <button class="chip" type="button" data-set="gb12">追加全 GB2312</button>
+          <button class="chip" type="button" data-set="ascii">追加 ASCII</button>
+          <button class="chip" type="button" data-set="punct">追加中文标点</button>
+          <button class="chip" type="button" data-set="clear">清空</button>
+        </div>
+        <label class="switch"><input type="checkbox" id="optAscii" checked> 顺带打上 ASCII 基础字符（A–Z a–z 0–9 及半角标点），避免数字和英文缺字</label>
+        <label class="switch"><input type="checkbox" id="optBlank" checked> 空字形也一起写入（该字体本来就没画这个字，写进去才不会回退到系统字体）</label>
+        <div class="field-row">
+          <label for="familyName">新字体的家族名</label>
+          <input id="familyName" class="tool-input" placeholder="留空自动用「原字体名 子集」">
+        </div>
+      </section>
+
+      <section class="card tool-card" id="missingCard" hidden>
+        <div class="tool-card-head"><span>缺字清单</span><span class="hint" id="missingHint"></span></div>
+        <div class="missing" id="missingBox"></div>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head"><span><span class="step">3</span>生成结果</span></div>
+        <div class="stat-grid">
+          <div class="stat"><div class="k">不重复字符</div><div class="v" id="stUnique">0</div></div>
+          <div class="stat is-ok"><div class="k">字体里有</div><div class="v" id="stHit">0</div></div>
+          <div class="stat is-warn"><div class="k">缺字</div><div class="v" id="stMiss">0</div></div>
+          <div class="stat"><div class="k">原子体体积</div><div class="v" id="stSrc">—</div></div>
+          <div class="stat"><div class="k">子集体积</div><div class="v" id="stOut">—</div></div>
+          <div class="stat is-accent"><div class="k">压缩到</div><div class="v" id="stRatio">—</div></div>
+        </div>
+        <button id="buildBtn" class="btn-primary" type="button" disabled>生成子集字体</button>
+        <div class="result-actions" id="outBox" hidden>
+          <button id="dlBtn" class="btn" type="button">下载 .ttf</button>
+          <button id="copyCssBtn" class="btn btn-ghost" type="button">复制 @font-face</button>
+          <button id="copyListBtn" class="btn btn-ghost" type="button">复制字符清单</button>
+        </div>
+        <pre class="code-box" id="cssBox" hidden></pre>
+        <div class="hint" id="buildHint" style="font-size:12px;color:var(--text-mute)"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    基于 opentype.js 1.3.4 自己写 glyf 表 · 字体只在你的浏览器里解析，不会上传 ·
+    <a href="./index.html">字形查看器</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script src="./src/js/vendor/opentype.min.js"></script>
+<script type="module" src="./src/js/tools/subset.js?v=3"></script>
+</body>
+</html>
