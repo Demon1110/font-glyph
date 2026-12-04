@@ -210,6 +210,8 @@ U+4E00 0x4E01         标准码点写法
 
 `.ttc` 字体集合（`msyh.ttc` 这类装了多个字面的文件）也能读：先解析 `ttcf` 头拿到每个字面的表目录偏移，再选和 `family` 对得上的那个字面。整个过程只 `slice()` 出头部几百字节，不会把几十 MB 的字体搬进内存。
 
+选中集合里的字体时，页面会把这个字面单独拆出来再解析——opentype.js 不认 `ttcf` 签名，直接丢给它只会报 `Unsupported OpenType signature ttcf`。拆的时候表数据原样搬运，只重算表目录偏移和 `head.checkSumAdjustment`，拆出来的就是一份标准的 ttf / otf（微软雅黑 2 万字面拆完 19.5 MB，校验和通过，浏览器与 FontTools 都能直接吃）。把 `.ttc` 拖进页面也一样，会按文件名挑字面，挑不中就取第一个，并在提示里告诉你取的是第几个。
+
 类型过滤按 `OS/2` 表 `ulUnicodeRange2` 的 CJK Unified Ideographs 位判断——真收了汉字才算中文字体，比看名字靠谱（`SimSun`、`DengXian` 这类英文名照样归到中文）。没有 `OS/2` 的罕见字体退回看名字里有没有汉字。
 
 ### 深链与键盘

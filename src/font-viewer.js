@@ -440,15 +440,162 @@ class FontViewer {
 
   /* ================= 加载字体 ================= */
 
-  async loadFile(file) {
+  async loadFile(file, opts = {}) {
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     if (!this._checkExt(ext)) return;
 
     this.toast('正在解析字体…');
-    const buffer = await file.arrayBuffer();
+    let buffer = await file.arrayBuffer();
+
+    // .ttc / .otc 是字体集合，opentype.js 不认 ttcf 签名，先拆出单个字面
+    const ttc = this._unwrapTtc(buffer, opts.family || file.name);
+    if (ttc) {
+      buffer = ttc.buffer;
+      const label = ttc.name ? `「${ttc.name}」` : '';
+      this.toast(`TTC 字体集合：取第 ${ttc.index + 1}/${ttc.total} 个字面${label}`);
+    }
+
     this.activeFontPath = '';
     this._syncLibActive();
     this._applyFont(buffer, { fileName: file.name, fileSize: file.size, label: '' });
+  }
+
+  /** 读内存里某个字面的中英文名，给 TTC 挑字面用 */
+  _faceNameFromBuffer(dv, base) {
+    try {
+      const numTables = dv.getUint16(base + 4);
+      let nameOff = 0, nameLen = 0;
+      for (let i = 0; i < numTables; i++) {
+        const o = base + 12 + i * 16;
+        if (o + 16 > dv.byteLength) break;
+        const tag = String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+        if (tag === 'name') { nameOff = dv.getUint32(o + 8); nameLen = dv.getUint32(o + 12); break; }
+      }
+      if (!nameOff || !nameLen || nameOff + nameLen > dv.byteLength) return { zh: '', en: '' };
+      const count = dv.getUint16(nameOff + 2);
+      const strOff = nameOff + dv.getUint16(nameOff + 4);
+      let zh = '', en = '';
+      for (let i = 0; i < count; i++) {
+        const o = nameOff + 6 + i * 12;
+        if (o + 12 > nameOff + nameLen) break;
+        const plat = dv.getUint16(o);
+        const lang = dv.getUint16(o + 4);
+        const id = dv.getUint16(o + 6);
+        const len = dv.getUint16(o + 8);
+        const off = dv.getUint16(o + 10);
+        if (id !== 1 && id !== 16) continue;
+        const start = strOff + off;
+        if (!len || start + len > dv.byteLength) continue;
+        let s = '';
+        for (let k = 0; k < len; k += 2) {
+          s += String.fromCharCode((dv.getUint8(start + k) << 8) | dv.getUint8(start + k + 1));
+        }
+        s = s.replace(/\u0000/g, '').trim();
+        if (!s) continue;
+        if ([0x804, 0x404, 0x1004, 0x0C04, 0x1404].includes(lang) && /[\u3400-\u9FFF]/.test(s)) {
+          if (!zh) zh = s;
+        } else if (!en && plat === 3 && lang === 0x409) {
+          en = s;
+        }
+      }
+      return { zh, en };
+    } catch (e) {
+      return { zh: '', en: '' };
+    }
+  }
+
+  /**
+   * 把 TTC 里的一个 Face 重新拼成独立 sfnt（ttf / otf 皆可）。
+   * 表数据原样搬运，只重算表目录偏移和 head.checkSumAdjustment。
+   */
+  _unwrapTtc(buffer, hint = '') {
+    if (buffer.byteLength < 16) return null;
+    const dv = new DataView(buffer);
+    if (String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3)) !== 'ttcf') return null;
+
+    const total = Math.min(dv.getUint32(8), 128) || 1;
+    const offsets = [];
+    for (let i = 0; i < total; i++) {
+      const p = 12 + i * 4;
+      if (p + 4 > dv.byteLength) break;
+      offsets.push(dv.getUint32(p));
+    }
+    if (!offsets.length) return null;
+
+    // 挑字面：名字和提示对得上的优先，否则第一个
+    const h = String(hint || '').replace(/\.(ttf|otf|ttc|otc)$/i, '').toLowerCase();
+    let idx = 0, bestScore = -1, bestName = '';
+    offsets.forEach((base, i) => {
+      const nm = this._faceNameFromBuffer(dv, base);
+      let score = 0;
+      const cand = `${nm.zh} ${nm.en}`.toLowerCase();
+      if (h && cand.includes(h)) score += 3;
+      if (h && nm.en && h.includes(nm.en.toLowerCase())) score += 2;
+      if (!nm.zh) score -= 1;
+      if (score > bestScore) { bestScore = score; idx = i; bestName = nm.zh || nm.en || ''; }
+    });
+
+    const base = offsets[idx];
+    const numTables = dv.getUint16(base + 4);
+    if (!numTables || base + 12 + numTables * 16 > dv.byteLength) return null;
+
+    const tables = [];
+    for (let i = 0; i < numTables; i++) {
+      const o = base + 12 + i * 16;
+      tables.push({
+        tag: [dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3)],
+        checksum: dv.getUint32(o + 4),
+        off: dv.getUint32(o + 8),
+        len: dv.getUint32(o + 12)
+      });
+    }
+
+    const align4 = (n) => (n + 3) & ~3;
+    let size = 12 + numTables * 16;
+    tables.forEach((t) => { size += align4(t.len); });
+
+    const out = new Uint8Array(size);
+    const ov = new DataView(out.buffer);
+    const ver = dv.getUint32(base);
+    ov.setUint32(0, ver);
+    ov.setUint16(4, numTables);
+    const pow = 2 ** Math.floor(Math.log2(numTables));
+    ov.setUint16(6, pow * 16);                 // searchRange
+    ov.setUint16(8, Math.log2(pow));           // entrySelector
+    ov.setUint16(10, numTables * 16 - pow * 16); // rangeShift
+
+    let pos = 12 + numTables * 16;
+    let headOffset = -1;
+    tables.forEach((t, i) => {
+      const o = 12 + i * 16;
+      out[o] = t.tag[0]; out[o + 1] = t.tag[1]; out[o + 2] = t.tag[2]; out[o + 3] = t.tag[3];
+      ov.setUint32(o + 4, t.checksum);
+      ov.setUint32(o + 8, pos);
+      ov.setUint32(o + 12, t.len);
+      if (t.tag[0] === 104 && t.tag[1] === 101 && t.tag[2] === 97 && t.tag[3] === 100) headOffset = pos;
+      const src = new Uint8Array(buffer, t.off, t.len);
+      out.set(src, pos);
+      pos += align4(t.len);
+    });
+
+    // 重算 head.checkSumAdjustment，避免严格校验的软件判坏
+    if (headOffset > 0 && headOffset + 12 <= size) {
+      ov.setUint32(headOffset + 8, 0);
+      let sum = 0;
+      for (let i = 0; i < size; i += 4) {
+        const w = (out[i] << 24) | (out[i + 1] << 16) | (out[i + 2] << 8) | out[i + 3];
+        sum = (sum + (w >>> 0)) >>> 0;
+      }
+      ov.setUint32(headOffset + 8, (0xB1B0AFBA - sum) >>> 0);
+    }
+
+    return {
+      buffer: out.buffer,
+      index: idx,
+      total: offsets.length,
+      name: bestName,
+      cff: ver === 0x4F54544F
+    };
   }
 
   /** 读取内置字体：只有用户点了某一款，才会去下载对应的字体文件 */
@@ -799,21 +946,21 @@ class FontViewer {
     try {
       const blob = await entry.blob();
       const type = (blob.type || '').toLowerCase();
-      const map = { 'font/ttf': 'ttf', 'font/otf': 'otf', 'font/woff': 'woff', 'font/woff2': 'woff2' };
-      const ext = map[type] || (/\.otf$/i.test(entry.postscriptName || '') ? 'otf' : 'ttf');
+      const map = { 'font/ttf': 'ttf', 'font/otf': 'otf', 'font/woff': 'woff', 'font/woff2': 'woff2', 'font/collection': 'ttc' };
+      const ext = map[type] || (/\.(otf|otc)$/i.test(entry.postscriptName || '') ? 'otf' : 'ttf');
       if (!this._checkExt(ext)) return;
       const file = new File([blob], `${entry.postscriptName || entry.fullName}.${ext}`, { type: blob.type || 'font/ttf' });
       this.activeFontPath = '';          // 本机字体没有远端地址，下拉框回到未选中
       this._syncLibActive();
       this.localFontModal.hidden = true;
-      await this.loadFile(file);
+      await this.loadFile(file, { family: entry.family || entry.fullName || '' });
     } catch (err) {
       this.toast(`读取字体失败：${err && err.message ? err.message : err}`, true);
     }
   }
 
   _checkExt(ext) {
-    if (['ttf', 'otf', 'woff'].includes(ext)) return true;
+    if (['ttf', 'otf', 'woff', 'ttc', 'otc'].includes(ext)) return true;
     if (ext === 'woff2') {
       this.toast('woff2 需要 brotli 解码支持，暂未纳入，请提供 ttf / otf / woff', true);
     } else {

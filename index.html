@@ -20,7 +20,7 @@
       <div class="logo">字</div>
       <div>
         <h1>字体字形查看器</h1>
-        <p class="sub">读取 TTF / OTF / WOFF 的全部字符与字形轮廓</p>
+        <p class="sub">读取 TTF / OTF / WOFF / TTC 的全部字符与字形轮廓</p>
       </div>
     </div>
     <div class="header-actions">
@@ -38,7 +38,7 @@
 
   <!-- 拖拽区 -->
   <section class="dropzone" id="dropZone">
-    <input type="file" id="fileInput" accept=".ttf,.otf,.woff" hidden>
+    <input type="file" id="fileInput" accept=".ttf,.otf,.woff,.ttc,.otc" hidden>
     <div class="dz-icon">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
         <path d="M4 7V5a1 1 0 0 1 1-1h2"/><path d="M17 4h2a1 1 0 0 1 1 1v2"/>
@@ -47,7 +47,7 @@
       </svg>
     </div>
     <div class="dz-title">点击选择，或将字体文件<em>拖到这里</em></div>
-    <div class="dz-sub">支持 .ttf / .otf / .woff；也可以在下方直接挑一款内置字体</div>
+    <div class="dz-sub">支持 .ttf / .otf / .woff / .ttc；也可以在下方直接挑一款内置字体</div>
     <button class="btn btn-primary" id="pickBtn" type="button">选择字体文件</button>
     <div class="dz-hint">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
@@ -152,7 +152,7 @@
       <li><span class="idx">4</span><span>中文字体动辄上万个字形，列表只渲染<span class="hi">当前可视区附近的几屏</span>，滚动时才补上后续字格，所以四万字的字体也不会把浏览器卡死。</span></li>
       <li><span class="idx">5</span><span>同一个汉字可能有多种写法（云篆、异体字库尤其常见）。点击字形可查看<span class="hi">该字的全部写法</span>，也能看到共用同一轮廓的其他字符，如「万」与「萬」。</span></li>
       <li><span class="idx">6</span><span>切到「按字形」视图，列表按<span class="hi">字形轮廓</span>去重，多个字共用一个轮廓时会合并到同一格，便于核对重复字形。</span></li>
-      <li><span class="idx">7</span><span>目前支持 ttf / otf / woff；<span class="hi">woff2 需要额外的 brotli 解码</span>，暂未纳入。</span></li>
+      <li><span class="idx">7</span><span>目前支持 ttf / otf / woff / ttc（字体集合会自动拆出单个字面）；<span class="hi">woff2 需要额外的 brotli 解码</span>，暂未纳入。</span></li>
       <li><span class="idx">8</span><span>内置字体库收在<span class="hi">一个下拉框</span>里，按篆书 / 楷书 / 行草 / 金石甲骨等书体分组，每款只在选中时才下载。</span></li>
       <li><span class="idx">9</span><span>点开任意一个字，弹窗里会给出<span class="hi">拼音、部首、笔画和释义</span>；释义按码点分片存放，查哪个字才拉哪一片，繁体字形会自动指回正字的释义。数据取自 chinese-xinhua（MIT）。</span></li>
       <li><span class="idx">10</span><span>地址栏会记住状态：<span class="hi">?font=…&amp;char=…</span>，复制这条链接给别人，打开就是他正在看的那个字。</span></li>
@@ -259,7 +259,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="./src/vendor/opentype.min.js"></script>
-<script src="./src/font-viewer.js?v=21"></script>
+<script src="./src/font-viewer.js?v=22"></script>
 <script>
   // 暴露实例，方便在控制台调试，也便于页面内自动化验收
   window.fontViewer = new FontViewer({
