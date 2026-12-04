@@ -1,5 +1,5 @@
 /**
- * 字帖生成器
+ * 字帖生成器 —— 配置与渲染
  *
  * 选一款字体 → 输入要练的字 → 配纸张、格线、范字/描红/空格比例 → 实时预览 → 打印或存 PDF。
  * 全部在浏览器内完成：字体只在本机内存里解析，文字与设置也不会上传。
@@ -7,16 +7,16 @@
  * 字帖本体是一段自包含的 HTML（样式内联、字形是矢量 path），放进 iframe 里预览，
  * 打印时直接调 iframe 的 print()，所以预览所见就是打印所得；同一段 HTML 也能下载留存。
  *
- * TTC 拆面、本机字体读中文名这几段二进制读取与字形查看器完全一样，
- * 这里直接借用 FontViewer 原型上的实现，避免两份代码各自演化。
+ * TTC 拆面、本机字体读中文名、字典分片都在 core/ 下，和查看器共用同一份实现。
  */
+
+import { unwrapTtc, readFontMeta } from '../core/fontkit.js';
+import { DictStore } from '../core/dict.js';
+import { escHtml, safeName, size, toast, fallbackCopy } from '../core/dom.js';
+import { installPngExport, GRID_NAME } from './png.js';
+
 /** 标点：CJK 与西文标点都算（～ 是符号类，单独补上） */
 const PUNCT_RE = /[\p{P}～]/u;
-
-/** canvas 里画字帖用的字体栈：正文与缺字兜底 */
-const PNG_FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
-const PNG_KAI = '"KaiTi", "STKaiti", "Kaiti SC", "SimSun", "Songti SC", "Noto Serif CJK SC", serif';
-const GRID_NAME = { tian: '田字格', mi: '米字格', fang: '方格', hui: '回宫格' };
 
 class CopybookMaker {
   constructor() {
@@ -57,9 +57,6 @@ class CopybookMaker {
     this.localFontSearchWrap = $('localFontSearchWrap');
     this.localFontFilters = $('localFontFilters');
     this.toastEl = $('toast');
-
-    // 字体查看器里的二进制读取工具（只调用纯计算的方法，不碰它的 DOM）
-    this.tools = Object.create(window.FontViewer.prototype);
 
     this.PAPER = {
       A4: [210, 297],
@@ -145,11 +142,10 @@ class CopybookMaker {
     this.loading = false;
     this._pathCache = new Map();     // gid -> svg path data
     this.dict = new Map();           // cp -> { p, r, s }
-    this._dictShards = new Map();    // 分片 -> Promise
     this._dictPending = new Set();   // 正在查的码点
     this._dictUrl = './data/dict/';
     this._dictVer = '2';
-    this._dictAlias = null;
+    this.dictStore = new DictStore({ url: this._dictUrl, ver: this._dictVer });
 
     this._localFonts = null;
     this._localFilter = 'all';
@@ -449,7 +445,7 @@ class CopybookMaker {
     this._setFontState('', '解析中…');
     try {
       let buffer = await file.arrayBuffer();
-      const ttc = this.tools._unwrapTtc(buffer, file.name);
+      const ttc = unwrapTtc(buffer, file.name);
       if (ttc) {
         buffer = ttc.buffer;
         this.toast(`TTC 字体集合：取第 ${ttc.index + 1}/${ttc.total} 个字面${ttc.name ? `「${ttc.name}」` : ''}`);
@@ -622,7 +618,7 @@ class CopybookMaker {
     const BATCH = 12;
     for (let i = 0; i < list.length; i += BATCH) {
       await Promise.all(list.slice(i, i + BATCH).map(async (f) => {
-        try { f._meta = await this.tools._readFontMeta(f); }
+        try { f._meta = await readFontMeta(f); }
         catch (e) { f._meta = { zh: '', en: f.family || '', cjk: false }; }
       }));
       await new Promise((r) => setTimeout(r, 0));
@@ -906,31 +902,12 @@ class CopybookMaker {
   /* ---------- 字典：拼音 / 部首 / 笔画 ---------- */
 
   _shard(cp) {
-    const hi = (cp >> 8).toString(16).padStart(2, '0');
-    if (!this._dictShards.has(hi)) {
-      this._dictShards.set(hi, fetch(`${this._dictUrl}${hi}.json?v=${this._dictVer}`, { cache: 'force-cache' })
-        .then((r) => (r.ok ? r.json() : null)).catch(() => null));
-    }
-    return this._dictShards.get(hi);
+    return this.dictStore.shard(cp);
   }
 
   async _lookup(cp) {
-    const key = cp.toString(16).toUpperCase().padStart(4, '0');
-    const shard = await this._shard(cp);
-    let e = shard && shard[key];
-    if (!e) {
-      // 《新华字典》按简体收字，繁体、异体要通过别名表指回正字
-      if (this._dictAlias === null) {
-        this._dictAlias = await fetch(`${this._dictUrl}alias.json?v=${this._dictVer}`, { cache: 'force-cache' })
-          .then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-      }
-      const target = this._dictAlias && this._dictAlias[key];
-      if (target) {
-        const tshard = await this._shard(parseInt(target, 16));
-        e = tshard && tshard[target];
-      }
-    }
-    const out = e ? { p: e.p || '', r: e.r || '', s: e.s || '' } : null;
+    const hit = await this.dictStore.entry(cp);
+    const out = hit ? { p: hit.entry.p || '', r: hit.entry.r || '', s: hit.entry.s || '' } : null;
     this.dict.set(cp, out);
     return out;
   }
@@ -1032,228 +1009,6 @@ class CopybookMaker {
     this.toast('字帖 HTML 已保存，双击打开即可打印');
   }
 
-  /** 导出一张 PNG：单页就是一页，多页竖着拼成一张长图，方便发微信或交给打印店 */
-  async exportPng() {
-    if (!this._lastHtml) { this.toast('还没有可导出的字帖', true); return; }
-    const L = this._layout();
-    const pages = L.pages;
-    if (!pages.length) { this.toast('还没有可导出的内容', true); return; }
-
-    const gapMm = pages.length > 1 ? 6 : 0;
-    const totalMm = pages.length * L.H + (pages.length - 1) * gapMm;
-    await this._hydrateDict();                 // 标注数据可能还在路上，等它到齐再画
-    let dpi = 200;                            // 200 dpi 打出来已经够清楚
-    while ((totalMm / 25.4) * dpi > 14000 && dpi > 100) dpi -= 20;
-    const k = dpi / 25.4;                      // 每毫米多少像素
-
-    const cv = document.createElement('canvas');
-    cv.width = Math.round(L.W * k);
-    cv.height = Math.round(totalMm * k);
-    const ctx = cv.getContext('2d');
-    if (!ctx) { this.toast('这个浏览器画不了图，换个浏览器试试', true); return; }
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, cv.width, cv.height);
-
-    const dateStr = (() => {
-      const t = new Date();
-      return `${t.getFullYear()} 年 ${t.getMonth() + 1} 月 ${t.getDate()} 日`;
-    })();
-
-    pages.forEach((rows, pi) => {
-      const oy = pi * (L.H + gapMm) * k;
-      ctx.save();
-      ctx.translate(0, oy);
-      this._pngPage(ctx, L, rows, pi, pages.length, k, dateStr);
-      ctx.restore();
-      // 页与页之间给一道淡分隔，长图里能看出这是一页翻一页
-      if (pages.length > 1) {
-        ctx.fillStyle = '#e6e9f0';
-        ctx.fillRect(0, oy + L.H * k, cv.width, gapMm * k);
-      }
-    });
-
-    const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
-    if (!blob) { this.toast('导出失败，换 Chrome / Edge 再试', true); return; }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${this.s.title || '字帖'}-${this._safeName(this.fontLabel)}.png`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-    this.toast(pages.length > 1 ? `已导出 PNG，共 ${pages.length} 页拼成一张长图` : '已导出 PNG 图片');
-  }
-
-  /** 在 canvas 上重画一页：布局参数和网页版是同一份，所以位置不会漂 */
-  _pngPage(ctx, L, rows, pi, total, k, dateStr) {
-    const s = this.s;
-    const px = (v) => v * k;
-    let y = px(L.m);
-
-    if (s.title || s.nameLine) {
-      if (s.title) {
-        ctx.fillStyle = '#1b1f27';
-        ctx.font = `600 ${px(5.4)}px ${PNG_FONT}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(s.title, px(L.W / 2), y + px(5));
-        y += px(10);
-      }
-      if (s.nameLine) {
-        ctx.font = `${px(3.4)}px ${PNG_FONT}`;
-        ctx.fillStyle = '#616a78';
-        ctx.textBaseline = 'middle';
-        const pad = px(6);
-        const slot = (px(L.W) - pad * 2) / 3;
-        ['姓名：', '日期：', '用时：'].forEach((t, i) => {
-          const x = pad + slot * i;
-          ctx.textAlign = 'left';
-          ctx.fillText(t, x, y + px(4.4));
-          const w = ctx.measureText(t).width;
-          const lineW = Math.max(px(10), Math.min(px(28), slot - w - px(8)));
-          ctx.strokeStyle = '#98a1b0';
-          ctx.lineWidth = px(0.3);
-          ctx.beginPath();
-          ctx.moveTo(x + w + px(1.5), y + px(6.4));
-          ctx.lineTo(x + w + px(1.5) + lineW, y + px(6.4));
-          ctx.stroke();
-        });
-        y += px(7);
-      }
-      y += px(3);
-    }
-
-    const cellW = px(L.cellMm);
-    const gapPx = px(L.gap);
-    rows.forEach((row) => {
-      if (row.cap) {
-        this._pngCaption(ctx, row, px(L.m), y, px(L.capMm), k);
-        y += px(L.capMm);
-      } else {
-        y += px(L.capMm);                     // 无标注的行靠上边距留白，跟网页版一致
-      }
-      const n = row.model + row.trace + row.blank;
-      for (let i = 0; i < n; i++) {
-        const kind = i < row.model ? 'model' : i < row.model + row.trace ? 'trace' : 'blank';
-        this._pngCell(ctx, row, kind, px(L.m) + i * (cellW + gapPx), y, cellW, k);
-      }
-      y += cellW + px(L.rowGap);
-    });
-
-    if (s.footer || s.pageNo) {
-      const fy = px(L.H) - px(6.5);
-      ctx.font = `${px(3)}px ${PNG_FONT}`;
-      ctx.fillStyle = '#98a1b0';
-      ctx.textBaseline = 'middle';
-      if (s.footer) {
-        ctx.textAlign = 'left';
-        ctx.fillText(`${this.fontLabel} · ${dateStr}`, px(L.m), fy);
-      }
-      if (s.pageNo) {
-        ctx.textAlign = 'right';
-        ctx.fillText(`第 ${pi + 1} 页 / 共 ${total} 页`, px(L.W - L.m), fy);
-      }
-    }
-  }
-
-  _pngCell(ctx, row, kind, x, y, size, k) {
-    const s = this.s;
-    const u = size / 100;                      // 和 SVG 一样按 100×100 的格子算
-    ctx.save();
-    ctx.translate(x, y);
-
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, size, size);
-    ctx.strokeStyle = s.lineColor;
-    ctx.lineWidth = 1.2 * u;
-    ctx.strokeRect(0.6 * u, 0.6 * u, 98.8 * u, 98.8 * u);
-
-    ctx.setLineDash([2.6 * u, 2.2 * u]);
-    ctx.lineWidth = 0.7 * u;
-    ctx.beginPath();
-    if (s.grid !== 'fang') {
-      ctx.moveTo(50 * u, 1 * u); ctx.lineTo(50 * u, 99 * u);
-      ctx.moveTo(1 * u, 50 * u); ctx.lineTo(99 * u, 50 * u);
-    }
-    if (s.grid === 'mi') {
-      ctx.moveTo(2.5 * u, 2.5 * u); ctx.lineTo(97.5 * u, 97.5 * u);
-      ctx.moveTo(97.5 * u, 2.5 * u); ctx.lineTo(2.5 * u, 97.5 * u);
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
-    if (s.grid === 'hui') {
-      ctx.lineWidth = 0.9 * u;
-      ctx.strokeRect(14 * u, 14 * u, 72 * u, 72 * u);
-    }
-
-    if (kind !== 'blank' && this.font) {
-      if (row.missing) {
-        if (s.missingMode === 'system') {
-          ctx.fillStyle = kind === 'model' ? s.modelColor : s.traceColor;
-          ctx.globalAlpha = kind === 'model' ? 1 : s.traceAlpha / 100;
-          ctx.font = `${72 * u}px ${PNG_KAI}`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(row.ch, 50 * u, 52 * u);
-          ctx.globalAlpha = 1;
-        } else if (s.missingMode === 'mark') {
-          ctx.setLineDash([3 * u, 2.4 * u]);
-          ctx.strokeStyle = '#c9ced9';
-          ctx.lineWidth = 0.8 * u;
-          ctx.strokeRect(20 * u, 20 * u, 60 * u, 60 * u);
-          ctx.setLineDash([]);
-          ctx.fillStyle = '#b3bacb';
-          ctx.font = `${9 * u}px ${PNG_FONT}`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText('字体未收录', 50 * u, 51 * u);
-        }
-      } else if (row.gid !== undefined) {
-        const d = this._pathD(row.gid);
-        if (d) {
-          ctx.save();
-          ctx.scale(u, u);
-          ctx.fillStyle = kind === 'model' ? s.modelColor : s.traceColor;
-          ctx.globalAlpha = kind === 'model' ? 1 : s.traceAlpha / 100;
-          ctx.fill(new Path2D(d));
-          ctx.restore();
-        }
-      }
-    }
-    ctx.restore();
-  }
-
-  _pngCaption(ctx, row, x, y, h, k) {
-    const s = this.s;
-    const d = this.dict.get(row.cp);
-    const cy = y + h / 2;
-    ctx.save();
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.font = `600 ${3.8 * k}px ${PNG_FONT}`;
-    ctx.fillStyle = '#1b1f27';
-    ctx.fillText(row.ch, x, cy);
-    let cx = x + ctx.measureText(row.ch).width + 4 * k;
-
-    if (row.missing && (s.missingMode === 'mark' || s.missingMode === 'system')) {
-      ctx.font = `${3 * k}px ${PNG_FONT}`;
-      ctx.fillStyle = '#c2410c';
-      const tag = s.missingMode === 'mark' ? '字体未收录' : '系统字体';
-      ctx.fillText(tag, cx, cy);
-      cx += ctx.measureText(tag).width + 4 * k;
-    }
-
-    const parts = [];
-    if (s.showPinyin && d && d.p) parts.push(d.p);
-    if (s.showRadical && d && d.r) parts.push(`部首 ${d.r}`);
-    if (s.showStrokes && d && d.s) parts.push(`${d.s} 画`);
-    if (parts.length) {
-      ctx.font = `${3.3 * k}px ${PNG_FONT}`;
-      ctx.fillStyle = '#616a78';
-      ctx.fillText(parts.join('　'), cx, cy);
-    }
-    ctx.restore();
-  }
-
   /** 链接里带上文字、内置字体和全部版式设置，别人打开就是同一份字帖 */
   copyLink() {
     const chars = this._chars().map((c) => c.ch).join('');
@@ -1273,41 +1028,27 @@ class CopybookMaker {
   }
 
   _fallbackCopy(text, cb) {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ }
-    ta.remove();
-    ok ? cb() : this.toast('复制失败，请手动复制地址栏', true);
+    fallbackCopy(text, cb, () => this.toast('复制失败，请手动复制地址栏', true));
   }
 
   /* ================= 工具方法 ================= */
 
   _esc(s) {
-    return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    return escHtml(s);
   }
 
   _safeName(s) {
-    return String(s || '字体').replace(/[\\/:*?"<>|\r\n]/g, '').slice(0, 40);
+    return safeName(s);
   }
 
   _size(bytes) {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
+    return size(bytes);
   }
 
   toast(msg, isError) {
-    this.toastEl.textContent = msg;
-    this.toastEl.classList.toggle('is-error', !!isError);
-    this.toastEl.classList.add('is-show');
-    clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => this.toastEl.classList.remove('is-show'), isError ? 3600 : 2200);
+    toast(this.toastEl, msg, isError, isError ? 3600 : 2200);
   }
 }
+installPngExport(CopybookMaker);
 
-window.copybookMaker = new CopybookMaker();
+export { CopybookMaker };

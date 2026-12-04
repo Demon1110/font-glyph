@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const opentype = require(path.join(ROOT, 'src/vendor/opentype.min.js'));
+const opentype = require(path.join(ROOT, 'src/js/vendor/opentype.min.js'));
 
 const strict = process.argv.includes('--strict');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'fonts/fonts.json'), 'utf8'));

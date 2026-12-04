@@ -9,7 +9,10 @@
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <!-- 内联 SVG 图标，避免多一次 favicon.ico 请求 -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Ctext x='16' y='23.5' font-size='19' text-anchor='middle' fill='%23fff' font-family='PingFang SC,Microsoft YaHei,sans-serif'%3E%E5%AD%97%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./src/style.css?v=14">
+  <link rel="stylesheet" href="./src/css/base.css?v=1">
+  <link rel="stylesheet" href="./src/css/layout.css?v=1">
+  <link rel="stylesheet" href="./src/css/components.css?v=1">
+  <link rel="stylesheet" href="./src/css/viewer.css?v=1">
 </head>
 <body>
 <div class="app">
@@ -260,82 +263,7 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="./src/vendor/opentype.min.js"></script>
-<script src="./src/font-viewer.js?v=29"></script>
-<script>
-  // 暴露实例，方便在控制台调试，也便于页面内自动化验收
-  window.fontViewer = new FontViewer({
-    dropZoneId: 'dropZone',
-    inputId: 'fileInput',
-    pickBtnId: 'pickBtn',
-    panelId: 'resultPanel',
-    fontNameId: 'fontName',
-    fontFileId: 'fontFile',
-    statsId: 'stats',
-    viewSwitchId: 'viewSwitch',
-    filtersId: 'filters',
-    hideBlankId: 'hideBlank',
-    searchInputId: 'searchInput',
-    searchTipId: 'searchTip',
-    pinyinPanelId: 'pinyinPanel',
-    pinyinHeadId: 'pinyinHead',
-    pinyinCharsId: 'pinyinChars',
-    gridId: 'glyphGrid',
-    gridTitleId: 'gridTitle',
-    gridCountId: 'gridCount',
-    gridHintId: 'gridHint',
-    zoomInBtnId: 'zoomInBtn',
-    zoomOutBtnId: 'zoomOutBtn',
-    libCardId: 'libCard',
-    libSelectId: 'libSelect',
-    libStateId: 'libState',
-    libHintId: 'libHint',
-    localFontBtnId: 'localFontBtn',
-    localFontModalId: 'localFontModal',
-    localFontCloseId: 'localFontClose',
-    localFontListId: 'localFontList',
-    localFontSubId: 'localFontSub',
-    localFontSearchId: 'localFontSearch',
-    localFontSearchWrapId: 'localFontSearchWrap',
-    localFontFiltersId: 'localFontFilters',
-    tipsWrapId: 'tipsWrap',
-    tipsBtnId: 'tipsBtn',
-    libUrl: './fonts/fonts.json',
-    emptyStateId: 'emptyState',
-    exportBtnId: 'exportBtn',
-    resetBtnId: 'resetBtn',
-    copyLinkBtnId: 'copyLinkBtn',
-    selectModeBtnId: 'selectModeBtn',
-    selectBarId: 'selectBar',
-    selectCountId: 'selectCount',
-    exportSvgBtnId: 'exportSvgBtn',
-    exportFontBtnId: 'exportFontBtn',
-    clearSelBtnId: 'clearSelBtn',
-    exitSelBtnId: 'exitSelBtn',
-    similarBtnId: 'similarBtn',
-    similarModalId: 'similarModal',
-    similarCloseId: 'similarClose',
-    similarListId: 'similarList',
-    similarSubId: 'similarSub',
-    worksheetBtnId: 'worksheetBtn',
-    sheetSelBtnId: 'sheetSelBtn',
-    sheetOneBtnId: 'sheetOneBtn',
-    shareCardBtnId: 'shareCardBtn',
-    modalId: 'detailModal',
-    modalCloseId: 'detailClose',
-    detailGlyphBoxId: 'detailGlyphBox',
-    detailTitleId: 'detailTitle',
-    detailSubId: 'detailSub',
-    detailCharsId: 'detailChars',
-    variantGridId: 'variantGrid',
-    variantCountId: 'variantCount',
-    variantEmptyId: 'variantEmpty',
-    dictBoxId: 'dictBox',
-    dictNoteId: 'dictNote',
-    dictUrl: './data/dict/',
-    dictVer: '2',
-    toastId: 'toast'
-  });
-</script>
+<script src="./src/js/vendor/opentype.min.js"></script>
+<script type="module" src="./src/js/viewer/main.js?v=1"></script>
 </body>
 </html>

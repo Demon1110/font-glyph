@@ -1,0 +1,85 @@
+/* 版式层：页头、页脚这类整页级结构
+   两个页面共用 */
+
+46
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 14px 18px;
+  margin-bottom: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #5b6cf9, #7c3aed);
+  color: #fff;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  box-shadow: 0 4px 12px -4px rgba(76, 92, 245, 0.55);
+}
+
+h1 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: 0.2px;
+}
+
+.sub {
+  font-size: 12px;
+  color: var(--text-mute);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.footnote {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-mute);
+}
+
+.footnote a {
+  color: var(--text-dim);
+  text-decoration: none;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.footnote a:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+@media (max-width: 560px) {
+  body {
+    padding: 16px 12px 36px;
+  }
+  .page-header {
+    padding: 12px 14px;
+  }
+  .sub {
+    display: none;
+  }
+}
