@@ -2258,7 +2258,10 @@ class FontViewer {
     draw();
 
     this.modal.hidden = false;
-    document.body.style.overflow = 'hidden';
+    // 内联层级，保证即使外部 CSS 被缓存成旧版本（没有 #detailModal 规则），
+    // 详情也不会被「形近字」弹窗盖住（两者同为 .modal，DOM 里详情在前）
+    this.modal.style.zIndex = '120';
+    this._syncBodyScroll();
   }
 
   _paintMain(gid, cp) {
