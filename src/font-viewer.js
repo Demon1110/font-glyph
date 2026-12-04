@@ -96,6 +96,16 @@ class FontViewer {
     this.libState = byId('libStateId');
     this.libHint = byId('libHintId');
     this.libUrl = opts.libUrl || './fonts/fonts.json';
+    // 本机字体（Local Font Access API）
+    this.localFontBtn = byId('localFontBtnId');
+    this.localFontModal = byId('localFontModalId');
+    this.localFontClose = byId('localFontCloseId');
+    this.localFontList = byId('localFontListId');
+    this.localFontSub = byId('localFontSubId');
+    this.localFontSearch = byId('localFontSearchId');
+    this.localFontSearchWrap = byId('localFontSearchWrapId');
+    this._localFonts = null;            // 浏览器允许后缓存的字体清单，再次打开不再重复授权
+    this._localFontMap = new Map();     // postscriptName -> 字体条目
 
     this.font = null;
     this.fontLabel = '';
@@ -276,6 +286,21 @@ class FontViewer {
 
     // 选择模式：按住鼠标滑过多选。第一格的状态决定是「刷选」还是「擦除」
     if (this.gridEl) this._bindPickDrag();
+
+    // 本机字体
+    if (this.localFontBtn) this.localFontBtn.addEventListener('click', () => this._openLocalFonts());
+    if (this.localFontClose) this.localFontClose.addEventListener('click', () => { this.localFontModal.hidden = true; });
+    if (this.localFontModal) {
+      const lfBack = this.localFontModal.querySelector('[data-close-local]');
+      if (lfBack) lfBack.addEventListener('click', () => { this.localFontModal.hidden = true; });
+      this.localFontList.addEventListener('click', (e) => {
+        const btn = e.target.closest('.local-item');
+        if (btn) this._useLocalFont(btn.dataset.ps);
+      });
+    }
+    if (this.localFontSearch) {
+      this.localFontSearch.addEventListener('input', () => this._renderLocalFonts());
+    }
     this.worksheetBtn.addEventListener('click', () => this._openWorksheet([...this.selected.keys()]));
     this.sheetSelBtn.addEventListener('click', () => this._openWorksheet([...this.selected.keys()]));
     this.sheetOneBtn.addEventListener('click', () => {
@@ -295,6 +320,7 @@ class FontViewer {
 
   _onKeydown(e) {
     if (e.key === 'Escape') {
+      if (this.localFontModal && !this.localFontModal.hidden) { this.localFontModal.hidden = true; return; }
       if (this.similarModal && !this.similarModal.hidden) { this.similarModal.hidden = true; return; }
       if (!this.modal.hidden) this.closeDetail();
       return;
@@ -458,6 +484,105 @@ class FontViewer {
       this._libLoading = false;
       this.libSelect.disabled = false;
       this._syncLibActive();
+    }
+  }
+
+  /* ================= 本机已安装字体 =================
+   * 走 Local Font Access API（Chrome / Edge 103+）拿系统字体清单，
+   * 选中的那一款读成 Blob，交给同一套解析流程——不上传、不落盘。
+   * Safari / Firefox 还没实现这个 API，只能提示改用拖拽或选择文件。
+   */
+
+  async _openLocalFonts() {
+    if (!this.localFontModal) return;
+    this.localFontModal.hidden = false;
+    this.localFontSearch.value = '';
+
+    if (typeof window.queryLocalFonts !== 'function') {
+      this.localFontSearchWrap.hidden = true;
+      this.localFontSub.textContent = '当前浏览器不支持读取本机字体';
+      this.localFontList.innerHTML =
+        '<div class="sec-empty">本机字体枚举依赖 Local Font Access API，目前 Chrome / Edge 103+ 支持，' +
+        'Safari、Firefox 尚未实现。可以把字体文件直接拖进页面，效果完全一样。</div>';
+      return;
+    }
+
+    if (this._localFonts) {
+      this.localFontSearchWrap.hidden = false;
+      this._renderLocalFonts();
+      return;
+    }
+
+    this.localFontSearchWrap.hidden = true;
+    this.localFontSub.textContent = '等待浏览器授权…';
+    this.localFontList.innerHTML =
+      '<div class="sec-empty">首次读取会弹出一次授权提示，允许后开始枚举。字体清单只留在本机内存，不会上传。</div>';
+
+    try {
+      const list = await window.queryLocalFonts();
+      this._localFonts = list.slice().sort((a, b) =>
+        (a.family || '').localeCompare(b.family || '', 'zh-Hans-CN')
+        || (a.style || '').localeCompare(b.style || ''));
+      this.localFontSearchWrap.hidden = false;
+      this._renderLocalFonts();
+    } catch (err) {
+      this.localFontSub.textContent = '没有读取到本机字体';
+      const msg = err && err.name === 'NotAllowedError'
+        ? '授权被拒绝。刷新页面后重新点「本机字体」可以再问一次；也可以直接把字体文件拖进来。'
+        : `读取失败：${err && err.message ? err.message : err}`;
+      this.localFontList.innerHTML = `<div class="sec-empty">${this._escape(msg)}</div>`;
+    }
+  }
+
+  _renderLocalFonts() {
+    const all = this._localFonts || [];
+    const q = (this.localFontSearch.value || '').trim().toLowerCase();
+    const hay = (f) => `${f.family || ''} ${f.fullName || ''} ${f.postscriptName || ''} ${f.style || ''}`.toLowerCase();
+    const hit = q ? all.filter((f) => hay(f).includes(q)) : all;
+
+    this.localFontSub.textContent = `已安装 ${all.length} 个字体` +
+      (q ? ` · 匹配 ${hit.length} 个` : '') +
+      (hit.length > 300 ? ' · 只列前 300 个，输入关键字缩小范围' : '');
+
+    if (!hit.length) {
+      this.localFontList.innerHTML = '<div class="sec-empty">没有匹配的字体，换个关键字试试。</div>';
+      return;
+    }
+
+    this._localFontMap.clear();
+    const rows = hit.slice(0, 300).map((f) => {
+      this._localFontMap.set(f.postscriptName, f);
+      const family = f.family || f.fullName || f.postscriptName || '';
+      return `<button class="local-item" type="button" data-ps="${this._escape(f.postscriptName || '')}">` +
+        `<span class="lf-name">${this._escape(family)}</span>` +
+        (f.style ? `<span class="lf-style">${this._escape(f.style)}</span>` : '') +
+        `<span class="lf-ps">${this._escape(f.postscriptName || '')}</span>` +
+        '</button>';
+    });
+    this.localFontList.innerHTML = rows.join('');
+  }
+
+  async _useLocalFont(ps) {
+    const entry = this._localFontMap.get(ps);
+    if (!entry) return;
+    if (this._libLoading) {
+      this.toast('正在加载另一款字体，请稍候');
+      return;
+    }
+    this.toast(`正在读取「${entry.family || entry.fullName}」…`);
+    try {
+      const blob = await entry.blob();
+      const type = (blob.type || '').toLowerCase();
+      const map = { 'font/ttf': 'ttf', 'font/otf': 'otf', 'font/woff': 'woff', 'font/woff2': 'woff2' };
+      const ext = map[type] || (/\.otf$/i.test(entry.postscriptName || '') ? 'otf' : 'ttf');
+      if (!this._checkExt(ext)) return;
+      const file = new File([blob], `${entry.postscriptName || entry.fullName}.${ext}`, { type: blob.type || 'font/ttf' });
+      this.activeFontPath = '';          // 本机字体没有远端地址，下拉框回到未选中
+      this._syncLibActive();
+      this.localFontModal.hidden = true;
+      await this.loadFile(file);
+    } catch (err) {
+      this.toast(`读取字体失败：${err && err.message ? err.message : err}`, true);
     }
   }
 
