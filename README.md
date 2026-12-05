@@ -69,6 +69,7 @@ font-glyph/
 ├── copybook.html                   # 字帖生成器入口：独立页面，与查看器页脚互链
 ├── subset.html                     # 字体子集生成器入口
 ├── audit.html                      # 字体体检报告入口
+├── decode.html                     # 字体反混淆还原入口
 ├── seal.html                       # 篆刻印稿生成器入口
 ├── pinyin.html                     # 拼音排版工具入口：字上注音的可打印页
 ├── src/
@@ -78,7 +79,7 @@ font-glyph/
 │   │   ├── components.css          # 徽标、按钮、卡片、下拉、弹窗、Toast、本机字体列表（各页共用）
 │   │   ├── viewer.css              # 查看器专用：拖放区、工具栏、字形网格、内置字体库、详情弹窗、形近字
 │   │   ├── copybook.css            # 字帖专用：侧栏分组、场景卡、预览舞台、打印提示
-│   │   └── tools.css               # 三个工具页共用：两栏布局、字体来源、统计卡、体检报告、印面舞台
+│   │   └── tools.css               # 四个工具页共用：两栏布局、字体来源、统计卡、体检报告、印面舞台、反混淆字典
 │   └── js/
 │       ├── core/
 │       │   ├── dom.js              # 转义、复制、下载、提示条、体积/码点格式化
@@ -102,7 +103,8 @@ font-glyph/
 │       │   ├── subset-build.js     # 子集写出：借用查看器的 _toQuadratic / _buildTtf
 │       │   ├── subset.js           # 子集页：文案、字符集、缺字、@font-face、体积对比
 │       │   ├── audit.js            # 体检页：覆盖、空字形、字面一致性、name 表
-│       │   └── seal.js             # 印稿页：异体挑选、白文朱文、排布、PNG / SVG
+│       │   ├── seal.js             # 印稿页：异体挑选、白文朱文、排布、PNG / SVG
+│       │   └── decode.js           # 反混淆页：字形名解析、canvas 轮廓识别、文本还原、字典导出
 │       ├── copybook/
 │       │   ├── main.js             # 入口：装配滚动提示
 │       │   ├── copybook.js         # 配置、排版、分页、预览与打印
@@ -117,6 +119,7 @@ font-glyph/
 │   └── fonts.json                  # 内置字体清单：名称、分类、字数、体积、远端地址
 ├── scripts/
 │   ├── convert_to_woff.py          # TTF → WOFF 批量转换，并同步清单
+│   ├── decode_obfuscated_font.py   # 命令行版反混淆：字形名解析 + 渲染校验，输出码点字典 JSON
 │   └── verify_woff.js              # 逐款解析校验：字形数 / cmap 是否与源文件一致
 ├── tools/
 │   └── build-dict.py               # 由 chinese-xinhua 原始数据生成 data/dict 分片
@@ -358,9 +361,9 @@ TTF 子集不是拿 opentype.js 的 `font.toArrayBuffer()` 敷衍的——那个
 
 范字格带虚线边框的时候说明这个字能点：点开就是查看器的单字详情（`index.html?font=…&char=…`），顺着看这个字在字体里的其他写法、异体和释义。
 
-## 三个配套工具
+## 四个配套工具
 
-三个页面各自独立，共用 `src/js/tools/font-source.js`（字体来源：内置库 / 本机字体 / 拖入文件）与 `src/js/tools/subset-build.js`（子集写出，内部借用查看器的 `_toQuadratic` / `_buildTtf`，不重复第二份 glyf 逻辑），样式共用 `src/css/tools.css`。
+四个页面各自独立，共用 `src/js/tools/font-source.js`（字体来源：内置库 / 本机字体 / 拖入文件）与 `src/js/tools/subset-build.js`（子集写出，内部借用查看器的 `_toQuadratic` / `_buildTtf`，不重复第二份 glyf 逻辑），样式共用 `src/css/tools.css`。
 
 ### 字体子集生成（subset.html）
 
@@ -393,6 +396,24 @@ TTF 子集不是拿 opentype.js 的 `font.toArrayBuffer()` 敷衍的——那个
 - 预览按 600 dpi 直接画，30 mm 印面就是 709×709 px，导出的 PNG 拿去印不会糊
 - 同时导出 SVG，每条轮廓是独立 path，可在 AI / Inkscape 里再修
 - 文案缺字会直接点名（篆书字库多收繁体，提示「长乐」试「長樂」），默认文案也会自动换成这套字体真有的吉语
+
+### 字体反混淆还原（decode.html）
+
+不少网站用「字体反爬」：页面里的字被换成私有区码点或生僻字，再配一张自定义字体把它们画回原样，于是人眼看着正常、复制出来却是乱码。把那张字体拖进来，再把页面文字粘进来，就能还原成明文。
+
+- 识别走两条路：**字形名**（多数混淆字体只打乱 cmap，`uniXXXX` / AGL 标准名还是真实字符）与**字形轮廓**（字形名也被改掉时，把每个字形画到 canvas，与候选字符用系统字体渲染的结果做归一化相关性比对）
+- 默认自动：字形名优先，没名字的字形才按轮廓识别；同时用轮廓校验字形名，两者明显不一致的会标成「可疑」，可一键改为采用轮廓结果
+- 输入支持三种写法：直接粘乱码字符、HTML 源码里的 `&#x6A4B;` 实体与 `\u6a4b` 转义、只有码点的 `U+6A4B` / `6A4B` 列表
+- 输入框下方会用这张字体原样渲染一遍，确认它就是网站上看起来的样子
+- 右侧是码点字典（码点 → 字符、字形名、相似度），可复制或下载成 `{ "U+6A4B": "和" }` 的 JSON，直接给爬虫做替换表
+- 字体只在浏览器里解析，不上传；轮廓识别依赖本机装有中文系统字体（默认微软雅黑 / 苹方 / Noto CJK，可改）
+
+命令行版在 `scripts/decode_obfuscated_font.py`，逻辑相同，适合批量处理：
+
+```bash
+pip install fonttools pillow
+python scripts/decode_obfuscated_font.py 混淆字体.woff -o font_map.json
+```
 
 
 ## 拼音排版工具（pinyin.html）

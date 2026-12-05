@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>字体反混淆还原 · 上传混淆字体，把乱码文本还原成明文</title>
+  <meta name="description" content="把网站用来做字体反爬的混淆字体（私有区码点 / 乱序字形）拖进来，粘贴页面上的乱码文字，按字形名或字形轮廓识别出真实字符，还原成明文并导出码点字典 JSON。全程在浏览器本地完成，字体不上传。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Cpath d='M9 22 16 9l7 13z' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./src/css/base.css?v=9">
+  <link rel="stylesheet" href="./src/css/layout.css?v=9">
+  <link rel="stylesheet" href="./src/css/components.css?v=9">
+  <link rel="stylesheet" href="./src/css/tools.css?v=4">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">解</div>
+      <div>
+        <h1>字体反混淆还原</h1>
+        <p class="sub">上传网站的混淆字体，粘贴乱码文字，按字形名或字形轮廓还原成明文</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./index.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./subset.html">字体子集</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">1</span>选择混淆字体</span>
+          <span class="hint">网站 @font-face 里引用的 .woff / .ttf / .otf</span>
+        </div>
+        <div class="font-source">
+          <input id="fileInput" type="file" accept=".ttf,.otf,.woff,.ttc,.otc" hidden>
+          <button id="fileBtn" class="btn btn-ghost" type="button">打开字体文件</button>
+          <button id="demoBtn" class="btn btn-ghost" type="button">载入示例文本</button>
+        </div>
+        <div class="src-state" id="srcState">还没选字体</div>
+        <div class="drop" id="dropZone">把 .ttf / .otf / .woff 拖到这里，或点一下选文件</div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">2</span>粘贴混淆后的文字</span>
+          <span class="hint" id="inputHint">—</span>
+        </div>
+        <textarea id="input" class="tool-textarea" spellcheck="false"
+          placeholder="把网页上看不懂的那段文字粘进来，例如：&#10;julou&#10;也可以粘 HTML 源码里的 &amp;#x6A4B;&amp;#x95E8; 实体，或 JS 里的 \u6a4b 转义，会自动先还原成字符再查字典。&#10;没字符只有码点时，按「U+6A4B」或「6A4B 95E8」一行一个粘进来也行。"></textarea>
+        <label class="switch"><input type="checkbox" id="optEscape" checked> 先解析 HTML 实体（&amp;#x6A4B;）与 \u 转义</label>
+        <div class="obf-preview" id="obfPreview" hidden></div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">3</span>还原结果</span>
+          <span class="hint" id="outHint"></span>
+        </div>
+        <textarea id="output" class="tool-textarea out-text" spellcheck="false" readonly placeholder="还原后的文字会出现在这里"></textarea>
+        <div class="unmapped" id="unmappedBox" hidden></div>
+        <div class="result-actions" id="outActions" hidden>
+          <button id="copyBtn" class="btn" type="button">复制文字</button>
+          <button id="dlTxtBtn" class="btn btn-ghost" type="button">下载 .txt</button>
+        </div>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>码点字典</span><span class="hint" id="dictHint">—</span></div>
+        <div class="stat-grid">
+          <div class="stat"><div class="k">码点</div><div class="v" id="stTotal">—</div></div>
+          <div class="stat is-ok"><div class="k">已识别</div><div class="v" id="stDone">—</div></div>
+          <div class="stat is-warn"><div class="k">未识别</div><div class="v" id="stMiss">—</div></div>
+          <div class="stat"><div class="k">字形名可疑</div><div class="v" id="stWarn">—</div></div>
+        </div>
+        <div class="field-row">
+          <label for="mode">识别方式</label>
+          <select id="mode" class="tool-input">
+            <option value="auto">自动：字形名优先，缺失时按轮廓识别</option>
+            <option value="name">只按字形名</option>
+            <option value="outline">只按字形轮廓识别</option>
+          </select>
+        </div>
+        <label class="switch"><input type="checkbox" id="optVerify" checked> 用轮廓比对校验字形名（字形名也可能被打乱）</label>
+        <div class="field-row">
+          <label for="refFamily">轮廓比对用的参考字体</label>
+          <input id="refFamily" class="tool-input" value="Microsoft YaHei, PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif">
+        </div>
+        <div class="field-row">
+          <label for="extraCands">补充候选字符（可选）</label>
+          <input id="extraCands" class="tool-input" placeholder="轮廓识别只在字形名解析出的字符里找；若不够，把候选字粘到这里">
+        </div>
+        <button id="rerunBtn" class="btn-primary" type="button" disabled>重新识别</button>
+        <button id="adoptBtn" class="btn btn-ghost" type="button" hidden>对可疑项采用轮廓识别结果</button>
+        <div class="dict-list" id="dictList"></div>
+        <div class="result-actions" id="dictActions" hidden>
+          <button id="copyJsonBtn" class="btn" type="button">复制 JSON</button>
+          <button id="dlJsonBtn" class="btn btn-ghost" type="button">下载 .json</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    基于 opentype.js 1.3.4 解析 cmap 与字形名，轮廓识别在 canvas 里完成 · 字体只在你的浏览器里解析，不会上传 ·
+    <a href="./index.html">字形查看器</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script src="./src/js/vendor/opentype.min.js"></script>
+<script type="module" src="./src/js/tools/decode.js?v=1"></script>
+</body>
+</html>

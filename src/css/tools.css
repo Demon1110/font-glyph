@@ -548,6 +548,89 @@
   display: none;
 }
 
+/* ---------- 字体反混淆还原 ---------- */
+
+.tool-card .btn[hidden] { display: none; }
+
+.obf-preview {
+  min-height: 60px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 10px;
+  font-size: 26px;
+  line-height: 1.7;
+  color: var(--text-dim);
+  word-break: break-all;
+  letter-spacing: 2px;
+}
+
+.obf-preview[hidden] { display: none; }
+
+.out-text {
+  min-height: 150px;
+  background: #fbfbfd;
+}
+
+.unmapped {
+  font-size: 12px;
+  line-height: 1.8;
+  color: var(--text-mute);
+}
+
+.unmapped b {
+  margin: 0 2px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: #fdf0f0;
+  color: #b91c1c;
+  font-weight: 500;
+}
+
+.dict-list {
+  max-height: min(42vh, 440px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.dict-empty {
+  padding: 14px;
+  color: var(--text-mute);
+  text-align: center;
+}
+
+.dict-row {
+  display: grid;
+  grid-template-columns: 62px 14px 22px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.dict-row:last-child { border-bottom: 0; }
+
+.dict-row .cp { color: var(--text-mute); }
+.dict-row .arw { color: var(--text-mute); text-align: center; }
+.dict-row .ch {
+  font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  font-size: 17px;
+  color: var(--text);
+  text-align: center;
+}
+.dict-row .nm { color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dict-row .alt { color: #b45309; font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+.dict-row .sc { color: var(--text-mute); }
+
+.dict-row.is-outline { background: #f6f8ff; }
+.dict-row.is-outline .ch { color: var(--accent); }
+.dict-row.is-warn { background: #fff8ec; }
+.dict-row.is-warn .ch { color: #b45309; }
+.dict-row.is-miss { background: #fdf6f6; }
+.dict-row.is-miss .ch { color: var(--err); }
+
 /* ---------- 窄屏 ---------- */
 
 @media (max-width: 900px) {
