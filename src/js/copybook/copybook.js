@@ -222,7 +222,6 @@ class CopybookMaker {
     this._loadLib();
     // 繁体对照表在 alias.json 里已经有了，拿到后若开着繁体就重排一次
     this._ensureTrad().then(() => { if (this.s.trad) this._render(); });
-    this._bindStrokePanel();
   }
 
   /* ================= 设置 ================= */

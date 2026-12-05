@@ -21,6 +21,7 @@ import { installExport } from './export.js';
 import { installTtf } from './ttf.js';
 import { installSimilar } from './similar.js';
 import { installShare } from './share.js';
+import { installStrokes } from '../core/strokes.js';
 
 class FontViewer {
   constructor(opts) {
@@ -1629,5 +1630,6 @@ installExport(FontViewer);
 installTtf(FontViewer);
 installSimilar(FontViewer);
 installShare(FontViewer);
+installStrokes(FontViewer);
 
 export { FontViewer };

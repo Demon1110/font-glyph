@@ -97,6 +97,8 @@ export function installDetail(FontViewer) {
     draw();
 
     this.modal.hidden = false;
+    // 笔顺演示挂在详情弹窗里：按钮和弹窗都只在第一次打开时装配一次
+    this._strokeBindButton(document.getElementById('strokeBtn'));
     // 内联层级，保证即使外部 CSS 被缓存成旧版本（没有 #detailModal 规则），
     // 详情也不会被「形近字」弹窗盖住（两者同为 .modal，DOM 里详情在前）
     this.modal.style.zIndex = '120';

@@ -378,3 +378,70 @@
 .toast.is-error {
   background: rgba(185, 28, 28, 0.94);
 }
+
+/* ================= 笔顺演示（查看器、字帖共用） ================= */
+
+.stroke-modal { z-index: 140; }
+body.modal-open { overflow: hidden; }
+.stroke-card {
+  width: min(520px, 92vw);
+  max-height: 88vh;
+  overflow-y: auto;
+}
+.stroke-card .modal-head { margin-bottom: 12px; }
+.stroke-stage {
+  display: grid;
+  place-items: center;
+  min-height: 260px;
+  padding: 10px;
+  border-radius: 14px;
+  background: #f7f8fb;
+}
+.stroke-stage svg { display: block; width: min(340px, 68vw); height: auto; }
+.stroke-grid { stroke: #dfe4ec; stroke-width: 2; stroke-dasharray: 10 10; fill: none; }
+.stroke-stage path.todo { fill: #dfe4ec; }
+.stroke-stage path.done { fill: #1b1f27; }
+.stroke-stage path.now { fill: #e04b4b; }
+.stroke-no { font-size: 34px; fill: #98a1b0; font-family: system-ui, sans-serif; }
+.stroke-empty {
+  padding: 28px 12px;
+  color: #6b7482;
+  font-size: 13px;
+  line-height: 1.9;
+  text-align: center;
+}
+.stroke-empty span { color: #98a1b0; font-size: 12px; }
+.stroke-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.stroke-count {
+  margin-left: auto;
+  color: #6b7482;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.stroke-char {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 96px;
+  margin-top: 10px;
+  overflow: auto;
+}
+.stroke-char[hidden] { display: none; }
+.stroke-chip {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e3e7ee;
+  border-radius: 8px;
+  background: #fff;
+  color: #1b1f27;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+.stroke-chip:hover { border-color: #c9d1dd; }
+.stroke-chip.is-active { border-color: var(--accent, #2f6bff); color: var(--accent, #2f6bff); }
