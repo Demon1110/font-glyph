@@ -6,9 +6,8 @@
  */
 
 import {
-  loadLibrary, fillLibrary, findFont, fetchBuffer, makeFont, readUpload, pickFile,
-  openLocalFontPicker, readLocalFont, toast, fmtNum, sizeText, esc, fmtOf,
-  gb2312Chars, gb2312Symbols
+  toast, fmtNum, sizeText, esc, fmtOf,
+  gb2312Chars, gb2312Symbols, createFontSource
 } from './font-source.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,7 +26,7 @@ const el = {
   missingCard: $('missingCard'), missingHint: $('missingHint'), missingBox: $('missingBox')
 };
 
-const state = { libData: null, report: null, text: '' };
+const state = { report: null, text: '' };
 const cache = { gb1: null, gb2: null, punct: null };
 
 function set(key) {
@@ -43,8 +42,7 @@ function set(key) {
 }
 
 function setSrc(cls, html) {
-  el.srcState.className = 'src-state' + (cls ? ` ${cls}` : '');
-  el.srcState.innerHTML = html;
+  src.setSrc(cls, html);
 }
 
 function pick(names) {
@@ -252,6 +250,16 @@ function buildText(r, label, meta) {
 
 /* ---------- 载入 ---------- */
 
+/** 字体来源（内置字库 / 本机字体 / 拖入文件）统一交给 font-source 装配 */
+const src = createFontSource({
+  srcState: el.srcState,
+  select: el.libSelect,
+  localBtn: el.localBtn,
+  fileBtn: el.fileBtn,
+  dropZone: el.dropZone,
+  onFont: (f) => handleFont(f.font, f.label, f.sub, f.buffer)
+});
+
 async function handleFont(f, label, meta, buffer) {
   setSrc('', '正在分析…');
   await new Promise((r) => setTimeout(r, 16));
@@ -265,81 +273,7 @@ async function handleFont(f, label, meta, buffer) {
   }
 }
 
-function loadLibraryList() {
-  loadLibrary().then((data) => {
-    state.libData = data;
-    fillLibrary(el.libSelect, data);
-    let want = '';
-    try { want = localStorage.getItem('fontviewer:last-font') || ''; } catch (e) { /* ignore */ }
-    const entry = want ? findFont(data, want) : null;
-    if (entry) { el.libSelect.value = entry.path; loadBuiltin(entry); }
-  }).catch(() => { el.libSelect.hidden = true; });
-}
-
-async function loadBuiltin(entry) {
-  setSrc('', `正在下载「${esc(entry.name)}」… <span data-progress>0%</span>`);
-  const bar = el.srcState.querySelector('[data-progress]');
-  try {
-    const buffer = await fetchBuffer(entry.path, (p) => { if (bar) bar.textContent = `${Math.round(p * 100)}%`; });
-    const f = await makeFont(buffer, entry.name, `${entry.file || entry.name} · ${sizeText(buffer.byteLength)}`);
-    await handleFont(f.font, entry.name, f.sub, f.buffer);
-    try { localStorage.setItem('fontviewer:last-font', entry.path); } catch (e) { /* ignore */ }
-  } catch (err) {
-    setSrc('is-error', `加载失败：${esc(err.message)}`);
-  }
-}
-
-async function useFile(file) {
-  if (!file) return;
-  setSrc('', `正在解析「${esc(file.name)}」…`);
-  try {
-    const f = await readUpload(file);
-    await handleFont(f.font, f.label, f.sub, f.buffer);
-  } catch (err) {
-    setSrc('is-error', `解析失败：${esc(err.message)}`);
-  }
-}
-
 /* ---------- 事件 ---------- */
-
-el.libSelect.addEventListener('change', () => {
-  const entry = findFont(state.libData, el.libSelect.value);
-  if (entry) loadBuiltin(entry);
-});
-
-el.localBtn.addEventListener('click', async () => {
-  const f = await openLocalFontPicker();
-  if (!f) return;
-  setSrc('', `正在解析「${esc(f._zh || f.family)}」…`);
-  try {
-    const res = await readLocalFont(f);
-    await handleFont(res.font, res.label, res.sub, res.buffer);
-  } catch (err) {
-    setSrc('is-error', `解析失败：${esc(err.message)}`);
-  }
-});
-
-el.fileBtn.addEventListener('click', async () => { await useFile(await pickFile()); });
-el.dropZone.addEventListener('click', async () => { await useFile(await pickFile()); });
-
-['dragenter', 'dragover'].forEach((t) => el.dropZone.addEventListener(t, (e) => {
-  e.preventDefault();
-  el.dropZone.classList.add('is-over');
-}));
-['dragleave', 'drop'].forEach((t) => el.dropZone.addEventListener(t, (e) => {
-  e.preventDefault();
-  el.dropZone.classList.remove('is-over');
-}));
-el.dropZone.addEventListener('drop', (e) => {
-  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-  if (file) useFile(file);
-});
-window.addEventListener('dragover', (e) => e.preventDefault());
-window.addEventListener('drop', (e) => {
-  if (el.dropZone.contains(e.target)) return;
-  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-  if (file) useFile(file);
-});
 
 el.copyReportBtn.addEventListener('click', async () => {
   try {
@@ -356,4 +290,4 @@ el.copyMissingBtn.addEventListener('click', async () => {
   } catch (e) { toast('复制失败', true); }
 });
 
-loadLibraryList();
+src.loadLibraryList();

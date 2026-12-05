@@ -8,8 +8,7 @@
  */
 
 import {
-  loadLibrary, fillLibrary, findFont, fetchBuffer, makeFont, openLocalFontPicker, readLocalFont,
-  toast, esc, fmtNum, download, safeName
+  toast, esc, fmtNum, download, safeName, createFontSource
 } from './font-source.js';
 
 const $ = (id) => document.getElementById(id);
@@ -379,8 +378,7 @@ function updateSvgCache(chars, plan, side, inset, cellW, cellH, gap) {
 /* ---------- 载入字体 ---------- */
 
 function setSrc(cls, html) {
-  el.srcState.className = 'src-state' + (cls ? ` ${cls}` : '');
-  el.srcState.innerHTML = html;
+  src.setSrc(cls, html);
 }
 
 function applyFont(f) {
@@ -395,60 +393,27 @@ function applyFont(f) {
   el.text.dispatchEvent(new Event('input'));
 }
 
-async function loadBuiltin(entry) {
-  setSrc('', `正在下载「${esc(entry.name)}」… <span data-progress>0%</span>`);
-  const bar = el.srcState.querySelector('[data-progress]');
-  try {
-    const buffer = await fetchBuffer(entry.path, (p) => { if (bar) bar.textContent = `${Math.round(p * 100)}%`; });
-    const f = await makeFont(buffer, entry.name, `${entry.file || entry.name}`);
-    applyFont(f);
-    try { localStorage.setItem('seal:last-font', entry.path); } catch (e) { /* ignore */ }
-  } catch (err) {
-    setSrc('is-error', `加载失败：${esc(err.message)}`);
-  }
-}
-
-function loadLibraryList() {
-  loadLibrary().then((data) => {
-    state.libData = data;
-    // 印稿优先篆书，其次金石甲骨
-    const n = fillLibrary(el.libSelect, data, (f) => f.cat === 'zhuanshu' || f.cat === 'jiagu');
-    el.fontHint.textContent = `${n} 款篆书 / 金石字库可选`;
-    if (!n) { el.libSelect.hidden = true; return; }
-    let want = '';
-    try { want = localStorage.getItem('seal:last-font') || ''; } catch (e) { /* ignore */ }
-    const entry = (want && findFont(data, want))
-      || data.fonts.filter((f) => f.cat === 'zhuanshu' || f.cat === 'jiagu').sort((a, b) => a.size - b.size)[0];
-    if (entry) {
-      el.libSelect.value = entry.path;
-      loadBuiltin(entry);
-    }
-  }).catch(() => {
-    setSrc('is-error', '内置字库清单取不到，可用本机字体');
-  });
-}
+/** 字体来源：印稿只要篆书 / 金石类字库，默认挑体积最小的一款免得白等 */
+const src = createFontSource({
+  srcState: el.srcState,
+  select: el.libSelect,
+  localBtn: el.localBtn,
+  lastKeys: ['seal:last-font'],
+  filter: (f) => f.cat === 'zhuanshu' || f.cat === 'jiagu',
+  subWithSize: false,
+  onLibrary: (data, n) => { el.fontHint.textContent = `${n} 款篆书 / 金石字库可选`; },
+  onLibraryFail: (err, setSrc) => setSrc('is-error', '内置字库清单取不到，可用本机字体'),
+  pickDefault: (data) => data.fonts
+    .filter((f) => f.cat === 'zhuanshu' || f.cat === 'jiagu')
+    .sort((a, b) => a.size - b.size)[0],
+  onFont: applyFont
+});
 
 /* ---------- 事件 ---------- */
 
 el.text.addEventListener('input', () => {
   state.text = el.text.value;
   refreshText();
-});
-
-el.libSelect.addEventListener('change', () => {
-  const entry = findFont(state.libData, el.libSelect.value);
-  if (entry) loadBuiltin(entry);
-});
-
-el.localBtn.addEventListener('click', async () => {
-  const f = await openLocalFontPicker();
-  if (!f) return;
-  setSrc('', `正在解析「${esc(f._zh || f.family)}」…`);
-  try {
-    applyFont(await readLocalFont(f));
-  } catch (err) {
-    setSrc('is-error', `解析失败：${esc(err.message)}`);
-  }
 });
 
 function bindChips(container, key, onPick) {
@@ -508,4 +473,4 @@ el.svgBtn.addEventListener('click', () => {
 
 el.borderRange.disabled = true;
 el.borderRange.style.opacity = 0.45;
-loadLibraryList();
+src.loadLibraryList();

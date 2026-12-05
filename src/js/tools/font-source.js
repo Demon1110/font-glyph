@@ -5,7 +5,7 @@
 
 import { unwrapTtc, readFontMeta } from '../core/fontkit.js';
 import { SITE_ROOT } from '../core/paths.js';
-import { toast as showToast, size } from '../core/dom.js';
+import { toast as showToast, size, escHtml } from '../core/dom.js';
 import { setScrollLock } from '../core/scroll-lock.js';
 
 export const OK_EXT = ['ttf', 'otf', 'woff', 'ttc', 'otc'];
@@ -42,7 +42,7 @@ export function fillLibrary(select, data, filter) {
   select.innerHTML =
     '<option value="">从内置字体库选一款…</option>' +
     cats.map((c) => `<optgroup label="${c.label}（${c.fonts.length}）">${c.fonts
-      .map((f) => `<option value="${esc(f.path)}">${esc(f.name)} · ${fmtNum(f.chars)} 字</option>`)
+      .map((f) => `<option value="${escHtml(f.path)}">${escHtml(f.name)} · ${fmtNum(f.chars)} 字</option>`)
       .join('')}</optgroup>`).join('');
   select.hidden = false;
   return total;
@@ -217,9 +217,9 @@ export function openLocalFontPicker() {
       countEl.textContent = `共 ${fmtNum(all.length)} 个字体${rows.length < all.length ? ` · 当前列出 ${fmtNum(rows.length)} 个` : ''}`;
       listEl.innerHTML = rows.map((f) =>
         `<button class="local-item" data-i="${all.indexOf(f)}" type="button">
-          <span class="lf-name">${esc(f._zh || f.family)}</span>
-          <span class="lf-style">${esc(f.family)} · ${esc(f.style || 'Regular')}</span>
-          <span class="lf-ps">${esc(f.postscriptName)}</span>
+          <span class="lf-name">${escHtml(f._zh || f.family)}</span>
+          <span class="lf-style">${escHtml(f.family)} · ${escHtml(f.style || 'Regular')}</span>
+          <span class="lf-ps">${escHtml(f.postscriptName)}</span>
         </button>`).join('') || '<div class="lf-empty">没有匹配的字体</div>';
     };
 
@@ -251,6 +251,146 @@ export function openLocalFontPicker() {
   });
 
   return pickerPromise;
+}
+
+/* ---------- 字体来源装配（体检 / 子集 / 印稿三页共用） ---------- */
+
+/**
+ * 把「内置字库下拉 + 本机字体 + 拖入文件」这一套接起来。
+ *
+ * 三个工具页原来的写法几乎逐行相同，只有几处不一样，都做成选项：
+ *   lastKeys      记住上次用的字体（读第一个命中的，写回第一个）
+ *   filter        内置库里哪些字体能选（印稿只要篆书 / 金石）
+ *   subWithSize   副标题要不要带体积（印稿的副标题只放文件名）
+ *   pickDefault   没记住上次的选择时，默认挑哪一款
+ *   onLibrary     清单到位后想补点自家文案（拿得到数量）
+ *   onLibraryFail 清单取不到时怎么提示
+ *   onFont        最终拿到字体，交给各页自己的 applyFont
+ */
+export function createFontSource({
+  srcState, select, localBtn, fileBtn, dropZone,
+  lastKeys = ['fontviewer:last-font'],
+  filter,
+  subWithSize = true,
+  pickDefault,
+  onLibrary,
+  onLibraryFail,
+  onFont
+}) {
+  let libData = null;
+
+  const setSrc = (cls, html) => {
+    srcState.className = 'src-state' + (cls ? ` ${cls}` : '');
+    srcState.innerHTML = html;
+  };
+
+  const readLast = () => {
+    for (const key of lastKeys) {
+      try {
+        const v = localStorage.getItem(key);
+        if (v) return v;
+      } catch (e) { /* 隐私模式下读不到就算了 */ }
+    }
+    return '';
+  };
+
+  const saveLast = (path) => {
+    try { localStorage.setItem(lastKeys[0], path); } catch (e) { /* ignore */ }
+  };
+
+  async function loadBuiltin(entry) {
+    setSrc('', `正在下载「${escHtml(entry.name)}」… <span data-progress>0%</span>`);
+    const bar = srcState.querySelector('[data-progress]');
+    try {
+      const buffer = await fetchBuffer(entry.path, (p) => { if (bar) bar.textContent = `${Math.round(p * 100)}%`; });
+      const meta = subWithSize
+        ? `${entry.file || entry.name} · ${size(buffer.byteLength)}`
+        : `${entry.file || entry.name}`;
+      onFont(await makeFont(buffer, entry.name, meta));
+      saveLast(entry.path);
+    } catch (err) {
+      setSrc('is-error', `加载失败：${escHtml(err.message)}`);
+    }
+  }
+
+  async function useFile(file) {
+    if (!file) return;
+    setSrc('', `正在解析「${escHtml(file.name)}」…`);
+    try {
+      onFont(await readUpload(file));
+    } catch (err) {
+      setSrc('is-error', `解析失败：${escHtml(err.message)}`);
+    }
+  }
+
+  function loadLibraryList() {
+    loadLibrary().then((data) => {
+      libData = data;
+      const n = fillLibrary(select, data, filter);
+      if (onLibrary) onLibrary(data, n, setSrc);
+      if (!n) return;
+      const want = readLast();
+      const entry = (want && findFont(data, want)) || (pickDefault ? pickDefault(data) : null);
+      if (entry) {
+        select.value = entry.path;
+        loadBuiltin(entry);
+      }
+    }).catch((err) => {
+      if (onLibraryFail) onLibraryFail(err, setSrc);
+      else select.hidden = true;
+    });
+  }
+
+  select.addEventListener('change', () => {
+    const entry = findFont(libData, select.value);
+    if (entry) loadBuiltin(entry);
+  });
+
+  if (localBtn) {
+    localBtn.addEventListener('click', async () => {
+      const f = await openLocalFontPicker();
+      if (!f) return;
+      setSrc('', `正在解析「${escHtml(f._zh || f.family)}」…`);
+      try {
+        onFont(await readLocalFont(f));
+      } catch (err) {
+        setSrc('is-error', `解析失败：${escHtml(err.message)}`);
+      }
+    });
+  }
+
+  if (fileBtn) fileBtn.addEventListener('click', async () => { await useFile(await pickFile()); });
+
+  if (dropZone) {
+    dropZone.addEventListener('click', async () => { await useFile(await pickFile()); });
+    ['dragenter', 'dragover'].forEach((t) => dropZone.addEventListener(t, (e) => {
+      e.preventDefault();
+      dropZone.classList.add('is-over');
+    }));
+    ['dragleave', 'drop'].forEach((t) => dropZone.addEventListener(t, (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('is-over');
+    }));
+    dropZone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) useFile(file);
+    });
+    // 整页拖拽也能接：拖到页面别处松手，一样当成给这个工具选字体
+    window.addEventListener('dragover', (e) => e.preventDefault());
+    window.addEventListener('drop', (e) => {
+      if (dropZone.contains(e.target)) return;
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) useFile(file);
+    });
+  }
+
+  return {
+    setSrc,
+    loadBuiltin,
+    useFile,
+    loadLibraryList,
+    get libData() { return libData; }
+  };
 }
 
 /* ---------- 小工具 ----------

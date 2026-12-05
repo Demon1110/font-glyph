@@ -6,9 +6,8 @@
  */
 
 import {
-  loadLibrary, fillLibrary, findFont, fetchBuffer, makeFont, readUpload, pickFile,
-  openLocalFontPicker, readLocalFont, toast, fmtNum, sizeText, esc, download, safeName,
-  gb2312Chars, gb2312Symbols
+  toast, fmtNum, sizeText, esc, download, safeName,
+  gb2312Chars, gb2312Symbols, createFontSource
 } from './font-source.js';
 import { buildSubset } from './subset-build.js';
 
@@ -100,8 +99,7 @@ function currentCps() {
 /* ---------- 界面状态 ---------- */
 
 function setSrc(cls, html) {
-  el.srcState.className = 'src-state' + (cls ? ` ${cls}` : '');
-  el.srcState.innerHTML = html;
+  src.setSrc(cls, html);
 }
 
 function invalidateOut() {
@@ -134,46 +132,16 @@ function applyFont(f) {
 
 /* ---------- 载入字体 ---------- */
 
-function loadLibraryList() {
-  loadLibrary().then((data) => {
-    state.libData = data;
-    const n = fillLibrary(el.libSelect, data);
-    if (!n) return;
-    // 记住上次用过的字体，跨页面（查看器 / 字帖 / 工具页）共用
-    let want = '';
-    try { want = localStorage.getItem('fontviewer:last-font') || localStorage.getItem('copybook:last-font') || ''; } catch (e) { /* ignore */ }
-    const entry = want ? findFont(data, want) : null;
-    if (entry) {
-      el.libSelect.value = entry.path;
-      loadBuiltin(entry);
-    }
-  }).catch(() => {
-    el.libSelect.hidden = true;
-  });
-}
-
-async function loadBuiltin(entry) {
-  setSrc('', `<span>正在下载「${esc(entry.name)}」… <span data-progress>0%</span></span>`);
-  const bar = el.srcState.querySelector('[data-progress]');
-  try {
-    const buffer = await fetchBuffer(entry.path, (r) => { if (bar) bar.textContent = `${Math.round(r * 100)}%`; });
-    const f = await makeFont(buffer, entry.name, `${entry.file || entry.name} · ${sizeText(buffer.byteLength)}`);
-    applyFont(f);
-    try { localStorage.setItem('fontviewer:last-font', entry.path); } catch (e) { /* ignore */ }
-  } catch (err) {
-    setSrc('is-error', `加载失败：${esc(err.message)}`);
-  }
-}
-
-async function useFile(file) {
-  if (!file) return;
-  setSrc('', `正在解析「${esc(file.name)}」…`);
-  try {
-    applyFont(await readUpload(file));
-  } catch (err) {
-    setSrc('is-error', `解析失败：${esc(err.message)}`);
-  }
-}
+/** 字体来源交给 font-source 装配；本页与查看器、字帖共用「上次用过的字体」 */
+const src = createFontSource({
+  srcState: el.srcState,
+  select: el.libSelect,
+  localBtn: el.localBtn,
+  fileBtn: el.fileBtn,
+  dropZone: el.dropZone,
+  lastKeys: ['fontviewer:last-font', 'copybook:last-font'],
+  onFont: applyFont
+});
 
 /* ---------- 统计 ---------- */
 
@@ -264,50 +232,6 @@ function build() {
 
 /* ---------- 事件 ---------- */
 
-el.libSelect.addEventListener('change', () => {
-  const entry = findFont(state.libData, el.libSelect.value);
-  if (entry) loadBuiltin(entry);
-});
-
-el.localBtn.addEventListener('click', async () => {
-  const f = await openLocalFontPicker();
-  if (!f) return;
-  setSrc('', `正在解析「${esc(f._zh || f.family)}」…`);
-  try {
-    applyFont(await readLocalFont(f));
-  } catch (err) {
-    setSrc('is-error', `解析失败：${esc(err.message)}`);
-  }
-});
-
-el.fileBtn.addEventListener('click', async () => {
-  await useFile(await pickFile());
-});
-
-el.dropZone.addEventListener('click', async () => {
-  await useFile(await pickFile());
-});
-
-['dragenter', 'dragover'].forEach((t) => el.dropZone.addEventListener(t, (e) => {
-  e.preventDefault();
-  el.dropZone.classList.add('is-over');
-}));
-['dragleave', 'drop'].forEach((t) => el.dropZone.addEventListener(t, (e) => {
-  e.preventDefault();
-  el.dropZone.classList.remove('is-over');
-}));
-el.dropZone.addEventListener('drop', (e) => {
-  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-  if (file) useFile(file);
-});
-// 整页拖拽也能接
-window.addEventListener('dragover', (e) => e.preventDefault());
-window.addEventListener('drop', (e) => {
-  if (el.dropZone.contains(e.target)) return;
-  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-  if (file) useFile(file);
-});
-
 let timer = 0;
 el.text.addEventListener('input', () => {
   clearTimeout(timer);
@@ -361,5 +285,5 @@ el.copyListBtn.addEventListener('click', async () => {
   }
 });
 
-loadLibraryList();
+src.loadLibraryList();
 refreshStats();
