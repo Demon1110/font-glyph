@@ -31,6 +31,8 @@ export const DEFAULTS = {
   linesPerPage: 0, // 0 = 按纸张自动
   pageNum: true,
   bg: '#fbf7ec',
+  // 打印 / 导出用的出图精度（dpi）。预览固定 2 倍位图，只有出图前才按这个值重绘
+  printDpi: 300,
   // 字与拼音
   font: 'KaiTi, "楷体", "STKaiti", "AR PL UKai CN", "Noto Serif SC", serif',
   pinyinFont: 'sans',

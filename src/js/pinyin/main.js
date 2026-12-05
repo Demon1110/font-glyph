@@ -15,7 +15,7 @@ import {
 const KEY_CFG = 'pinyin-layout:cfg';
 const KEY_TEXT = 'pinyin-layout:text';
 const K_SCREEN = 2; // 预览：每排版像素 2 位图像素（约 192 dpi）
-const K_PRINT = 300 / 96; // 打印：300 dpi
+const PRINT_DPI = 300; // 出图精度的兜底值，实际取 cfg.printDpi
 
 const SAMPLE = `# 太上老君说常清静妙经
 
@@ -543,17 +543,30 @@ class PinyinMaker {
 
   async print() {
     if (!this._layout) return;
-    this.k = K_PRINT;
+    this.k = this.printK();
     this.redraw();
-    // 等 300 dpi 的位图真正上屏再触发打印，否则部分浏览器会拿到重绘前的帧
+    // 等这一版位图真正上屏再触发打印，否则部分浏览器会拿到重绘前的帧
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     window.print();
   }
 
-  exportHtml() {
+  /** 出图倍率：每排版像素（96dpi）对应几个位图像素 */
+  printK() {
+    const dpi = Number(this.cfg.printDpi) || PRINT_DPI;
+    return Math.min(8, Math.max(1, dpi / 96));
+  }
+
+  async exportHtml() {
     if (!this._layout) return;
     const [W, H] = this._layout.pageMm;
+    // 先按出图精度重画一遍，导出的 PNG 才不是屏幕预览那张 2 倍图
+    const back = this.k;
+    this.k = this.printK();
+    this.redraw();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const imgs = this.canvases.map((c) => c.toDataURL('image/png'));
+    this.k = back;
+    this.redraw();
     const pages = imgs
       .map((src) => `<div class="pg"><img src="${src}" alt=""></div>`)
       .join('');
@@ -575,6 +588,7 @@ html,body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-
 
 function readValue(el) {
   if (el.type === 'checkbox') return el.checked;
+  if (el.dataset.num != null) return Number(el.value);
   if (el.type === 'number' || el.type === 'range') return Number(el.value);
   return el.value;
 }

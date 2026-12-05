@@ -122,6 +122,17 @@
           <input type="color" data-set="bg">
           <label class="py-check"><input type="checkbox" data-set="pageNum">显示页码</label>
         </div>
+        <div class="py-field">
+          <label>出图精度</label>
+          <select data-set="printDpi" data-num>
+            <option value="150">150 dpi · 草稿</option>
+            <option value="200">200 dpi</option>
+            <option value="300">300 dpi · 常规印刷</option>
+            <option value="400">400 dpi</option>
+            <option value="600">600 dpi · 精细，慢</option>
+          </select>
+        </div>
+        <div class="py-hint">预览一律是 2 倍位图（约 192 dpi），只有点打印或导出 HTML 时才按这个精度重画一遍；越高越清晰，但 600 dpi 的 A4 每页约 5000 × 7000 像素，页数多时导出会明显变慢。</div>
       </section>
 
       <!-- 字与拼音 -->
