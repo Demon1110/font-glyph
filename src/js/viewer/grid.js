@@ -363,9 +363,18 @@ export function installGrid(FontViewer) {
     const y = (size + fontSize * 0.76) / 2;
 
     try {
-      const path = glyph.getPath(x, y, fontSize);
-      path.fill = '#20242e';
-      path.draw(ctx);
+      // 同一个字形会被反复画（滚动重绘、切视图、导出、形近字、详情），
+      // 轮廓图元只和字形有关、和落笔位置无关，算一次就够，位置交给 ctx 变换
+      const path = this._glyphPath(glyph);
+      if (!path) throw new Error('glyph path');
+      ctx.save();
+      try {
+        ctx.translate(x, y);
+        ctx.scale(fontSize, fontSize);
+        path.draw(ctx);
+      } finally {
+        ctx.restore();
+      }
     } catch (err) {
       ctx.restore();
       return false;
@@ -373,6 +382,25 @@ export function installGrid(FontViewer) {
 
     ctx.restore();
     return true;
+  }
+
+  /** 单位字形轮廓（em 尺度、原点在基线左侧 0），带数量上限，换字体时整表作废 */
+  _glyphPath(glyph) {
+    let cache = this._pathCache;
+    if (!cache) cache = this._pathCache = new Map();
+    const key = glyph.index;
+    let path = cache.get(key);
+    if (path) return path;
+    try {
+      path = glyph.getPath(0, 0, 1);
+    } catch (err) {
+      return null;
+    }
+    path.fill = '#20242e';
+    // 4 万个字形全缓存太占内存，画满一屏再多也够用了，满了直接清空重来
+    if (cache.size > 4096) cache.clear();
+    cache.set(key, path);
+    return path;
   }
 
   }

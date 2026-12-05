@@ -7,6 +7,19 @@
 
 import { mergeMethods } from './mixin.js';
 
+/** 16 位汉明重量查表：整站只建一次，和字体无关 */
+let POP16_TABLE = null;
+
+function popcount16() {
+  if (POP16_TABLE) return POP16_TABLE;
+  const p8 = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p8[i] = (i & 1) + p8[i >> 1];
+  const t = new Uint8Array(65536);
+  for (let i = 0; i < 65536; i++) t[i] = p8[i & 255] + p8[i >> 8];
+  POP16_TABLE = t;
+  return t;
+}
+
 export function installSimilar(FontViewer) {
   class SimilarMethods {
   /* ================= 形近字检测 =================
@@ -61,21 +74,18 @@ export function installSimilar(FontViewer) {
     return hash;
   }
 
-  _popcount8() {
-    if (!this._POP8) {
-      this._POP8 = new Uint8Array(256);
-      for (let i = 0; i < 256; i++) {
-        this._POP8[i] = (i & 1) + this._POP8[i >> 1];
-      }
-    }
-    return this._POP8;
-  }
-
   async _detectSimilar() {
     if (!this.font) return;
     if (this._simRunning) {
       this.similarModal.hidden = false;
       this._syncBodyScroll();
+      return;
+    }
+    this.similarModal.hidden = false;
+    this._syncBodyScroll();
+    // 同一个字体已经算过：指纹和比对都省掉，直接重画上次的结果
+    if (this._simResult) {
+      this._paintSimilar(this._simResult);
       return;
     }
     this._simRunning = true;
@@ -146,12 +156,7 @@ export function installSimilar(FontViewer) {
     // 按墨量排序：墨量差超 30 的对根本不可能相似，排序后扫一个滑动窗口就够
     const byInk = Array.from({ length: n }, (_, i) => i).sort((a, b) => ink[a] - ink[b]);
 
-    const POP16 = (() => {
-      const p8 = this._popcount8();
-      const t = new Uint8Array(65536);
-      for (let i = 0; i < 65536; i++) t[i] = p8[i & 255] + p8[i >> 8];
-      return t;
-    })();
+    const POP16 = popcount16();
 
     let pairs = 0;
     await new Promise((resolve) => {
@@ -190,6 +195,15 @@ export function installSimilar(FontViewer) {
       step();
     });
 
+    // 中途换了字体：这批指纹属于旧字体，结果直接丢掉，别写进新字体的缓存
+    if (token !== this._simToken) {
+      this._simRunning = false;
+      this.similarBtn.disabled = false;
+      this.similarBtn.textContent = '形近字检测';
+      this.similarSub.textContent = '字体已切换，重新点一次「形近字检测」。';
+      return;
+    }
+
     // 互为最近邻才收：单向的「A 觉得像 B」多半只是同偏旁
     const picked = [];
     const cpOf = (gid) => (this.glyphToCodepoints.get(gid) || [])[0];
@@ -206,6 +220,17 @@ export function installSimilar(FontViewer) {
     const rank = (p) => (p.same ? 2 : p.d === 0 ? 1 : 0);
     picked.sort((x, y) => (rank(x) - rank(y)) || (x.d - y.d));
 
+    this._simResult = { picked, gidList, total, pairs };
+    this._paintSimilar(this._simResult);
+
+    this._simRunning = false;
+    this.similarBtn.disabled = false;
+    this.similarBtn.textContent = '形近字检测';
+  }
+
+  /** 把结果画出来；检测本身只跑一次，再次打开同一个字体直接走这里 */
+  _paintSimilar({ picked, gidList, total, pairs }) {
+    const BITS = 576;
     const repeats = picked.filter((p) => p.same).length;
     const twins = picked.filter((p) => !p.same && p.d === 0).length;
     this.similarSub.innerHTML = total > 0
@@ -218,68 +243,66 @@ export function installSimilar(FontViewer) {
 
     if (!picked.length) {
       this.similarList.innerHTML = '<div class="sec-empty">没有发现形近字形，说明这款字体每个字的轮廓都挺独立。</div>';
-    } else {
-      const dpr = this._dpr();
-      picked.slice(0, 40).forEach((pair, gi) => {
-        const box = document.createElement('div');
-        box.className = 'similar-group';
-        const head = document.createElement('div');
-        head.className = 'similar-group-head';
-        const sim = ((1 - pair.d / BITS) * 100).toFixed(1);
-        head.innerHTML = `<span>第 ${gi + 1} 对</span><span class="pct">${
-          pair.same ? '同字重复' : pair.d === 0 ? '完全同形' : `相似 ${sim}%`
-        }</span>`;
-        const items = document.createElement('div');
-        items.className = 'similar-items';
-
-        [pair.a, pair.b].forEach((k) => {
-          const gid = gidList[k];
-          const cps = this.glyphToCodepoints.get(gid) || [];
-          const item = document.createElement('button');
-          item.type = 'button';
-          item.className = 'sim-item';
-          item.title = cps.map((cp) => `U+${this._hex(cp)}`).join(' / ');
-
-          const size = 52;
-          const cv = document.createElement('canvas');
-          cv.width = size * dpr;
-          cv.height = size * dpr;
-          cv.style.width = size + 'px';
-          cv.style.height = size + 'px';
-          this._paintGlyph(this.font.glyphs.get(gid), cv.getContext('2d'), size, dpr, false);
-
-          const cap = document.createElement('span');
-          cap.className = 'c';
-          cap.textContent = cps.length ? String.fromCodePoint(cps[0]) : '—';
-          const code = document.createElement('span');
-          code.className = 'cp';
-          code.textContent = cps.length ? `U+${this._hex(cps[0])}` : '';
-          item.appendChild(cv);
-          item.appendChild(cap);
-          item.appendChild(code);
-          item.addEventListener('click', () => {
-            if (!cps.length) return;
-            // 详情直接叠在「形近字」弹窗之上：不关列表、不动主网格，关掉详情还能接着看下一对
-            this.openDetail(cps[0]);
-          });
-          items.appendChild(item);
-          if (k === pair.a) {
-            const arrow = document.createElement('span');
-            arrow.className = 'sim-arrow';
-            arrow.textContent = '↔';
-            items.appendChild(arrow);
-          }
-        });
-
-        box.appendChild(head);
-        box.appendChild(items);
-        this.similarList.appendChild(box);
-      });
+      return;
     }
 
-    this._simRunning = false;
-    this.similarBtn.disabled = false;
-    this.similarBtn.textContent = '形近字检测';
+    this.similarList.innerHTML = '';
+    const dpr = this._dpr();
+    picked.slice(0, 40).forEach((pair, gi) => {
+      const box = document.createElement('div');
+      box.className = 'similar-group';
+      const head = document.createElement('div');
+      head.className = 'similar-group-head';
+      const sim = ((1 - pair.d / BITS) * 100).toFixed(1);
+      head.innerHTML = `<span>第 ${gi + 1} 对</span><span class="pct">${
+        pair.same ? '同字重复' : pair.d === 0 ? '完全同形' : `相似 ${sim}%`
+      }</span>`;
+      const items = document.createElement('div');
+      items.className = 'similar-items';
+
+      [pair.a, pair.b].forEach((k) => {
+        const gid = gidList[k];
+        const cps = this.glyphToCodepoints.get(gid) || [];
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'sim-item';
+        item.title = cps.map((cp) => `U+${this._hex(cp)}`).join(' / ');
+
+        const size = 52;
+        const cv = document.createElement('canvas');
+        cv.width = size * dpr;
+        cv.height = size * dpr;
+        cv.style.width = size + 'px';
+        cv.style.height = size + 'px';
+        this._paintGlyph(this.font.glyphs.get(gid), cv.getContext('2d'), size, dpr, false);
+
+        const cap = document.createElement('span');
+        cap.className = 'c';
+        cap.textContent = cps.length ? String.fromCodePoint(cps[0]) : '—';
+        const code = document.createElement('span');
+        code.className = 'cp';
+        code.textContent = cps.length ? `U+${this._hex(cps[0])}` : '';
+        item.appendChild(cv);
+        item.appendChild(cap);
+        item.appendChild(code);
+        item.addEventListener('click', () => {
+          if (!cps.length) return;
+          // 详情直接叠在「形近字」弹窗之上：不关列表、不动主网格，关掉详情还能接着看下一对
+          this.openDetail(cps[0]);
+        });
+        items.appendChild(item);
+        if (k === pair.a) {
+          const arrow = document.createElement('span');
+          arrow.className = 'sim-arrow';
+          arrow.textContent = '↔';
+          items.appendChild(arrow);
+        }
+      });
+
+      box.appendChild(head);
+      box.appendChild(items);
+      this.similarList.appendChild(box);
+    });
   }
 
   /** 选中并滚到某个码点（深链、拼音、形近字共用） */

@@ -101,6 +101,12 @@ class FontViewer {
     this.selected = new Map();          // 勾选的码点，插入顺序即导出顺序
     this._simRunning = false;
     this._hashCache = new Map();
+    // 派生结果缓存，换字体时统一失效（见 _applyFont）
+    this._filterCache = null;           // 筛选后的列表
+    this._countsCache = null;           // 各分类数量
+    this._tokenCache = null;            // 解析过的查询串
+    this._pathCache = null;             // 字形轮廓路径
+    this._pinyinVersion = 0;            // 拼音结果换一次 +1，给筛选键用
 
     // 深链：?font=…&char=…&view=glyph
     this._linkFont = null;
@@ -346,7 +352,11 @@ class FontViewer {
       });
     }
     if (this.localFontSearch) {
-      this.localFontSearch.addEventListener('input', () => this._renderLocalFonts());
+      // 400 多个字体每敲一个键就整表重排一次太浪费，等手停下来再算
+      this.localFontSearch.addEventListener('input', () => {
+        clearTimeout(this._localSearchTimer);
+        this._localSearchTimer = setTimeout(() => this._renderLocalFonts(), 120);
+      });
     }
     if (this.localFontFilters) {
       this.localFontFilters.addEventListener('click', (e) => {
@@ -642,9 +652,18 @@ class FontViewer {
 
   /** 中文字体判定：OS/2 里声明了 CJK 统一表意区，或者名字本身是中文 */
   _isCjkFont(f) {
-    if (f._meta && f._meta.cjk) return true;
-    const text = `${this._localDisplayName(f)} ${f.family || ''}`;
-    return /[\u3400-\u9FFF]/.test(text);
+    return this._localDerived(f).cjk;
+  }
+
+  /** 本机字体的派生字段（可搜文本、是否中文）：名字要读表才知道，算一次缓存住 */
+  _localDerived(f) {
+    const d = f._d;
+    if (d && d.meta === f._meta) return d;
+    const name = this._localDisplayName(f);
+    const hay = `${name} ${this._localSubName(f)} ${f.family || ''} ${f.fullName || ''} ${f.postscriptName || ''} ${f.style || ''}`.toLowerCase();
+    const cjk = !!(f._meta && f._meta.cjk) || /[\u3400-\u9FFF]/.test(`${name} ${f.family || ''}`);
+    f._d = { meta: f._meta, hay, cjk };
+    return f._d;
   }
 
   _renderLocalFonts() {
@@ -652,11 +671,10 @@ class FontViewer {
     const q = (this.localFontSearch.value || '').trim().toLowerCase();
     const f2 = this._localFilter;
 
-    const cnCount = all.filter((f) => this._isCjkFont(f)).length;
-    const passType = (f) => f2 === 'all' || (f2 === 'cn' ? this._isCjkFont(f) : !this._isCjkFont(f));
-    const typed = all.filter(passType);
-    const hay = (f) => `${this._localDisplayName(f)} ${this._localSubName(f)} ${f.family || ''} ${f.fullName || ''} ${f.postscriptName || ''} ${f.style || ''}`.toLowerCase();
-    const hit = q ? typed.filter((f) => hay(f).includes(q)) : typed;
+    const cnCount = all.reduce((n, f) => n + (this._isCjkFont(f) ? 1 : 0), 0);
+    const passType = (f) => f2 === 'all' || (f2 === 'cn') === this._isCjkFont(f);
+    const typed = f2 === 'all' ? all : all.filter(passType);
+    const hit = q ? typed.filter((f) => this._localDerived(f).hay.includes(q)) : typed.slice();
 
     // 带中文名之后再按中文名排，没解析出中文名的先按英文名
     hit.sort((a, b) => this._localDisplayName(a).localeCompare(this._localDisplayName(b), 'zh-Hans-CN')
@@ -803,6 +821,13 @@ class FontViewer {
     this._entriesCache = null;
     this._blankCache = new Map();
     this._hashCache = new Map();
+    this._filterCache = null;
+    this._countsCache = null;
+    this._tokenCache = null;
+    this._pathCache = null;
+    this._pinyinVersion = 0;
+    this._simResult = null;
+    this._simToken = (this._simToken || 0) + 1;   // 让还在跑的形近字检测自己收手
     this._scan = null;
     this.hideBlank = false;
     this._syncHideBlank();
@@ -815,9 +840,14 @@ class FontViewer {
     this.fontLabel = meta.label || '';
     this.fileName = meta.fileName;
     this.fileSize = meta.fileSize;
-    this.allCodePoints = Object.keys(font.tables.cmap.glyphIndexMap || {})
-      .map(Number)
-      .sort((a, b) => a - b);
+    this.allCodePoints = (() => {
+      // 码点本来就是整数：直接收数字再排序，不要先生成 4 万个字符串键再转回来
+      const map = (font.tables.cmap && font.tables.cmap.glyphIndexMap) || {};
+      const cps = [];
+      for (const key in map) cps.push(Number(key));
+      cps.sort((a, b) => a - b);
+      return cps;
+    })();
 
     if (!this.allCodePoints.length) {
       this.font = null;
@@ -1013,6 +1043,8 @@ class FontViewer {
 
   /** 去掉变体后缀，得到「同一字」的基名：uni4E00.v06 -> uni4E00 */
   _baseName(name) {
+    // 绝大多数（几万个）字形名本来就没有后缀，先挡住，省掉三次正则
+    if (name.indexOf('.') < 0) return name;
     let base = name;
     for (let i = 0; i < 3; i++) {
       const next = base.replace(/\.(v\d+|alt\d*|var\d*|sc|tc|ss\d+)$/i, '');
@@ -1317,20 +1349,36 @@ class FontViewer {
     });
   }
 
+  /** 各分类在当前视图下的数量：一次遍历数完三档，顺带按视图缓存 */
+  _counts() {
+    const key = this.viewMode;
+    if (this._countsCache && this._countsCache.key === key) return this._countsCache.n;
+
+    const n = { all: 0, cjk: 0, latin: 0, symbol: 0 };
+    if (this.viewMode === 'glyph') {
+      n.all = this.glyphToCodepoints.size;
+      for (const cps of this.glyphToCodepoints.values()) {
+        const cp = cps[0];
+        if (this._isCJK(cp)) n.cjk++;
+        else if (this._isLatin(cp)) n.latin++;
+        else n.symbol++;
+      }
+    } else {
+      n.all = this.allCodePoints.length;
+      for (const cp of this.allCodePoints) {
+        if (this._isCJK(cp)) n.cjk++;
+        else if (this._isLatin(cp)) n.latin++;
+        else n.symbol++;
+      }
+    }
+    this._countsCache = { key, n };
+    return n;
+  }
+
   /** 各分类在当前视图下的数量 */
   _countFor(category) {
-    if (category === 'all') {
-      return this.viewMode === 'glyph' ? this.glyphToCodepoints.size : this.allCodePoints.length;
-    }
-    const test = this._testOf(category);
-    if (this.viewMode === 'glyph') {
-      let n = 0;
-      for (const cps of this.glyphToCodepoints.values()) {
-        if (test(cps[0])) n++;
-      }
-      return n;
-    }
-    return this.allCodePoints.filter((cp) => test(cp)).length;
+    const n = this._counts();
+    return n[category] === undefined ? n.all : n[category];
   }
 
   _testOf(category) {
@@ -1468,6 +1516,7 @@ class FontViewer {
   _clearPinyin(silent) {
     const had = !!this.pinyinCps;
     this.pinyinCps = null;
+    this._pinyinVersion = (this._pinyinVersion || 0) + 1;
     this._pyToken = (this._pyToken || 0) + 1;
     if (this.pinyinPanel) this.pinyinPanel.hidden = true;
     if (had && !silent) this.renderGrid();
@@ -1484,6 +1533,7 @@ class FontViewer {
 
     if (!index) {
       this.pinyinCps = null;
+      this._pinyinVersion = (this._pinyinVersion || 0) + 1;
       this.pinyinHead.innerHTML = '拼音索引没有加载成功，先按字符或码点搜索吧。';
       this.pinyinChars.innerHTML = '';
       this.renderGrid();
@@ -1514,6 +1564,7 @@ class FontViewer {
     });
 
     this.pinyinCps = new Set(cps);
+    this._pinyinVersion = (this._pinyinVersion || 0) + 1;
 
     const exactN = String(index[syl] || '').length;
     this.pinyinHead.innerHTML =
@@ -1570,6 +1621,11 @@ class FontViewer {
   }
 
   _filteredEntries() {
+    // 筛选条件没变就直接复用上一份：网格重绘、导出清单、生成子集都会来问，
+    // 4 万条上每问一次就要过三遍 filter，不能再重算
+    const key = this._filterKey();
+    if (this._filterCache && this._filterCache.key === key) return this._filterCache.list;
+
     let list = this._entries();
     if (this.pinyinCps) {
       const set = this.pinyinCps;
@@ -1587,14 +1643,35 @@ class FontViewer {
     }
     // 拼音模式下 query 是音节而不是字符，别再拿它去比对码点
     if (this.query && !this.pinyinCps) {
-      const tokens = this._parseTokens(this.query);
-      if (tokens.length) {
+      const tokens = this._filterTokens();
+      if (tokens.size) {
         list = list.filter((e) =>
-          e.type === 'cp' ? tokens.includes(e.cp) : e.cps.some((cp) => tokens.includes(cp))
+          e.type === 'cp' ? tokens.has(e.cp) : e.cps.some((cp) => tokens.has(cp))
         );
       }
     }
+    this._filterCache = { key, list };
     return list;
+  }
+
+  /** 影响筛选结果的全部输入，任一变化都要重算 */
+  _filterKey() {
+    return [
+      this.viewMode,
+      this.hideBlank ? 1 : 0,
+      this.category,
+      this.pinyinCps ? `p${this._pinyinVersion || 0}` : '',
+      this.pinyinCps ? '' : this.query
+    ].join('|');
+  }
+
+  /** 解析过的查询串按原样缓存：Set 供过滤用，逐条 includes 换成了 O(1) */
+  _filterTokens() {
+    const q = this.query || '';
+    if (this._tokenCache && this._tokenCache.q === q) return this._tokenCache.set;
+    const set = new Set(this._parseTokens(q));
+    this._tokenCache = { q, set };
+    return set;
   }
 
   _filteredCodePoints() {

@@ -5,7 +5,7 @@
 
 import { unwrapTtc, readFontMeta } from '../core/fontkit.js';
 import { SITE_ROOT } from '../core/paths.js';
-import { toast as showToast } from '../core/dom.js';
+import { toast as showToast, size } from '../core/dom.js';
 
 export const OK_EXT = ['ttf', 'otf', 'woff', 'ttc', 'otc'];
 
@@ -84,7 +84,12 @@ export async function makeFont(buffer, label, sub) {
   }
   const font = opentype.parse(buf);
   const cmap = font.tables.cmap && font.tables.cmap.glyphIndexMap;
-  if (!cmap || !Object.keys(cmap).length) throw new Error('这个字体没有字符映射表（cmap 为空）');
+  // 只想知道「有没有」，for...in 遇到第一个键就停，不必先铺一张键数组
+  let hasChar = false;
+  if (cmap && typeof cmap === 'object') {
+    for (const key in cmap) { void key; hasChar = true; break; }
+  }
+  if (!hasChar) throw new Error('这个字体没有字符映射表（cmap 为空）');
   return { font, buffer: buf, label: label || '未命名字体', sub: sub || '', note };
 }
 
@@ -104,7 +109,7 @@ export async function readUpload(file) {
     throw new Error(ext === 'woff2' ? 'WOFF2 需要 brotli 解压，请先另存为 ttf / otf / woff' : `不支持 .${ext} 文件`);
   }
   const buffer = await file.arrayBuffer();
-  return makeFont(buffer, file.name.replace(/\.[^.]+$/, ''), `${file.name} · ${sizeText(file.size)}`);
+  return makeFont(buffer, file.name.replace(/\.[^.]+$/, ''), `${file.name} · ${size(file.size)}`);
 }
 
 /** 本机字体：先取列表（带中文名），选中后再取 blob 解析 */
@@ -135,7 +140,7 @@ export async function readLocalFont(f) {
   const blob = await f.blob();
   const buffer = await blob.arrayBuffer();
   const label = f._zh || f.family;
-  return makeFont(buffer, label, `${f.family} · ${f.style || 'Regular'} · ${sizeText(buffer.byteLength)}`);
+  return makeFont(buffer, label, `${f.family} · ${f.style || 'Regular'} · ${size(buffer.byteLength)}`);
 }
 
 /* ---------- 本机字体选择弹窗（三个页面共用） ---------- */
