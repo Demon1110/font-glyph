@@ -1146,8 +1146,8 @@
 
 .det-row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 46px;
-  gap: 4px 10px;
+  grid-template-columns: 48px minmax(0, 1fr) 44px 10px;
+  gap: 4px 8px;
   align-items: center;
   padding: 6px 8px;
   border: 1px solid transparent;
@@ -1156,11 +1156,21 @@
   color: var(--text);
   font: inherit;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
 .det-row:hover { background: #f6f7fb; }
+.det-row:hover .det-go { color: var(--accent); transform: translateX(1px); }
+.det-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .det-row.is-best { background: var(--accent-soft); border-color: #d9ddff; }
+
+.det-go {
+  font-size: 14px;
+  line-height: 1;
+  color: #c7ccd8;
+  transition: color .15s, transform .15s;
+}
 
 .det-thumb {
   width: 48px;
@@ -1197,6 +1207,24 @@
 }
 
 .det-score i { margin-left: 1px; font-size: 10px; font-style: normal; font-weight: 400; }
+
+/* 结论条里的「看真字形」入口 */
+.det-go-link {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: inherit;
+  font-size: 11.5px;
+  text-decoration: none;
+  opacity: .78;
+  transition: opacity .15s, background .15s;
+}
+
+.det-go-link:hover { opacity: 1; background: #fff; }
+
+.det-tip { margin-top: 8px; }
 
 .det-note {
   margin-top: 12px;

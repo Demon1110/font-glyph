@@ -1,0 +1,190 @@
+{
+  "version": 1,
+  "grid": 16,
+  "charset": "gb2312-level1",
+  "cellBytes": 128,
+  "fonts": [
+    {
+      "file": "YaYuanGuYin-1.woff",
+      "name": "雅苑古印体",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "白舟篆書教漢.woff",
+      "name": "白舟篆書教漢",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "金梅印篆九宫空心.woff",
+      "name": "金梅印篆九宫空心",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "AaMeiRenZhuan（JianFan）-2.woff",
+      "name": "Aa 美人篆（简繁）",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "字魂游龙篆书.woff",
+      "name": "字魂游龙篆书",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "方正小篆体.woff",
+      "name": "方正小篆体",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "新唐人简篆体.woff",
+      "name": "新唐人简篆体",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "SanJiXiaoZhuanJian-2.woff",
+      "name": "三极小篆简",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "HanYiWaWaZhuanJian-1.woff",
+      "name": "汉仪娃娃篆简",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "汉仪篆书繁.woff",
+      "name": "汉仪篆书繁",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "WenDaoShuiYunZhuan-2.woff",
+      "name": "问道水云篆",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "YiShanBeiZhuanTi-2.woff",
+      "name": "峄山碑篆体",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "YunZhuanDuRen-Unmerged.woff",
+      "name": "雲篆度人經（未合併）",
+      "cat": "zhuanshu",
+      "catLabel": "篆书"
+    },
+    {
+      "file": "AaCuiZhuXianHe-ShouJinShu-2.woff",
+      "name": "萃竹仙鹤瘦金书",
+      "cat": "kaishu",
+      "catLabel": "楷书"
+    },
+    {
+      "file": "AaSongHuiZongGuoBaoShouJinShu-2.woff",
+      "name": "宋徽宗国宝瘦金书",
+      "cat": "kaishu",
+      "catLabel": "楷书"
+    },
+    {
+      "file": "WangHanZongZhengYanKaiYiZhongDingShanLin-1.woff",
+      "name": "王漢宗正顏楷 · 鐘鼎山林",
+      "cat": "kaishu",
+      "catLabel": "楷书"
+    },
+    {
+      "file": "HengShanMaoBiCaoShu-2.woff",
+      "name": "衡山毛笔草书",
+      "cat": "xingcao",
+      "catLabel": "行草"
+    },
+    {
+      "file": "DaMengLuoShenFu-Regular-2.woff",
+      "name": "大梦洛神赋",
+      "cat": "xingcao",
+      "catLabel": "行草"
+    },
+    {
+      "file": "字小魂沧浪行楷.woff",
+      "name": "字小魂沧浪行楷",
+      "cat": "xingcao",
+      "catLabel": "行草"
+    },
+    {
+      "file": "字小魂丹青行书.woff",
+      "name": "字小魂丹青行书",
+      "cat": "xingcao",
+      "catLabel": "行草"
+    },
+    {
+      "file": "ZhongYingLiHeTieShanYingBiXingKai-1.woff",
+      "name": "中英隶合铁山硬笔行楷",
+      "cat": "xingcao",
+      "catLabel": "行草"
+    },
+    {
+      "file": "GuoFengMuLanXingShuJianTi-2.woff",
+      "name": "国风木兰行书简",
+      "cat": "xingcao",
+      "catLabel": "行草"
+    },
+    {
+      "file": "LiXuKeShuFa-1.woff",
+      "name": "李旭科书法",
+      "cat": "xingcao",
+      "catLabel": "行草"
+    },
+    {
+      "file": "I-Ngaan-2.woff",
+      "name": "I.Ngaan 手写",
+      "cat": "meishu",
+      "catLabel": "美术创意"
+    },
+    {
+      "file": "AaXuanYuanTi-2.woff",
+      "name": "Aa 轩辕体",
+      "cat": "meishu",
+      "catLabel": "美术创意"
+    },
+    {
+      "file": "字魂精灵体.woff",
+      "name": "字魂精灵体",
+      "cat": "meishu",
+      "catLabel": "美术创意"
+    },
+    {
+      "file": "FenPinYinTi-2.woff",
+      "name": "粉拼饮体",
+      "cat": "meishu",
+      "catLabel": "美术创意"
+    },
+    {
+      "file": "No.300-ShangShouGuHuangTi-2.woff",
+      "name": "上古枯皇体",
+      "cat": "meishu",
+      "catLabel": "美术创意"
+    },
+    {
+      "file": "FanMaiXiYangRiGuang-2.woff",
+      "name": "泛麦夕阳日光",
+      "cat": "meishu",
+      "catLabel": "美术创意"
+    },
+    {
+      "file": "PingFangBeiBanChuanDianXianTianZiGeZiTi-2.woff",
+      "name": "平方北半川点线田字格",
+      "cat": "meishu",
+      "catLabel": "美术创意"
+    }
+  ],
+  "count": 3755,
+  "builtAt": "2026-12-06 00:30:21"
+}

@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>字体侦探 · 截图里这个字是什么字体</title>
+  <meta name="description" content="框选截图里的一个字，告诉它这是哪个字，和 30 款书体逐一比字形指纹，给出最像的几款。纯前端完成，图片不上传。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Ccircle cx='14' cy='14' r='6' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M18.5 18.5L25 25' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M11 14h6M14 11v6' stroke='%23fff' stroke-width='1.2' opacity='.75'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=9">
+  <link rel="stylesheet" href="../src/css/layout.css?v=9">
+  <link rel="stylesheet" href="../src/css/components.css?v=9">
+  <link rel="stylesheet" href="../src/css/tools.css?v=10">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">侦</div>
+      <div>
+        <h1>字体侦探</h1>
+        <p class="sub">框选截图里的一个字，告诉我它是哪个字，比出最像的几款书体</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./lookup.html">截图查字</a>
+      <a class="btn btn-ghost" href="./dna.html">DNA 识别</a>
+      <a class="btn btn-ghost" href="./seal.html">篆刻印稿</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">1</span>字图</span>
+          <span class="hint">拖动框出一个字最准；不框就整张比对</span>
+        </div>
+        <div class="font-source">
+          <input id="imgInput" type="file" accept="image/*" hidden>
+          <button id="pickBtn" class="btn btn-ghost" type="button">选图片</button>
+          <button id="pasteBtn" class="btn btn-ghost" type="button">从剪贴板粘</button>
+          <button id="demoBtn" class="btn btn-ghost" type="button">试试示例</button>
+          <button id="clearBtn" class="btn btn-ghost" type="button" hidden>清空</button>
+        </div>
+        <div class="drop ocr-drop det-drop" id="dropZone">
+          <div class="ocr-empty" id="emptyHint">把截图拖进来，或直接 Ctrl+V 粘贴<br><span class="hint">招牌、海报、旧书封面都行，一张图里只取一个字</span></div>
+          <div class="det-stage-wrap" id="stageWrap" hidden>
+            <canvas id="stageCv"></canvas>
+            <canvas id="selCv" class="det-sel"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">2</span>取格</span>
+          <span class="hint" id="paramHint">图会被压成 32×32 的墨迹格，再和字体指纹比</span>
+        </div>
+        <div class="ocr-params">
+          <label class="switch"><input type="checkbox" id="invert"> 浅色字配深底（白字黑底时勾上）</label>
+          <div class="field-row">
+            <label for="thr">墨迹阈值 <b id="thrVal">自动</b></label>
+            <input id="thr" type="range" min="0.04" max="0.85" step="0.01" value="0.12">
+          </div>
+        </div>
+        <div class="grid-preview-wrap">
+          <div class="grid-preview"><canvas id="srcCv" width="112" height="112"></canvas><span>取到的字</span></div>
+          <div class="grid-preview"><canvas id="gridCv" width="112" height="112"></canvas><span>比对用的 32×32 格</span></div>
+        </div>
+        <div class="hint-line" id="gridHint"></div>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">3</span>这个字是什么</span>
+          <span class="hint" id="matchHint">—</span>
+        </div>
+        <div class="det-char-row">
+          <input id="charInput" class="det-char" maxlength="1" placeholder="字" autocomplete="off" spellcheck="false">
+          <button id="runBtn" class="btn btn-primary" type="button">比对</button>
+        </div>
+        <div class="hint-line" id="charHint">收 GB2312 一级 3755 个常用字，生僻字会提示查不到</div>
+
+        <div class="det-verdict" id="verdict" hidden></div>
+        <div class="det-list" id="list">
+          <div class="dict-empty">先给一张图，再填上这个字</div>
+        </div>
+        <div class="hint-line det-tip">点任意一行 → 去查看器看真字形（会下载该字体）</div>
+
+        <div class="det-note">
+          比的是<b>字形轮廓</b>，不是版权库比对：结果说明「这款字最像」，不代表就是它。同族黑体、同款改刻的字经常排在相邻几名，拿结构复杂的字（如「翻」「藏」）再试一次更稳。商用请自行确认授权。
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    指纹库覆盖 30 款书体 · 每字 128 字节 · 只下载你要查的那一个字 ·
+    图片不出浏览器 ·
+    <a href="../index.html">工具首页</a> ·
+    <a href="./viewer.html">字形查看器</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/detective.js?v=2"></script>
+</body>
+</html>
