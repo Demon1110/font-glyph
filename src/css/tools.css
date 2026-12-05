@@ -391,6 +391,8 @@
 
 .meter.is-warn > i { background: linear-gradient(90deg, #f59e0b, #ef4444); }
 
+.meter.is-bad > i { background: var(--err); }
+
 .cover-row {
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr) 78px;

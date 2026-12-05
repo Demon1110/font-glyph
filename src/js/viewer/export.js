@@ -53,8 +53,12 @@ export function installExport(FontViewer) {
     const a = document.createElement('a');
     a.href = url;
     a.download = `字形清单-${this.viewMode === 'glyph' ? '按字形' : label}-${total}.txt`;
+    // 挂进文档再点：Safari / Firefox 对游离的 <a> 不一定认；
+    // blob URL 也要等下载真的开始再撤，立刻 revoke 会存成空文件
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
     this.toast(`已导出 ${total} 个字符`);
   }
 

@@ -161,7 +161,8 @@ function render(font, r, label, meta, buffer) {
 
   el.coverList.innerHTML = r.sets.map((s) => {
     const pct = s.total ? s.cover / s.total : 0;
-    const cls = pct >= 0.98 ? '' : pct >= 0.6 ? ' is-warn' : ' is-warn';
+    // 三档：98% 以上算齐，60%~98% 缺得能接受，60% 以下基本用不了
+    const cls = pct >= 0.98 ? '' : pct >= 0.6 ? ' is-warn' : ' is-bad';
     return `<div class="cover-row">
       <span>${s.label}</span>
       <div class="meter${cls}"><i style="width:${(pct * 100).toFixed(1)}%"></i></div>

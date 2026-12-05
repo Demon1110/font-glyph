@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>字体字形查看器 · 本地解析 TTF / OTF</title>
+  <meta name="description" content="把 TTF / OTF / WOFF / TTC 拖进来，按分类或搜索翻遍整套字形：看单字放大、笔顺、异体变体、形近字和字典释义，可导出字形清单或只含选中字的子集字体。全部在本地解析，字体不上传。">
   <!-- 字体直链所在域：提前建连，省掉首次下载时的 DNS + TLS 往返 -->
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
@@ -12,7 +13,7 @@
   <link rel="stylesheet" href="../src/css/base.css?v=12">
   <link rel="stylesheet" href="../src/css/layout.css?v=12">
   <link rel="stylesheet" href="../src/css/components.css?v=12">
-  <link rel="stylesheet" href="../src/css/viewer.css?v=12">
+  <link rel="stylesheet" href="../src/css/viewer.css?v=13">
 </head>
 <body>
 <div class="app">
@@ -269,6 +270,6 @@
 <div class="toast" id="toast"></div>
 
 <script src="../src/js/vendor/opentype.min.js"></script>
-<script type="module" src="../src/js/viewer/main.js?v=12"></script>
+<script type="module" src="../src/js/viewer/main.js?v=13"></script>
 </body>
 </html>

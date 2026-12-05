@@ -63,9 +63,13 @@ export function installDetail(FontViewer) {
     this.variantEmpty.hidden = group.length > 1;
 
     const dpr = this._dpr();
+    // 变体多的时候要分几帧画完。切字/连按方向键时上一次的追加链还在排队，
+    // 每开一次详情就换一个 token，旧链发现 token 变了直接停手，免得把上一个字的变体塞进新列表
+    const token = (this._variantToken = (this._variantToken || 0) + 1);
     let idx = 0;
     const BATCH = 60;
     const draw = () => {
+      if (token !== this._variantToken) return;
       const seg = group.slice(idx, idx + BATCH);
       const frag = document.createDocumentFragment();
       for (const g of seg) {
