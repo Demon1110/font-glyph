@@ -5,6 +5,7 @@
 
 import { unwrapTtc, readFontMeta } from '../core/fontkit.js';
 import { SITE_ROOT } from '../core/paths.js';
+import { toast as showToast } from '../core/dom.js';
 
 export const OK_EXT = ['ttf', 'otf', 'woff', 'ttc', 'otc'];
 
@@ -235,54 +236,29 @@ export function openLocalFontPicker() {
   return pickerPromise;
 }
 
-/* ---------- 小工具 ---------- */
+/* ---------- 小工具 ----------
+ * 转义、体积、码点、文件名清洗、下载、提示条都归一在 core/dom.js，
+ * 这里按工具页惯用的名字转出去，各调用点不用改。
+ */
 
-export function esc(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+export {
+  escHtml as esc, size as sizeText, hex, safeName, downloadBlob as download
+} from '../core/dom.js';
 
 export function fmtNum(n) {
   return Number(n || 0).toLocaleString('en-US');
 }
 
-export function sizeText(n) {
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 / 1024).toFixed(2)} MB`;
-}
-
-export function hex(cp) {
-  return cp.toString(16).toUpperCase().padStart(4, '0');
-}
-
-export function download(blob, name) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
-
-export function safeName(s) {
-  return String(s || '字体').replace(/[\\/:*?"<>|\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') || '字体';
-}
-
+/** 提示条：三个工具页都没有预置 #toast，第一次用到时补一个，之后复用 */
 let toastEl = null;
-let toastTimer = 0;
+
 export function toast(msg, isError) {
-  if (!toastEl) {
+  if (!toastEl || !toastEl.isConnected) {
     toastEl = document.createElement('div');
     toastEl.className = 'toast';
     document.body.appendChild(toastEl);
   }
-  toastEl.textContent = msg;
-  toastEl.classList.toggle('is-error', !!isError);
-  toastEl.classList.add('is-show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('is-show'), 2600);
+  showToast(toastEl, msg, isError, 2600);
 }
 
 /** GB2312 字符集搬到了 core/gb2312.js（反混淆的候选池也要用，不能依赖 UI 层）。这里转出去，老调用点不用改 */

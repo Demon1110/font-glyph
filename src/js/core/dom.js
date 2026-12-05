@@ -25,9 +25,13 @@ export function hex(cp) {
   return cp.toString(16).toUpperCase().padStart(4, '0');
 }
 
-/** 去文件名里不能用的字符 */
+/** 去文件名里不能用的字符：空白和保留字符统一换成 -，太长的截掉 */
 export function safeName(s, fallback = '字体') {
-  return String(s || fallback).replace(/[\\/:*?"<>|\r\n]/g, '').slice(0, 40);
+  return String(s || fallback)
+    .replace(/[\\/:*?"<>|\s]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40) || fallback;
 }
 
 /** 复制文本：优先异步剪贴板，非安全上下文退回 execCommand */
@@ -60,7 +64,11 @@ export function downloadBlob(blob, filename) {
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  // 挂进文档再点：Safari / Firefox 对游离的 <a> 不一定认
+  document.body.appendChild(a);
   a.click();
+  a.remove();
+  // 等下载真的开始再撤，立刻 revoke 会存成空文件
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 

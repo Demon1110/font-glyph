@@ -14,7 +14,7 @@
 
 import { unwrapTtc, faceNameFromBuffer, readFontMeta } from '../core/fontkit.js';
 import { DictStore } from '../core/dict.js';
-import { copyText, hex, size, toast } from '../core/dom.js';
+import { copyText, escHtml, hex, size, toast } from '../core/dom.js';
 import { installGrid } from './grid.js';
 import { installDetail } from './detail.js';
 import { installExport } from './export.js';
@@ -621,7 +621,7 @@ class FontViewer {
       const msg = err && err.name === 'NotAllowedError'
         ? '授权被拒绝。刷新页面后重新点「本机字体」可以再问一次；也可以直接把字体文件拖进来。'
         : `读取失败：${err && err.message ? err.message : err}`;
-      this.localFontList.innerHTML = `<div class="sec-empty">${this._escape(msg)}</div>`;
+      this.localFontList.innerHTML = `<div class="sec-empty">${escHtml(msg)}</div>`;
     }
   }
 
@@ -691,10 +691,10 @@ class FontViewer {
       this._localFontMap.set(f.postscriptName, f);
       const name = this._localDisplayName(f);
       const sub = this._localSubName(f);
-      return `<button class="local-item" type="button" data-ps="${this._escape(f.postscriptName || '')}">` +
-        `<span class="lf-name">${this._escape(name)}</span>` +
-        (f.style ? `<span class="lf-style">${this._escape(f.style)}</span>` : '') +
-        `<span class="lf-ps" title="${this._escape(f.postscriptName || '')}">${this._escape(sub)}</span>` +
+      return `<button class="local-item" type="button" data-ps="${escHtml(f.postscriptName || '')}">` +
+        `<span class="lf-name">${escHtml(name)}</span>` +
+        (f.style ? `<span class="lf-style">${escHtml(f.style)}</span>` : '') +
+        `<span class="lf-ps" title="${escHtml(f.postscriptName || '')}">${escHtml(sub)}</span>` +
         '</button>';
     });
     this.localFontList.innerHTML = rows.join('');
@@ -1517,7 +1517,7 @@ class FontViewer {
 
     const exactN = String(index[syl] || '').length;
     this.pinyinHead.innerHTML =
-      `拼音 <span class="k">${this._escape(syl)}</span> · 完全匹配 ${exactN} 字` +
+      `拼音 <span class="k">${escHtml(syl)}</span> · 完全匹配 ${exactN} 字` +
       (prefixed.length ? ` · 同前缀音节 ${prefixed.length} 个` : '') +
       ` · 本字体收录 <b>${cps.length}</b> 字` +
       `<span class="pp-more">点字直接看写法</span>`;

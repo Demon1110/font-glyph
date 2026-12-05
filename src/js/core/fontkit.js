@@ -3,48 +3,86 @@
  * 查看器读上传的字体、字帖读内置字体与本机字体，用的都是这几段，所以单独放一层。
  */
 
-/** 读内存里某个字面的中英文名，给 TTC 挑字面用 */
-export function faceNameFromBuffer(dv, base) {
-  try {
-    const numTables = dv.getUint16(base + 4);
-    let nameOff = 0, nameLen = 0;
-    for (let i = 0; i < numTables; i++) {
-      const o = base + 12 + i * 16;
-      if (o + 16 > dv.byteLength) break;
-      const tag = String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
-      if (tag === 'name') { nameOff = dv.getUint32(o + 8); nameLen = dv.getUint32(o + 12); break; }
+/** name 表里算作「中文名」的语言 ID：简中、繁中、香港、澳门、新加坡 */
+const ZH_LANGS = new Set([0x804, 0x404, 0x1004, 0x0c04, 0x1404]);
+
+/** 平台 1（Mac）是单字节，其余按 UTF-16BE 读 */
+function readNameString(dv, start, len, plat) {
+  let s = '';
+  if (plat === 1) {
+    for (let k = 0; k < len; k++) s += String.fromCharCode(dv.getUint8(start + k));
+  } else {
+    for (let k = 0; k + 1 < len; k += 2) {
+      s += String.fromCharCode((dv.getUint8(start + k) << 8) | dv.getUint8(start + k + 1));
     }
-    if (!nameOff || !nameLen || nameOff + nameLen > dv.byteLength) return { zh: '', en: '' };
-    const count = dv.getUint16(nameOff + 2);
-    const strOff = nameOff + dv.getUint16(nameOff + 4);
-    let zh = '', en = '';
+  }
+  return s.replace(/\u0000/g, '').trim();
+}
+
+/**
+ * 解析 name 表，挑出中文名和英文名。
+ * 「整块 buffer 里的绝对偏移」和「已经切片出来的 Blob」两种入口共用这一份：
+ * 前者把表起始偏移传进来，后者切完表以 0 为基。
+ *
+ * @param {DataView} dv 覆盖 name 表的数据
+ * @param {number} base name 表在 dv 里的起始偏移
+ * @param {number} [limit] dv 里可读到的上界，默认整段
+ */
+function decodeNameTable(dv, base, limit = dv.byteLength) {
+  const out = { zh: '', en: '' };
+  try {
+    if (base + 6 > limit) return out;
+    const count = dv.getUint16(base + 2);
+    const strOff = base + dv.getUint16(base + 4);
+    let zhId1 = '', zhAny = '';
     for (let i = 0; i < count; i++) {
-      const o = nameOff + 6 + i * 12;
-      if (o + 12 > nameOff + nameLen) break;
+      const o = base + 6 + i * 12;
+      if (o + 12 > limit) break;
       const plat = dv.getUint16(o);
       const lang = dv.getUint16(o + 4);
       const id = dv.getUint16(o + 6);
       const len = dv.getUint16(o + 8);
       const off = dv.getUint16(o + 10);
-      if (id !== 1 && id !== 16) continue;
+      if (id !== 1 && id !== 16) continue;          // 家族名 / 排版家族名
       const start = strOff + off;
-      if (!len || start + len > dv.byteLength) continue;
-      let s = '';
-      for (let k = 0; k < len; k += 2) {
-        s += String.fromCharCode((dv.getUint8(start + k) << 8) | dv.getUint8(start + k + 1));
-      }
-      s = s.replace(/\u0000/g, '').trim();
+      if (!len || start + len > limit) continue;
+      const s = readNameString(dv, start, len, plat);
       if (!s) continue;
-      if ([0x804, 0x404, 0x1004, 0x0C04, 0x1404].includes(lang) && /[\u3400-\u9FFF]/.test(s)) {
-        if (!zh) zh = s;
-      } else if (!en && plat === 3 && lang === 0x409) {
-        en = s;
+      if (ZH_LANGS.has(lang) && /[\u3400-\u9fff]/.test(s)) {
+        if (id === 1 && !zhId1) zhId1 = s;
+        if (!zhAny) zhAny = s;
+      } else if (!out.en && ((plat === 3 && lang === 0x409) || plat === 1)) {
+        out.en = s;
       }
     }
-    return { zh, en };
-  } catch (e) {
-    return { zh: '', en: '' };
-  }
+    out.zh = zhId1 || zhAny;
+  } catch (e) { /* name 表坏了就当没名字，不影响别的 */ }
+  return out;
+}
+
+/** 在表目录里找 name 表，返回它在文件里的偏移与长度 */
+function findNameTable(dv, base) {
+  try {
+    const numTables = dv.getUint16(base + 4);
+    for (let i = 0; i < numTables; i++) {
+      const o = base + 12 + i * 16;
+      if (o + 16 > dv.byteLength) break;
+      const tag = String.fromCharCode(dv.getUint8(o), dv.getUint8(o + 1), dv.getUint8(o + 2), dv.getUint8(o + 3));
+      if (tag !== 'name') continue;
+      const off = dv.getUint32(o + 8);
+      const len = dv.getUint32(o + 12);
+      if (!off || !len || off + len > dv.byteLength) return null;
+      return { off, len };
+    }
+  } catch (e) { /* 目录读不出来按没有处理 */ }
+  return null;
+}
+
+/** 读内存里某个字面的中英文名，给 TTC 挑字面用 */
+export function faceNameFromBuffer(dv, base) {
+  const table = findNameTable(dv, base);
+  if (!table) return { zh: '', en: '' };
+  return decodeNameTable(dv, table.off, table.off + table.len);
 }
 
 /**
@@ -215,41 +253,7 @@ export async function readFaceMeta(blob, dirOff) {
   if (nameDir && nameDir.len > 6 && nameDir.len < 200000) {
     try {
       const nb = await blob.slice(nameDir.off, nameDir.off + nameDir.len).arrayBuffer();
-      const nv = new DataView(nb);
-      const count = nv.getUint16(2);
-      const strOff = nv.getUint16(4);
-      let zhId1 = '', zhAny = '', en = '';
-      for (let i = 0; i < count; i++) {
-        const o = 6 + i * 12;
-        if (o + 12 > nv.byteLength) break;
-        const plat = nv.getUint16(o);
-        const lang = nv.getUint16(o + 4);
-        const id = nv.getUint16(o + 6);
-        const len = nv.getUint16(o + 8);
-        const off = nv.getUint16(o + 10);
-        if (id !== 1 && id !== 16) continue;
-        const start = strOff + off;
-        if (len === 0 || start + len > nv.byteLength) continue;
-        let s = '';
-        if (plat === 3 || plat === 0) {
-          for (let k = 0; k + 1 < len; k += 2) {
-            s += String.fromCharCode((nv.getUint8(start + k) << 8) | nv.getUint8(start + k + 1));
-          }
-        } else if (plat === 1) {
-          for (let k = 0; k < len; k++) s += String.fromCharCode(nv.getUint8(start + k));
-        }
-        s = s.replace(/\u0000/g, '').trim();
-        if (!s) continue;
-        const isZh = [0x804, 0x404, 0x1004, 0x0C04, 0x1404].includes(lang) && /[\u3400-\u9FFF]/.test(s);
-        if (isZh) {
-          if (id === 1 && !zhId1) zhId1 = s;
-          if (!zhAny) zhAny = s;
-        } else if (!en && ((plat === 3 && lang === 0x409) || plat === 1)) {
-          en = s;
-        }
-      }
-      out.zh = zhId1 || zhAny;
-      out.en = en;
+      Object.assign(out, decodeNameTable(new DataView(nb), 0));
     } catch (e) { /* name 表读坏了也不影响选择 */ }
   }
   return out;

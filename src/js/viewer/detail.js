@@ -5,6 +5,7 @@
  * 方法里一律通过 this 访问实例状态；装到 FontViewer.prototype 上之后和核心类没有区别。
  */
 
+import { escHtml, hex } from '../core/dom.js';
 import { mergeMethods } from './mixin.js';
 
 export function installDetail(FontViewer) {
@@ -178,7 +179,7 @@ export function installDetail(FontViewer) {
     this.dictNoteEl.textContent = '';
     this.dictBoxEl.innerHTML = '<div class="dict-hint">正在查字典…</div>';
 
-    const key = cp.toString(16).toUpperCase().padStart(4, '0');
+    const key = hex(cp);
     const shard = await this._dictShard(cp);
     if (token !== this._dictToken) return;   // 已经切到别的字了
 
@@ -200,7 +201,7 @@ export function installDetail(FontViewer) {
     }
 
     if (!e) {
-      this.dictBoxEl.innerHTML = `<div class="dict-hint">字典里没有收录「${this._escape(ch)}」${
+      this.dictBoxEl.innerHTML = `<div class="dict-hint">字典里没有收录「${escHtml(ch)}」${
         cp > 0x9fa5 ? '，这个字在《新华字典》收字范围之外（扩展区生僻字常见如此）' : ''
       }。</div>`;
       this.dictNoteEl.textContent = '数据源 chinese-xinhua';
@@ -218,12 +219,12 @@ export function installDetail(FontViewer) {
       .split('\n\n')
       .map((s) => s.trim())
       .filter(Boolean)
-      .map((s) => `<p>${this._escape(s)}</p>`)
+      .map((s) => `<p>${escHtml(s)}</p>`)
       .join('');
 
     this.dictBoxEl.innerHTML = `
       <div class="dict-meta">${chips
-        .map(([k, v]) => `<span class="dict-chip"><i>${k}</i>${this._escape(String(v))}</span>`)
+        .map(([k, v]) => `<span class="dict-chip"><i>${k}</i>${escHtml(String(v))}</span>`)
         .join('')}</div>
       <div class="dict-text is-clamped">${paras || '<p>（暂无释义）</p>'}</div>
       <button class="dict-more" type="button" hidden>展开全文</button>`;
@@ -241,10 +242,6 @@ export function installDetail(FontViewer) {
     } else {
       text.classList.remove('is-clamped');
     }
-  }
-
-  _escape(s) {
-    return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   }
 
   }

@@ -5,6 +5,7 @@
  * 方法里一律通过 this 访问实例状态；装到 FontViewer.prototype 上之后和核心类没有区别。
  */
 
+import { downloadBlob, safeName } from '../core/dom.js';
 import { mergeMethods } from './mixin.js';
 
 export function installShare(FontViewer) {
@@ -130,22 +131,13 @@ export function installShare(FontViewer) {
 
     cv.toBlob((blob) => {
       if (!blob) { this.toast('分享图生成失败', true); return; }
-      this._download(blob, `分享图-${ch}-${this._safeName(family)}.png`);
+      this._download(blob, `分享图-${ch}-${safeName(family)}.png`);
       this.toast('分享图已保存');
     }, 'image/png');
   }
 
   _download(blob, name) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-  }
-
-  _safeName(s) {
-    return String(s || '字体').replace(/[\\/:*?"<>|\r\n]/g, '').slice(0, 40);
+    downloadBlob(blob, name);
   }
   }
 

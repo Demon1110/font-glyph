@@ -232,11 +232,44 @@ export function installGrid(FontViewer) {
 
     const wrap = this._tileWrap(this.font.glyphs.get(gid), dpr, this._isBlankGid(gid));
     if (!wrap) return null;
+
+    const ch = String.fromCodePoint(cp);
+    return this._decorateTile(wrap, {
+      cp,
+      gid,
+      shared: (this.glyphToCodepoints.get(gid) || []).length,
+      label: ch,
+      code: 'U+' + this._hex(cp),
+      title: (vcount) => `${ch}　U+${this._hex(cp)}${vcount > 1 ? `　${vcount} 种写法` : ''}　点击查看写法`
+    });
+  }
+
+  _createGlyphTile(entry, dpr) {
+    const wrap = this._tileWrap(this.font.glyphs.get(entry.gid), dpr, this._isBlankGid(entry.gid));
+    if (!wrap) return null;
+
+    const cp = entry.cps[0];
+    const chars = entry.cps.map((c) => String.fromCodePoint(c));
+    const label = chars.slice(0, 3).join('/') + (chars.length > 3 ? ` 等${chars.length}字` : '');
+    return this._decorateTile(wrap, {
+      cp,
+      gid: entry.gid,
+      shared: entry.cps.length,
+      label,
+      code: `U+${this._hex(cp)}${chars.length > 1 ? ` +${chars.length - 1}` : ''}`,
+      title: (vcount) => `字形名：${this.glyphNames[entry.gid]}　对应 ${chars.length} 个字符${vcount > 1 ? `　该字共 ${vcount} 种写法` : ''}`
+    });
+  }
+
+  /**
+   * 两种格子共用的收尾：共用/写法角标、字符、码点、整块标题和点击行为。
+   * 差别只在 label、code、title 的文案，由调用方给；title 拿到写法数自己拼。
+   */
+  _decorateTile(wrap, { cp, gid, shared, label, code, title }) {
     wrap.dataset.cp = cp;
     if (this.selected.has(cp)) wrap.classList.add('is-picked');
     if (this.selCp === cp) wrap.classList.add('is-sel');
 
-    const shared = (this.glyphToCodepoints.get(gid) || []).length;
     if (shared > 1) {
       const tag = document.createElement('div');
       tag.className = 'tile-tag';
@@ -252,68 +285,18 @@ export function installGrid(FontViewer) {
       wrap.appendChild(vtag);
     }
 
-    const label = document.createElement('div');
-    label.className = 'glyph-char';
-    label.textContent = String.fromCodePoint(cp);
+    const labelEl = document.createElement('div');
+    labelEl.className = 'glyph-char';
+    labelEl.textContent = label;
 
-    const code = document.createElement('div');
-    code.className = 'glyph-code';
-    code.textContent = 'U+' + this._hex(cp);
+    const codeEl = document.createElement('div');
+    codeEl.className = 'glyph-code';
+    codeEl.textContent = code;
 
-    wrap.appendChild(label);
-    wrap.appendChild(code);
-    wrap.title = `${String.fromCodePoint(cp)}　U+${this._hex(cp)}${vcount > 1 ? `　${vcount} 种写法` : ''}　点击查看写法`;
-    wrap.addEventListener('click', () => {
-      if (this.selectMode) {
-        if (this._pickHandled) { this._pickHandled = false; return; }
-        this._togglePick(cp, wrap);
-        return;
-      }
-      this.selCp = cp;
-      this.selIdx = this._list.findIndex((en) => this._cpOfEntry(en) === cp);
-      this._paintSel();
-      this.openDetail(cp);
-    });
-    return wrap;
-  }
+    wrap.appendChild(labelEl);
+    wrap.appendChild(codeEl);
+    wrap.title = title(vcount);
 
-  _createGlyphTile(entry, dpr) {
-    const wrap = this._tileWrap(this.font.glyphs.get(entry.gid), dpr, this._isBlankGid(entry.gid));
-    if (!wrap) return null;
-    const cp = entry.cps[0];
-    wrap.dataset.cp = cp;
-    if (this.selected.has(cp)) wrap.classList.add('is-picked');
-    if (this.selCp === cp) wrap.classList.add('is-sel');
-
-    const chars = entry.cps.map((cp) => String.fromCodePoint(cp));
-    const shown = chars.slice(0, 3).join('/');
-    const rest = chars.length > 3 ? ` 等${chars.length}字` : '';
-
-    const vcount = this.variantCount ? this.variantCount[entry.gid] : 1;
-    if (entry.cps.length > 1) {
-      const tag = document.createElement('div');
-      tag.className = 'tile-tag';
-      tag.textContent = `共用 ${entry.cps.length}`;
-      wrap.appendChild(tag);
-    }
-    if (vcount > 1) {
-      const vtag = document.createElement('div');
-      vtag.className = 'tile-tag tile-tag-var';
-      vtag.textContent = `${vcount} 写法`;
-      wrap.appendChild(vtag);
-    }
-
-    const label = document.createElement('div');
-    label.className = 'glyph-char';
-    label.textContent = shown + rest;
-
-    const code = document.createElement('div');
-    code.className = 'glyph-code';
-    code.textContent = `U+${this._hex(entry.cps[0])}${chars.length > 1 ? ` +${chars.length - 1}` : ''}`;
-
-    wrap.appendChild(label);
-    wrap.appendChild(code);
-    wrap.title = `字形名：${this.glyphNames[entry.gid]}　对应 ${chars.length} 个字符${vcount > 1 ? `　该字共 ${vcount} 种写法` : ''}`;
     wrap.addEventListener('click', () => {
       if (this.selectMode) {
         if (this._pickHandled) { this._pickHandled = false; return; }

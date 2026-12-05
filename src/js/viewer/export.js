@@ -5,6 +5,7 @@
  * 方法里一律通过 this 访问实例状态；装到 FontViewer.prototype 上之后和核心类没有区别。
  */
 
+import { downloadBlob, escHtml, safeName } from '../core/dom.js';
 import { mergeMethods } from './mixin.js';
 
 export function installExport(FontViewer) {
@@ -49,16 +50,7 @@ export function installExport(FontViewer) {
     }
 
     const blob = new Blob([head + body + '\n'], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `字形清单-${this.viewMode === 'glyph' ? '按字形' : label}-${total}.txt`;
-    // 挂进文档再点：Safari / Firefox 对游离的 <a> 不一定认；
-    // blob URL 也要等下载真的开始再撤，立刻 revoke 会存成空文件
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    downloadBlob(blob, `字形清单-${this.viewMode === 'glyph' ? '按字形' : label}-${total}.txt`);
     this.toast(`已导出 ${total} 个字符`);
   }
 
@@ -184,7 +176,7 @@ export function installExport(FontViewer) {
       // opentype 的 getPath 已经是屏幕坐标（y 向下），和 canvas 一致，不能再翻 y
       const tx = cx - (s * (bb.x1 + bb.x2)) / 2;
       const ty = cy - (s * (bb.y1 + bb.y2)) / 2;
-      const ch = this._escape(String.fromCodePoint(cp));
+      const ch = escHtml(String.fromCodePoint(cp));
       parts.push(
         `<g id="U${this._hex(cp)}"><title>${ch} U+${this._hex(cp)}</title>` +
         `<path d="${path.toPathData(2)}" transform="translate(${tx.toFixed(2)} ${ty.toFixed(2)}) scale(${s.toFixed(5)})"/></g>`
@@ -201,7 +193,7 @@ export function installExport(FontViewer) {
 
     this._download(
       new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
-      `字形-${this._safeName(this.fontNameEl.textContent)}-${cps.length}字.svg`
+      `字形-${safeName(this.fontNameEl.textContent)}-${cps.length}字.svg`
     );
     this.toast(`已导出 SVG：${cps.length} 个字形，${cols}×${rows} 排布`);
   }
@@ -239,7 +231,7 @@ export function installExport(FontViewer) {
         });
         this._download(
           new Blob([buf], { type: 'font/ttf' }),
-          `${this._safeName(family)}-${cps.length}字.ttf`
+          `${safeName(family)}-${cps.length}字.ttf`
         );
         this.toast(`已导出字体子集：${cps.length} 字 / ${this._size(buf.byteLength)}`);
       } catch (err) {

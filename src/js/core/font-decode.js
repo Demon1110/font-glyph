@@ -23,6 +23,7 @@
  * 计算部分在 font-decode-match.js，本文件只负责解析、候选池、合并判定与文本还原。
  */
 
+import { hex } from './dom.js';
 import { gb2312Chars } from './gb2312.js';
 import { unwrapTtc } from './fontkit.js';
 import {
@@ -64,7 +65,7 @@ export function glyphNameToChar(name) {
 }
 
 export function codepointLabel(cp) {
-  return 'U+' + cp.toString(16).toUpperCase().padStart(4, '0');
+  return 'U+' + hex(cp);
 }
 
 /* ---------- 文本：实体 / 转义 / 码点列表 ---------- */

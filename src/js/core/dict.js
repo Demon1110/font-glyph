@@ -4,6 +4,7 @@
  * 查看器和字帖共用这一个实现，缓存策略只有一份。
  */
 
+import { hex } from './dom.js';
 import { SITE_ROOT } from './paths.js';
 
 export class DictStore {
@@ -39,7 +40,7 @@ export class DictStore {
 
   /** 查一个字：返回 { entry, cp }（cp 是真正命中的码点，走了别名时和入参不同），查不到返回 null */
   async entry(cp) {
-    const key = cp.toString(16).toUpperCase().padStart(4, '0');
+    const key = hex(cp);
     const shard = await this.shard(cp);
     if (shard && shard[key]) return { entry: shard[key], cp };
 
