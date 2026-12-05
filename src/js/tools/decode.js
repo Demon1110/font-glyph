@@ -54,7 +54,7 @@ const el = {
   dlJsonBtn: $('dlJsonBtn')
 };
 
-const WORKER_URL = `${SITE_ROOT}src/js/core/font-decode-worker.js?v=1`;
+const WORKER_URL = `${SITE_ROOT}src/js/core/font-decode-worker.js?v=2`;
 const PAGE = 200;        // 字典列表一屏渲染多少行
 
 const state = {

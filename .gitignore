@@ -35,3 +35,11 @@ fonts/*.woff2
 # 本地验收用的临时页面
 _ta.html
 _ta.js
+
+# 服务端参考字体：本机商业字体切出来的子集，只用于本地跑 api/，不进仓库
+# 用 python scripts/make_ref_font.py 现生成
+api/ref/*.ttf
+api/ref/*.otf
+api/ref/*.woff
+api/ref/*.woff2
+api/_*.log

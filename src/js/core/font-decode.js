@@ -28,6 +28,7 @@ import { unwrapTtc } from './fontkit.js';
 import {
   DIM, defaultCanvasFactory, gridFromCanvas, GRID, OUT, matchAll
 } from './font-decode-match.js';
+import { createOutlineRasterizer } from './rasterize.js';
 
 export { matchAll, defaultCanvasFactory, GRID, OUT, DIM };
 
@@ -316,8 +317,12 @@ export class FontDecoder {
    */
   async renderPool(chars, opts = {}) {
     const family = opts.family || this.refFamily || 'sans-serif';
-    const makeCanvas = opts.makeCanvas || this.makeCanvas || defaultCanvasFactory();
-    const render = opts.renderChar || createCanvasRenderer({ family, makeCanvas });
+    // 画布只在真的要自己渲染候选时才碰，Node 里传了 renderChar 就不会走到 defaultCanvasFactory
+    let render = opts.renderChar;
+    if (!render) {
+      const makeCanvas = opts.makeCanvas || this.makeCanvas || defaultCanvasFactory();
+      render = createCanvasRenderer({ family, makeCanvas });
+    }
     const sig = `${family}|${chars.length}`;
     if (opts.cache && opts.cache.sig === sig) {
       return { raw: opts.cache.raw, keepChars: opts.cache.keepChars, cached: true };
@@ -407,12 +412,18 @@ export class FontDecoder {
       ms = out.ms;
     } else {
       const t0 = Date.now();
+      const engine = opts.engine || 'outline';
       results = await matchAll({
         font: this.font,
         cps: this.codepoints,
         chars: keepChars,
         raw,
-        makeCanvas: opts.makeCanvas || this.makeCanvas || defaultCanvasFactory(),
+        // outline：纯 JS 轮廓填充，浏览器 / Worker / Node 都不用 canvas
+        // canvas：老路子，字形先画到 canvas 再取像素
+        rasterize: engine === 'canvas' ? null : createOutlineRasterizer(),
+        makeCanvas: engine === 'canvas'
+          ? (opts.makeCanvas || this.makeCanvas || defaultCanvasFactory())
+          : null,
         onProgress: (done, total) => onProgress && onProgress({ phase: 'match', done, total }),
         onYield: opts.onYield || (() => new Promise((r) => setTimeout(r, 0))),
         isAborted

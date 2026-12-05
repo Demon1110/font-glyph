@@ -241,7 +241,9 @@ export async function matchAll(opts) {
 
   const upm = font.unitsPerEm || 1000;
   const cmap = (font.tables.cmap && font.tables.cmap.glyphIndexMap) || {};
-  const rasterize = createGlyphRasterizer(makeCanvas);
+  // 字形栅格化：默认走纯 JS 轮廓填充（不依赖 canvas），传了 makeCanvas 又没给 rasterize 才用 canvas
+  const rasterize = opts.rasterize
+    || createGlyphRasterizer(makeCanvas || defaultCanvasFactory());
   const keep = new Int32Array(KEEP);
   const keepD = new Float32Array(KEEP);
   const gVec = new Float32Array(DIM);

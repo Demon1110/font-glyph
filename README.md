@@ -95,6 +95,7 @@ font-glyph/
 │       │   ├── font-decode.js      # 字体反混淆 SDK：解析、候选池、结果判定、文本还原、字典导出
 │       │   ├── font-decode-match.js# 比对核心（无 DOM）：字形栅格化、两档比对，主线程 / Worker / Node 共用
 │       │   ├── font-decode-worker.js# 比对线程：包一层 Worker，逻辑全在上面那个文件里
+│       │   ├── rasterize.js        # 纯 JS 字形光栅化：轮廓展平 + 扫描线填充，替掉 canvas
 │       │   └── scroll-hint.js      # 滚动提示条：藏掉原生滚动条，滚动时才浮出滑块
 │       ├── home.js                 # 首页：分类折叠与滚动高亮当前分类
 │       ├── viewer/
@@ -126,9 +127,13 @@ font-glyph/
 │   └── s2t.json                    # 简体 → 繁体单字对照（2712 条，源自 OpenCC）
 ├── fonts/
 │   └── fonts.json                  # 内置字体清单：名称、分类、字数、体积、远端地址
+├── api/
+│   ├── server.mjs                  # 反混淆 HTTP 服务：Node 原生 http，无依赖，复用 core 里的同一套识别
+│   └── ref/sans-sc.ttf             # 服务端参考字体子集（本地生成，不进仓库）
 ├── scripts/
 │   ├── convert_to_woff.py          # TTF → WOFF 批量转换，并同步清单
 │   ├── decode_obfuscated_font.py   # 命令行版反混淆：字形名解析 + 渲染校验，输出码点字典 JSON
+│   ├── make_ref_font.py            # 从本机中文字体切出服务端参考字体子集（ASCII + GB2312）
 │   └── verify_woff.js              # 逐款解析校验：字形数 / cmap 是否与源文件一致
 ├── tools/
 │   └── build-dict.py               # 由 chinese-xinhua 原始数据生成 data/dict 分片
@@ -448,13 +453,60 @@ dec.json('uplus');                    // { "U+6A4B": "和", ... }
 - `verify` —— 用轮廓校验字形名，默认 `true`
 - `extraCandidates` —— 追加候选字符（生僻字、专名）
 - `refFamily` —— 轮廓比对时的参考字体族
-- `worker` —— 传一个 `new Worker('./src/js/core/font-decode-worker.js', { type: 'module' })` 就把比对丢到线程里；不传则就地算（Node 用这个）
+- `worker` —— 传一个 `new Worker(`${SITE_ROOT}src/js/core/font-decode-worker.js`, { type: 'module' })` 就把比对丢到线程里；不传则就地算
+- `engine` —— `outline`（默认，纯 JS 轮廓填充）/ `canvas`（把字形画到 canvas 再取像素，只在排查用）
+- `renderChar` —— 字符 → 灰度格子；页面用系统字体 canvas 渲染，服务端用参考字体正射栅格化
 - `poolCache` —— 候选灰度格子的复用对象，换字体时清掉
 - `onProgress({ phase, done, total })`、`isAborted()`
 
 `decode(text, { unescape, hex })` 的 `unescape` 默认开（解析 `&#x6A4B;` 与 `\u6a4b`），`hex` 控制要不要把整行不带前缀的十六进制当码点。
 
-比对核心 `font-decode-match.js` 里没有 `document`、没有 `OffscreenCanvas`，画布由 `makeCanvas` 注入，所以同一份代码能在浏览器、Worker、Node 里跑出一样的结果；Node 侧需要自己给 `makeCanvas`（node-canvas / skia-canvas）和 `renderChar`（用参考字体文件渲染候选字符）。
+字形栅格化有两条路，默认那条已经不碰 canvas：`src/js/core/rasterize.js` 把轮廓展平成多边形，用扫描线 + 非零环绕规则填充成 32×32 灰度格子（4×4 超采样）。231 行，纯几何，浏览器、Worker、Node 跑出来逐位一致——这也是 Safari 16.4 以前能用的原因。老路 `engine: 'canvas'` 留着做对照。
+
+## HTTP 接口（api/server.mjs）
+
+想给爬虫或别的服务调用，起一个本地服务就行，Node 20+ 直接跑，不需要 npm install：
+
+```bash
+python scripts/make_ref_font.py     # 生成服务端参考字体（api/ref/sans-sc.ttf，约 1.8 MB，不进仓库）
+node api/server.mjs                 # 默认 0.0.0.0:8787
+```
+
+根目录的 `package.json` 只声明了 `"type": "module"`，用途是让 Node 把 `src/js/core/*.js` 当 ESM 加载——浏览器端根本不读它，也依旧不需要 npm install、不需要构建。不想留这个文件的话，服务端启动时要换 `--experimental-default-type=module`，但那样 vendor 里的 UMD 包会加载不了，不划算。
+
+两个接口，本质是一件事的两种颗粒度：
+
+```bash
+# 只算字典（字体二进制直接当 body）
+curl -X POST --data-binary @font.woff "http://127.0.0.1:8787/v1/dict?format=uplus"
+
+# 传字体 + 乱码文字，直接还你明文
+curl -F "font=@font.woff" -F "text=橛毥櫃" "http://127.0.0.1:8787/v1/decode"
+```
+
+返回：
+
+```json
+{
+  "ok": true,
+  "fontHash": "94bbe621d970dfe3",
+  "codepoints": 143,
+  "dict": { "U+6A4B": "和", "U+6A5B": "门" },
+  "stats": { "total": 143, "done": 143, "miss": 0, "warn": 0 },
+  "text": "和门重",
+  "hit": 3, "total": 3, "unmapped": [],
+  "cached": false, "ms": 1101
+}
+```
+
+- 参数（query 或表单字段都认）：`mode` `verify` `format` `extra` `text` `unescape` `hex`
+- `format` 支持 `uplus` / `hex` / `dec` / `reverse` 四种键名
+- 也收 `application/json`：`{"font":"<base64>","text":"..."}`
+- 字典按「字体内容哈希 + 识别参数」缓存 24 小时，第二次请求只做查表（143 码点的字体实测 2 ms）
+- 限制：字体 ≤ 8 MB、请求体 ≤ 9 MB、单请求 60 s 超时；WOFF2 直接 415 让你先转 WOFF
+- 错误统一是 `{ "ok": false, "error": { "code": "...", "message": "..." } }`，`code` 有 `no_font` / `too_large` / `woff2_unsupported` / `font_unreadable`
+
+和网页端的关系：同一份 `core`，只是候选字符的渲染换了来源——网页用访问者的系统字体，服务端用 `api/ref/sans-sc.ttf`（ASCII + GB2312 子集，1.8 MB）。两边对同一张 143 码点字体给出的字典**逐条相同**，已用 Python 版脚本对过。
 
 
 ## 拼音排版工具（pinyin.html）
