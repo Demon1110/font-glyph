@@ -552,6 +552,29 @@
 
 .tool-card .btn[hidden] { display: none; }
 
+.hint-line {
+  font-size: 12px;
+  color: var(--text-mute);
+}
+
+.hint-line:empty { display: none; }
+
+.more-btn {
+  width: 100%;
+  font-size: 12px;
+}
+
+.fmt-select {
+  width: auto;
+  flex: 1 1 auto;
+  font-size: 12px;
+  padding: 6px 8px;
+}
+
+.dict-row .sc {
+  font-size: 11px;
+}
+
 .obf-preview {
   min-height: 60px;
   padding: 12px 14px;

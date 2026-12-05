@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="./src/css/base.css?v=9">
   <link rel="stylesheet" href="./src/css/layout.css?v=9">
   <link rel="stylesheet" href="./src/css/components.css?v=9">
-  <link rel="stylesheet" href="./src/css/tools.css?v=4">
+  <link rel="stylesheet" href="./src/css/tools.css?v=5">
 </head>
 <body>
 <div class="app">
@@ -43,9 +43,11 @@
           <input id="fileInput" type="file" accept=".ttf,.otf,.woff,.ttc,.otc" hidden>
           <button id="fileBtn" class="btn btn-ghost" type="button">打开字体文件</button>
           <button id="demoBtn" class="btn btn-ghost" type="button">载入示例文本</button>
+          <button id="clearBtn" class="btn btn-ghost" type="button">清空</button>
         </div>
         <div class="src-state" id="srcState">还没选字体</div>
         <div class="drop" id="dropZone">把 .ttf / .otf / .woff 拖到这里，或点一下选文件</div>
+        <div class="hint-line" id="cacheHint"></div>
       </section>
 
       <section class="card tool-card">
@@ -56,6 +58,7 @@
         <textarea id="input" class="tool-textarea" spellcheck="false"
           placeholder="把网页上看不懂的那段文字粘进来，例如：&#10;julou&#10;也可以粘 HTML 源码里的 &amp;#x6A4B;&amp;#x95E8; 实体，或 JS 里的 \u6a4b 转义，会自动先还原成字符再查字典。&#10;没字符只有码点时，按「U+6A4B」或「6A4B 95E8」一行一个粘进来也行。"></textarea>
         <label class="switch"><input type="checkbox" id="optEscape" checked> 先解析 HTML 实体（&amp;#x6A4B;）与 \u 转义</label>
+        <label class="switch"><input type="checkbox" id="optHex"> 把整行十六进制当码点解析（不带 U+ 前缀也认，如「6A4B 95E8」）</label>
         <div class="obf-preview" id="obfPreview" hidden></div>
       </section>
 
@@ -97,12 +100,19 @@
         </div>
         <div class="field-row">
           <label for="extraCands">补充候选字符（可选）</label>
-          <input id="extraCands" class="tool-input" placeholder="轮廓识别只在字形名解析出的字符里找；若不够，把候选字粘到这里">
+          <input id="extraCands" class="tool-input" placeholder="候选池已含 GB2312 一二级与 ASCII；生僻字、专名可补在这里">
         </div>
         <button id="rerunBtn" class="btn-primary" type="button" disabled>重新识别</button>
         <button id="adoptBtn" class="btn btn-ghost" type="button" hidden>对可疑项采用轮廓识别结果</button>
         <div class="dict-list" id="dictList"></div>
+        <button id="moreBtn" class="btn btn-ghost more-btn" type="button" hidden>显示更多</button>
         <div class="result-actions" id="dictActions" hidden>
+          <select id="format" class="tool-input fmt-select" aria-label="导出格式">
+            <option value="uplus">键名 U+6A4B</option>
+            <option value="hex">键名 0x6a4b</option>
+            <option value="dec">键名 十进制</option>
+            <option value="reverse">反向：字符 → 码点</option>
+          </select>
           <button id="copyJsonBtn" class="btn" type="button">复制 JSON</button>
           <button id="dlJsonBtn" class="btn btn-ghost" type="button">下载 .json</button>
         </div>
@@ -118,6 +128,6 @@
 </div>
 
 <script src="./src/js/vendor/opentype.min.js"></script>
-<script type="module" src="./src/js/tools/decode.js?v=1"></script>
+<script type="module" src="./src/js/tools/decode.js?v=2"></script>
 </body>
 </html>

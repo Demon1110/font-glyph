@@ -1,18 +1,19 @@
 /**
  * 字体反混淆还原
  *
- * 网站做字体反爬时，通常把网页里的字符换成私有区码点（或生僻字），再用一张
- * 自定义字体把这些码点画成原来的样子。还原分两条路：
+ * 网站做字体反爬时，会把页面里的字换成私有区码点或生僻字，再配一张自定义字体把它们画回原样，
+ * 于是人眼看着正常、复制出来全是乱码。这里给它反编译回去。
  *
- *   1. 字形名：大多数混淆字体只打乱 cmap，字形名（uniXXXX / AGL 标准名）还是真实字符，
- *      读 cmap → 字形名 → Unicode 即可得到字典。
- *   2. 轮廓识别：字形名也被改掉时，把每个字形画到 canvas，与候选字符用系统字体渲染的
- *      结果做归一化相关性比对，取最像的。
+ * 两条识别路径：
+ *   字形名   —— 多数混淆字体只打乱 cmap，字形名（uniXXXX / AGL 标准名）仍是真实字符
+ *   字形轮廓 —— 字形名被改掉、或整张表干脆没有名字（post 3.0，网页字体里很常见）时，
+ *               把每个字形画出来，与候选字符的渲染结果比对
  *
- * 两条路都只在本机浏览器里完成。
+ * 候选池 = 字形名解析出的字符 ∪ GB2312 一二级 ∪ ASCII ∪ 用户补充，
+ * 所以没有字形名的字体也能靠轮廓认。
  */
 
-import { readUpload, toast, esc, fmtNum } from './font-source.js';
+import { readUpload, toast, esc, fmtNum, gb2312Chars } from './font-source.js';
 import { copyText, downloadBlob } from '../core/dom.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,11 +22,14 @@ const el = {
   fileBtn: $('fileBtn'),
   fileInput: $('fileInput'),
   demoBtn: $('demoBtn'),
+  clearBtn: $('clearBtn'),
   srcState: $('srcState'),
   dropZone: $('dropZone'),
+  cacheHint: $('cacheHint'),
   input: $('input'),
   inputHint: $('inputHint'),
   optEscape: $('optEscape'),
+  optHex: $('optHex'),
   obfPreview: $('obfPreview'),
   output: $('output'),
   outHint: $('outHint'),
@@ -45,21 +49,28 @@ const el = {
   rerunBtn: $('rerunBtn'),
   adoptBtn: $('adoptBtn'),
   dictList: $('dictList'),
+  moreBtn: $('moreBtn'),
   dictActions: $('dictActions'),
+  format: $('format'),
   copyJsonBtn: $('copyJsonBtn'),
   dlJsonBtn: $('dlJsonBtn')
 };
 
+const OUT = 32;          // 与 worker 一致的归一化格子数
+const PAGE = 200;        // 字典列表一屏渲染多少行
+
 const state = {
-  font: null,        // opentype 字体对象
-  buffer: null,      // 解析用的字节
-  raw: null,         // 原始文件字节，给预览用
+  font: null,
+  raw: null,
   label: '',
-  sub: '',
-  entries: [],       // { cp, gid, name, code, nameChar, matchChar, score, char, method }
+  entries: [],       // { cp, gid, name, code, nameChar, matchChar, score, margin, char, method }
   map: new Map(),    // cp -> entry
+  shown: 0,          // 字典列表已渲染行数
+  worker: null,
+  running: false,
   runId: 0,
-  faceName: ''
+  faceName: '',
+  cacheKey: ''
 };
 
 /* ---------- 字形名 → 字符 ---------- */
@@ -75,7 +86,6 @@ Object.assign(AGL, {
   grave: '`', braceleft: '{', bar: '|', braceright: '}', asciitilde: '~'
 });
 
-/** opentype.js 对没有名字的字形会给 glyph00012 这种占位名 */
 function isPlaceholderName(name) {
   return !name || /^glyph\d+$/i.test(name) || /^\.notdef$/.test(name);
 }
@@ -90,33 +100,40 @@ function glyphNameToChar(name) {
     return cp > 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : null;
   }
   const base = name.split('.')[0];
-  if (AGL[base]) return AGL[base];
-  return null;
+  return AGL[base] || null;
 }
 
-/* ---------- 轮廓识别 ---------- */
+/* ---------- 候选字符渲染（主线程：要用系统字体） ---------- */
 
-const R = 80;      // 原始渲染尺寸
-const OUT = 40;    // 归一化后的尺寸
-let cvA, cvB, cvT, cxA, cxB, cxT;
-function canvases() {
-  if (!cvA) {
-    cvA = document.createElement('canvas'); cvA.width = cvA.height = R;
-    cvB = document.createElement('canvas'); cvB.width = cvB.height = R;
-    cvT = document.createElement('canvas'); cvT.width = cvT.height = OUT;
-    cxA = cvA.getContext('2d', { willReadFrequently: true });
-    cxB = cvB.getContext('2d', { willReadFrequently: true });
-    cxT = cvT.getContext('2d', { willReadFrequently: true });
+let cRender, xRender, cSmall, xSmall;
+function renderCanvas() {
+  if (!cRender) {
+    cRender = document.createElement('canvas');
+    cRender.width = cRender.height = 64;
+    xRender = cRender.getContext('2d', { willReadFrequently: true });
+    cSmall = document.createElement('canvas');
+    cSmall.width = cSmall.height = OUT;
+    xSmall = cSmall.getContext('2d', { willReadFrequently: true });
   }
-  return { a: cvA, b: cvB, cxA, cxB, cxT };
+  return { xRender, xSmall };
 }
 
-/** 找出有墨迹的包围盒 */
-function inkBox(data) {
+/** 单个候选字符 → 32×32 灰度格子；画不出来返回 null */
+function renderCharGrid(ch, family) {
+  const { xRender: cx, xSmall: cxs } = renderCanvas();
+  const R = 64;
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.clearRect(0, 0, R, R);
+  cx.font = `${Math.round(R * 0.78)}px ${family}`;
+  cx.textBaseline = 'alphabetic';
+  cx.fillStyle = '#000';
+  try { cx.fillText(ch, R * 0.1, R * 0.8); } catch (e) { return null; }
+
+  const img = cx.getImageData(0, 0, R, R).data;
   let x0 = R, y0 = R, x1 = -1, y1 = -1;
   for (let y = 0; y < R; y++) {
     for (let x = 0; x < R; x++) {
-      if (data[(y * R + x) * 4 + 3] > 40) {
+      if (img[(y * R + x) * 4 + 3] > 40) {
         if (x < x0) x0 = x;
         if (x > x1) x1 = x;
         if (y < y0) y0 = y;
@@ -124,92 +141,92 @@ function inkBox(data) {
       }
     }
   }
-  return x1 < 0 ? null : { x0, y0, x1, y1 };
-}
-
-/** 裁掉空白、等比缩进 OUT×OUT，再做去均值归一化，得到可以比 cosine 的向量 */
-function vectorOf(canvas, ctx) {
-  const box = inkBox(ctx.getImageData(0, 0, R, R).data);
-  if (!box) return null;
-  const w = box.x1 - box.x0 + 1;
-  const h = box.y1 - box.y0 + 1;
+  if (x1 < 0) return null;
+  const w = x1 - x0 + 1;
+  const h = y1 - y0 + 1;
   const s = OUT / Math.max(w, h);
   const dw = Math.max(1, w * s);
   const dh = Math.max(1, h * s);
-  const { cxT: c2 } = canvases();
-  c2.clearRect(0, 0, OUT, OUT);
-  c2.drawImage(canvas, box.x0, box.y0, w, h, (OUT - dw) / 2, (OUT - dh) / 2, dw, dh);
-  const d = c2.getImageData(0, 0, OUT, OUT).data;
-  const v = new Float32Array(OUT * OUT);
-  let mean = 0;
-  for (let i = 0; i < v.length; i++) { v[i] = d[i * 4 + 3]; mean += v[i]; }
-  mean /= v.length;
-  let norm = 0;
-  for (let i = 0; i < v.length; i++) { v[i] -= mean; norm += v[i] * v[i]; }
-  norm = Math.sqrt(norm);
-  if (!norm) return null;
-  for (let i = 0; i < v.length; i++) v[i] /= norm;
-  return v;
+  cxs.clearRect(0, 0, OUT, OUT);
+  cxs.drawImage(cRender, x0, y0, w, h, (OUT - dw) / 2, (OUT - dh) / 2, dw, dh);
+  const d = cxs.getImageData(0, 0, OUT, OUT).data;
+  const grid = new Uint8Array(OUT * OUT);
+  for (let i = 0; i < grid.length; i++) grid[i] = d[i * 4 + 3];
+  return grid;
 }
 
-/** 把混淆字体里的字形按 opentype 轮廓画出来 */
-function vectorOfGlyph(glyph, upm) {
-  const { a, cxA } = canvases();
-  cxA.setTransform(1, 0, 0, 1, 0, 0);
-  cxA.clearRect(0, 0, R, R);
-  const size = R * 0.9;
-  const scale = size / upm;
-  const adv = (glyph.advanceWidth || upm) * scale;
-  const x = Math.max(0.5, (R - adv) / 2);
-  const y = (R + size * 0.76) / 2;
+/** 候选池：字形名解析出的字符 + GB2312 + ASCII + 用户补充 */
+function candidateChars() {
+  const set = new Set();
+  for (const e of state.entries) if (e.nameChar) set.add(e.nameChar);
+  for (let c = 0x20; c <= 0x7e; c++) set.add(String.fromCharCode(c));
+  for (const ch of gb2312Chars(12)) set.add(ch);
+  for (const ch of el.extraCands.value) if (ch.trim()) set.add(ch);
+  return [...set];
+}
+
+/* ---------- 字典缓存（按文件内容哈希） ---------- */
+
+const DB_NAME = 'font-glyph-decode';
+const STORE = 'dict';
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error('no idb'));
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error('idb open failed'));
+  });
+}
+
+async function hashOf(buffer) {
+  if (crypto && crypto.subtle && crypto.subtle.digest) {
+    const buf = await crypto.subtle.digest('SHA-256', buffer.slice(0));
+    return [...new Uint8Array(buf)].slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  // 没有 SubtleCrypto（非安全上下文）时退化为抽样哈希，够区分文件
+  const u8 = new Uint8Array(buffer);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < u8.length; i += 7) {
+    h ^= u8[i];
+    h = (h * 0x01000193) >>> 0;
+  }
+  return `f${h.toString(16)}-${u8.length}`;
+}
+
+async function cacheGet(key) {
   try {
-    const p = glyph.getPath(x, y, size);
-    p.fill = '#000';
-    p.draw(cxA);
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).get(key);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
   } catch (e) {
     return null;
   }
-  return vectorOf(a, cxA);
 }
 
-/** 候选字符用系统字体渲染 */
-function vectorOfChar(ch, family) {
-  const { b, cxB } = canvases();
-  cxB.setTransform(1, 0, 0, 1, 0, 0);
-  cxB.clearRect(0, 0, R, R);
-  cxB.font = `${Math.round(R * 0.78)}px ${family}`;
-  cxB.textBaseline = 'alphabetic';
-  cxB.fillStyle = '#000';
-  cxB.fillText(ch, R * 0.1, R * 0.8);
-  return vectorOf(b, cxB);
+async function cacheSet(key, value) {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(STORE, 'readwrite');
+    tx.objectStore(STORE).put(value, key);
+  } catch (e) { /* 存不进就算了 */ }
 }
 
-const cosine = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
-
-/* ---------- 建字典 ---------- */
+/* ---------- 界面 ---------- */
 
 function setSrc(cls, html) {
   el.srcState.className = 'src-state' + (cls ? ` ${cls}` : '');
   el.srcState.innerHTML = html;
 }
 
-function applyFont(f) {
-  state.font = f.font;
-  state.buffer = f.buffer;
-  state.label = f.label;
-  state.sub = f.sub || '';
-  const cmap = f.font.tables.cmap.glyphIndexMap || {};
-  setSrc('is-done',
-    `<span class="name">${esc(f.label)}</span>` +
-    `<span>· ${esc(f.sub || '')}</span>` +
-    `<span>· ${fmtNum(f.font.numGlyphs)} 字形 / ${fmtNum(Object.keys(cmap).length)} 码点</span>` +
-    (f.note ? `<span>· ${esc(f.note)}</span>` : ''));
-  installPreview();
-  el.rerunBtn.disabled = false;
-  buildDictionary();
-}
-
-/** 用原始文件注册 @font-face，让「原始字形」预览能画出网站上看起来的样子 */
 function fontFormat(buf) {
   const t = new Uint8Array(buf, 0, 4);
   const tag = String.fromCharCode(t[0], t[1], t[2], t[3]);
@@ -219,10 +236,11 @@ function fontFormat(buf) {
   return 'truetype';
 }
 
+/** 用原始文件注册 @font-face，让「原始字形」预览画出网站上看起来的样子 */
 async function installPreview() {
   try {
     const old = document.getElementById('obf-face-style');
-    if (old) { URL.revokeObjectURL(old.dataset.url || ''); old.remove(); }
+    if (old) { if (old.dataset.url) URL.revokeObjectURL(old.dataset.url); old.remove(); }
     const name = `ObfPreview${Date.now()}`;
     const url = URL.createObjectURL(new Blob([state.raw]));
     const style = document.createElement('style');
@@ -241,123 +259,280 @@ async function installPreview() {
   }
 }
 
-function candidateChars() {
-  const set = new Set();
-  for (const e of state.entries) if (e.nameChar) set.add(e.nameChar);
-  for (const ch of el.extraCands.value) if (ch.trim()) set.add(ch);
-  return [...set];
+/* ---------- 识别 ---------- */
+
+function applyFont(f, rawBuffer, fromCache) {
+  state.font = f.font;
+  state.raw = rawBuffer;
+  state.label = f.label;
+  const cmap = f.font.tables.cmap.glyphIndexMap || {};
+  const named = Object.keys(cmap).filter((k) => {
+    const g = f.font.glyphs.get(cmap[k]);
+    return g && glyphNameToChar(g.name);
+  }).length;
+  setSrc('is-done',
+    `<span class="name">${esc(f.label)}</span>` +
+    `<span>· ${esc(f.sub || '')}</span>` +
+    `<span>· ${fmtNum(f.font.numGlyphs)} 字形 / ${fmtNum(Object.keys(cmap).length)} 码点</span>` +
+    (named ? `<span>· ${fmtNum(named)} 个字形名可用</span>` : '<span>· 无字形名，只能靠轮廓识别</span>') +
+    (fromCache ? '<span>· 已用缓存字典</span>' : ''));
+  el.rerunBtn.disabled = false;
+  installPreview();
+  buildDictionary();
+}
+
+async function startWorker(payload, transfer) {
+  if (!state.worker) {
+    state.worker = new Worker('./src/js/tools/decode-worker.js?v=3');
+    state.worker.onmessage = onWorkerMessage;
+    state.worker.onerror = (e) => {
+      toast(`匹配线程出错：${e.message || '未知错误'}`, true);
+      state.running = false;
+    };
+  }
+  try {
+    state.worker.postMessage(payload, transfer);
+  } catch (err) {
+    state.running = false;
+    toast(`启动比对失败：${err.message || err}`, true);
+    el.dictHint.textContent = '比对失败';
+  }
+}
+
+function onWorkerMessage(e) {
+  const msg = e.data;
+  if (!msg) return;
+  if (msg.type === 'progress') {
+    const pct = Math.round((msg.done / msg.total) * 100);
+    el.dictHint.textContent = `正在比对轮廓… ${msg.done} / ${msg.total}（${pct}%）`;
+    return;
+  }
+  if (msg.type === 'error') {
+    state.running = false;
+    toast(`比对失败：${msg.message}`, true);
+    el.dictHint.textContent = '比对失败';
+    return;
+  }
+  if (msg.type === 'done') {
+    state.running = false;
+    finishDictionary(msg);
+  }
 }
 
 async function buildDictionary() {
   if (!state.font) return;
   const run = ++state.runId;
-  const font = state.font;
-  const upm = font.unitsPerEm || 1000;
-  const cmap = font.tables.cmap.glyphIndexMap || {};
   const mode = el.mode.value;
+  const verify = el.optVerify.checked;
+  const cmap = state.font.tables.cmap.glyphIndexMap || {};
 
   state.entries = Object.keys(cmap).map((k) => {
     const gid = cmap[k];
-    const glyph = font.glyphs.get(gid);
+    const glyph = state.font.glyphs.get(gid);
     const name = glyph ? glyph.name : '';
     return {
-      cp: Number(k), gid, glyph, name,
+      cp: Number(k), gid, name,
       code: 'U+' + Number(k).toString(16).toUpperCase().padStart(4, '0'),
       nameChar: glyphNameToChar(name),
-      matchChar: null, score: null, char: null, method: ''
+      matchChar: null, score: null, margin: null, char: null, method: ''
     };
   }).sort((a, b) => a.cp - b.cp);
 
-  const needOutline = mode === 'outline' || mode === 'auto' || el.optVerify.checked;
-  if (needOutline) {
-    const family = el.refFamily.value.trim() || 'sans-serif';
-    const cands = candidateChars();
-    const refVecs = new Map();
-    for (const c of cands) {
-      const v = vectorOfChar(c, family);
-      if (v) refVecs.set(c, v);
-    }
-    el.dictHint.textContent = `正在比对轮廓…`;
-    for (let i = 0; i < state.entries.length; i++) {
-      const e = state.entries[i];
-      // 「校验字形名」只需要给有名字的字形算；auto/name 模式下没名字的才需要识别
-      const wantMatch = mode === 'outline' || !e.nameChar || el.optVerify.checked;
-      if (wantMatch && e.glyph && refVecs.size) {
-        const v = vectorOfGlyph(e.glyph, upm);
-        if (v) {
-          let best = null, bestS = -1;
-          for (const [c, rv] of refVecs) {
-            const s = cosine(v, rv);
-            if (s > bestS) { bestS = s; best = c; }
-          }
-          // 字形名对应字符的得分：与最佳候选只差一点（如 I / l 裁掉空白后几乎同形）就不算可疑；
-          // 最佳候选自己也得足够像（≥ 0.85），否则只是没认出来，不能反过来怀疑字形名
-          const rv = e.nameChar && refVecs.get(e.nameChar);
-          const nameScore = rv ? cosine(v, rv) : -1;
-          if (e.nameChar && (bestS - nameScore < 0.08 || bestS < 0.85)) { best = e.nameChar; bestS = Math.max(bestS, nameScore); }
-          e.matchChar = best;
-          e.score = bestS;
-        }
-      }
-      if ((i & 15) === 15) {
-        el.dictHint.textContent = `正在比对轮廓… ${i + 1} / ${state.entries.length}`;
-        await new Promise((r) => requestAnimationFrame(r));
-        if (run !== state.runId) return;
-      }
+  // 先按字形名落一版，轮廓结果回来再合并
+  settleNames(mode);
+  rebuildMap();
+  renderDictionary();
+  decodeText();
+
+  const needOutline = mode === 'outline' || (mode === 'auto' && state.entries.some((x) => !x.nameChar)) || verify;
+  if (!needOutline) {
+    el.dictHint.textContent = `${state.entries.filter((x) => x.char).length} / ${state.entries.length} 已识别（仅字形名）`;
+    return;
+  }
+
+  // 缓存命中就直接用（但模式变了要重算）
+  const cacheKey = `${state.cacheKey}|${mode}|${verify ? 1 : 0}|${el.refFamily.value}|${el.extraCands.value.length}`;
+  if (state.cacheKey) {
+    const hit = await cacheGet(cacheKey);
+    if (hit && run === state.runId) {
+      applyMatch(hit.results, mode, verify);
+      el.cacheHint.textContent = '字典来自本地缓存，改识别方式或补充候选会重算';
+      el.dictHint.textContent = `${state.entries.filter((e) => e.char).length} / ${state.entries.length} 已识别（缓存）`;
+      return;
     }
   }
 
-  for (const e of state.entries) {
-    const usable = e.matchChar && e.score >= 0.6;
-    if (mode === 'outline') {
-      e.char = usable ? e.matchChar : null;
-      e.method = usable ? '轮廓' : '';
-      continue;
+  const cands = candidateChars();
+  const family = el.refFamily.value.trim() || 'sans-serif';
+  const sig = `${family}|${cands.length}|${el.extraCands.value.length}`;
+  let raw;
+  let keepChars;
+
+  if (state.candCache && state.candCache.sig === sig) {
+    ({ raw, keepChars } = state.candCache);
+  } else {
+    el.dictHint.textContent = `正在渲染 ${fmtNum(cands.length)} 个候选字符…`;
+    const stride = OUT * OUT;
+    raw = new Uint8Array(cands.length * stride);
+    keepChars = [];
+    for (let i = 0; i < cands.length; i++) {
+      const grid = renderCharGrid(cands[i], family);
+      if (!grid) continue;
+      raw.set(grid, keepChars.length * stride);
+      keepChars.push(cands[i]);
+      // 用 setTimeout 而不是 rAF：标签页在后台时 rAF 会被节流到几乎没有
+      if ((i & 511) === 511) {
+        el.dictHint.textContent = `正在渲染候选字符… ${i + 1} / ${cands.length}`;
+        await new Promise((r) => setTimeout(r, 0));
+        if (run !== state.runId) return;
+      }
     }
-    if (e.nameChar) {
+    raw = raw.slice(0, keepChars.length * stride);
+    state.candCache = { sig, raw, keepChars };
+  }
+
+  if (!keepChars.length) {
+    el.dictHint.textContent = '候选字符一个都画不出来，请检查参考字体名';
+    return;
+  }
+
+  state.running = true;
+  state.cacheKeyOfRun = cacheKey;
+  el.dictHint.textContent = `正在比对轮廓… 0 / ${state.entries.length}`;
+  const payload = {
+    type: 'match',
+    buffer: state.raw.slice(0),
+    chars: keepChars,
+    raw: raw.slice().buffer,   // 拷贝一份再转移，缓存里的那份留着给下次用
+    mode,
+    verify
+  };
+  startWorker(payload, [payload.buffer, payload.raw]);
+}
+
+function settleNames(mode) {
+  for (const e of state.entries) {
+    if (mode !== 'outline' && e.nameChar) {
       e.char = e.nameChar;
       e.method = '字形名';
-      if (e.matchChar && usable && e.matchChar !== e.nameChar) e.method = '字形名?';
-    } else if (mode === 'auto' && usable) {
-      e.char = e.matchChar;
-      e.method = '轮廓';
     } else {
       e.char = null;
       e.method = '';
     }
   }
+}
 
+function rebuildMap() {
+  state.map = new Map(state.entries.filter((e) => e.char).map((e) => [e.cp, e]));
+}
+
+function applyMatch(results, mode, verify) {
+  const byCp = new Map(results.map((r) => [r.cp, r]));
+  for (const e of state.entries) {
+    const r = byCp.get(e.cp);
+    if (!r) {
+      if (mode === 'outline') { e.char = null; e.method = ''; }
+      continue;
+    }
+    e.matchChar = r.char;
+    e.score = r.score;
+    e.margin = r.margin;
+    const usable = r.score >= 0.62;
+    const shaky = r.margin < 0.04;   // 与第二名太接近，等于没认准
+
+    if (mode === 'outline') {
+      e.char = usable ? r.char : null;
+      e.method = usable ? (shaky ? '轮廓?' : '轮廓') : '';
+      continue;
+    }
+    if (e.nameChar) {
+      // 字形名对应的字在前三名里拿到的分数：跟最佳只差一点就不算可疑（I / l 裁掉空白后几乎同形），
+      // 最佳自己也必须足够像（≥ 0.85），否则只是没认出来，不能反过来怀疑字形名
+      const i = r.top ? r.top.indexOf(e.nameChar) : -1;
+      const nameScore = i >= 0 ? r.scores[i] : -1;
+      const conflict = r.char !== e.nameChar && r.score >= 0.85 && r.score - nameScore >= 0.08;
+      e.char = e.nameChar;
+      e.method = conflict ? '字形名?' : '字形名';
+    } else if (usable) {
+      e.char = r.char;
+      e.method = shaky ? '轮廓?' : '轮廓';
+    } else {
+      e.char = null;
+      e.method = '';
+    }
+  }
   state.map = new Map(state.entries.filter((e) => e.char).map((e) => [e.cp, e]));
   renderDictionary();
   decodeText();
 }
 
-function renderDictionary() {
-  const es = state.entries;
-  const done = es.filter((e) => e.char).length;
-  const warn = es.filter((e) => e.method === '字形名?').length;
-  el.stTotal.textContent = fmtNum(es.length);
-  el.stDone.textContent = fmtNum(done);
-  el.stMiss.textContent = fmtNum(es.length - done);
-  el.stWarn.textContent = fmtNum(warn);
-  el.dictHint.textContent = es.length ? `${done} / ${es.length} 已识别` : '—';
-  el.adoptBtn.hidden = !warn;
-  el.dictActions.hidden = !done;
+async function finishDictionary(msg) {
+  const mode = el.mode.value;
+  const verify = el.optVerify.checked;
+  if (msg.note === 'empty-pool') {
+    el.dictHint.textContent = '候选字符为空';
+    return;
+  }
+  if (msg.results && msg.results.length) {
+    applyMatch(msg.results, mode, verify);
+    if (state.cacheKeyOfRun) {
+      cacheSet(state.cacheKeyOfRun, { results: msg.results, at: Date.now(), label: state.label });
+    }
+    const secs = (msg.ms / 1000).toFixed(1);
+    el.dictHint.textContent = `${state.entries.filter((e) => e.char).length} / ${state.entries.length} 已识别 · ${fmtNum(msg.cand)} 候选 · ${secs}s`;
+  } else {
+    // 只靠字形名的情况
+    settleNames(mode);
+    state.map = new Map(state.entries.filter((e) => e.char).map((e) => [e.cp, e]));
+    renderDictionary();
+    decodeText();
+    el.dictHint.textContent = `${state.entries.filter((e) => e.char).length} / ${state.entries.length} 已识别`;
+  }
+}
 
-  if (!es.length) { el.dictList.innerHTML = '<div class="dict-empty">这个字体没有字符映射</div>'; return; }
-  el.dictList.innerHTML = es.map((e) => {
-    const cls = !e.char ? ' is-miss' : e.method === '字形名?' ? ' is-warn' : e.method === '轮廓' ? ' is-outline' : '';
-    const score = e.score == null ? '' : `<span class="sc">${e.score.toFixed(2)}</span>`;
-    const alt = e.method === '字形名?' ? `<span class="alt">轮廓像「${esc(e.matchChar)}」</span>` : '';
-    return `<div class="dict-row${cls}" title="${esc(e.name || '')}">
+/* ---------- 字典列表（分页渲染，几千行也不会卡） ---------- */
+
+function rowHtml(e) {
+  const shaky = e.method === '轮廓?' || e.method === '字形名?';
+  const cls = !e.char ? ' is-miss' : shaky ? ' is-warn' : e.method === '轮廓' ? ' is-outline' : '';
+  const sc = e.score == null ? '' : `<span class="sc">${e.score.toFixed(2)}${e.margin != null && e.margin < 0.04 ? '⚠' : ''}</span>`;
+  const alt = e.method === '字形名?' ? `<span class="alt">轮廓像「${esc(e.matchChar)}」</span>`
+    : e.method === '轮廓?' ? `<span class="alt">第二名很接近</span>` : '';
+  return `<div class="dict-row${cls}" title="${esc(e.name || '')}${e.margin != null ? ` · 领先第二名 ${e.margin.toFixed(2)}` : ''}">
       <span class="cp">${e.code}</span>
       <span class="arw">→</span>
       <span class="ch">${e.char ? esc(e.char) : '?'}</span>
       <span class="nm">${esc(e.name || '')}</span>
-      ${alt}${score}
+      ${alt}${sc}
     </div>`;
-  }).join('');
 }
+
+function renderDictionary() {
+  const es = state.entries;
+  const done = es.filter((e) => e.char).length;
+  const warn = es.filter((e) => e.method === '字形名?' || e.method === '轮廓?').length;
+  el.stTotal.textContent = fmtNum(es.length);
+  el.stDone.textContent = fmtNum(done);
+  el.stMiss.textContent = fmtNum(es.length - done);
+  el.stWarn.textContent = fmtNum(warn);
+  el.adoptBtn.hidden = !warn;
+  el.dictActions.hidden = !done;
+
+  if (!es.length) {
+    el.dictList.innerHTML = '<div class="dict-empty">这个字体没有字符映射</div>';
+    el.moreBtn.hidden = true;
+    return;
+  }
+  state.shown = Math.min(Math.max(PAGE, state.shown), es.length);
+  el.dictList.innerHTML = es.slice(0, state.shown).map(rowHtml).join('');
+  el.moreBtn.hidden = state.shown >= es.length;
+  el.moreBtn.textContent = `显示更多（${fmtNum(state.shown)} / ${fmtNum(es.length)}）`;
+}
+
+el.moreBtn.addEventListener('click', () => {
+  state.shown += PAGE * 2;
+  renderDictionary();
+});
 
 /* ---------- 文本还原 ---------- */
 
@@ -369,11 +544,13 @@ function unescapeText(s) {
     .replace(/\\u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
 }
 
-/** 输入只有码点（U+6A4B / 6A4B）时直接转成字符 */
+/** 整行都是码点时按码点解析；要求「U+」前缀，避免把 2024 这种数字当码点 */
 function expandCodepoints(s, map) {
   const toks = s.trim().split(/[\s,;，；]+/).filter(Boolean);
-  if (!toks.length || !toks.every((t) => /^(U\+)?[0-9A-Fa-f]{4,6}$/.test(t))) return s;
+  const allPrefixed = toks.length > 0 && toks.every((t) => /^U\+[0-9A-Fa-f]{4,6}$/.test(t));
+  if (!allPrefixed && !el.optHex.checked) return s;
   const cps = toks.map((t) => parseInt(t.replace(/^U\+/i, ''), 16));
+  if (cps.some((cp) => !Number.isFinite(cp))) return s;
   if (!cps.some((cp) => map.has(cp))) return s;
   return cps.map((cp) => String.fromCodePoint(cp)).join('');
 }
@@ -423,9 +600,23 @@ function decodeText() {
   }
 }
 
-function dictionaryJson() {
+/* ---------- 导出 ---------- */
+
+function dictionaryText() {
+  const fmt = el.format.value;
+  const es = state.entries.filter((e) => e.char);
+  if (fmt === 'reverse') {
+    const o = {};
+    for (const e of es) o[e.char] = e.code.replace('U+', '0x').toLowerCase();
+    return JSON.stringify(o, null, 2);
+  }
   const o = {};
-  for (const e of state.entries) if (e.char) o[e.code] = e.char;
+  for (const e of es) {
+    const key = fmt === 'uplus' ? e.code
+      : fmt === 'hex' ? '0x' + e.cp.toString(16).toLowerCase()
+        : String(e.cp);
+    o[key] = e.char;
+  }
   return JSON.stringify(o, null, 2);
 }
 
@@ -434,25 +625,26 @@ function dictionaryJson() {
 async function loadFile(file) {
   try {
     setSrc('', '正在解析…');
-    state.raw = await file.arrayBuffer();
+    el.cacheHint.textContent = '';
+    const raw = await file.arrayBuffer();
     const f = await readUpload(file);
-    applyFont(f);
+    state.cacheKey = await hashOf(raw);
+    state.shown = 0;
+    applyFont(f, raw, false);
   } catch (err) {
     setSrc('is-error', esc(err.message || String(err)));
     toast(err.message || String(err), true);
   }
 }
 
-const fileInput = $('fileInput');
-fileInput.addEventListener('change', () => {
-  const file = fileInput.files && fileInput.files[0];
+el.fileInput.addEventListener('change', () => {
+  const file = el.fileInput.files && el.fileInput.files[0];
   if (file) loadFile(file);
-  fileInput.value = '';
+  el.fileInput.value = '';
 });
 
-el.fileBtn.addEventListener('click', () => fileInput.click());
-
-el.dropZone.addEventListener('click', () => fileInput.click());
+el.fileBtn.addEventListener('click', () => el.fileInput.click());
+el.dropZone.addEventListener('click', () => el.fileInput.click());
 ['dragenter', 'dragover'].forEach((ev) => el.dropZone.addEventListener(ev, (e) => { e.preventDefault(); el.dropZone.classList.add('is-over'); }));
 ['dragleave', 'drop'].forEach((ev) => el.dropZone.addEventListener(ev, (e) => { e.preventDefault(); el.dropZone.classList.remove('is-over'); }));
 el.dropZone.addEventListener('drop', (e) => {
@@ -460,26 +652,61 @@ el.dropZone.addEventListener('drop', (e) => {
   if (file) loadFile(file);
 });
 
+/** 示例：从当前字典里取前若干码点，任何字体都能自解释 */
 el.demoBtn.addEventListener('click', () => {
-  el.input.value = '\u6a5b\u6be5\u6ac3\u6c2d\u6a4b\u6bdb\u6be5\u6ab5\u6ac3';
+  const pick = state.entries.filter((e) => e.cp > 0x20)
+    .slice(0, 12)
+    .map((e) => String.fromCodePoint(e.cp))
+    .join('');
+  if (!pick) {
+    toast('先选一个字体，示例按当前字典生成', true);
+    return;
+  }
+  el.input.value = pick;
   decodeText();
-  toast('示例只是一段乱码，需要先载入对应的混淆字体才能还原');
+  toast('已按当前字典填入示例码点');
+});
+
+el.clearBtn.addEventListener('click', () => {
+  el.input.value = '';
+  state.runId++;
+  state.entries = [];
+  state.map = new Map();
+  state.font = null;
+  state.raw = null;
+  state.cacheKey = '';
+  state.shown = 0;
+  el.rerunBtn.disabled = true;
+  el.dictList.innerHTML = '';
+  el.dictActions.hidden = true;
+  el.adoptBtn.hidden = true;
+  el.moreBtn.hidden = true;
+  el.output.value = '';
+  el.obfPreview.hidden = true;
+  el.cacheHint.textContent = '';
+  el.dictHint.textContent = '—';
+  ['stTotal', 'stDone', 'stMiss', 'stWarn'].forEach((id) => { el[id].textContent = '—'; });
+  setSrc('', '还没选字体');
+  decodeText();
 });
 
 el.input.addEventListener('input', decodeText);
 el.optEscape.addEventListener('change', decodeText);
+el.optHex.addEventListener('change', decodeText);
 
-el.rerunBtn.addEventListener('click', buildDictionary);
-el.mode.addEventListener('change', buildDictionary);
-el.optVerify.addEventListener('change', buildDictionary);
-el.extraCands.addEventListener('change', buildDictionary);
-el.refFamily.addEventListener('change', buildDictionary);
+el.rerunBtn.addEventListener('click', () => { state.shown = 0; buildDictionary(); });
+el.mode.addEventListener('change', () => { state.shown = 0; buildDictionary(); });
+el.optVerify.addEventListener('change', () => { state.shown = 0; buildDictionary(); });
+el.extraCands.addEventListener('change', () => { state.shown = 0; buildDictionary(); });
+el.refFamily.addEventListener('change', () => { state.shown = 0; buildDictionary(); });
 
 el.adoptBtn.addEventListener('click', () => {
   let n = 0;
   for (const e of state.entries) {
-    if (e.method === '字形名?' && e.matchChar && e.score >= 0.6) {
-      e.char = e.matchChar; e.method = '轮廓'; n++;
+    if ((e.method === '字形名?' || e.method === '轮廓?') && e.matchChar) {
+      e.char = e.matchChar;
+      e.method = '轮廓';
+      n++;
     }
   }
   state.map = new Map(state.entries.filter((e) => e.char).map((e) => [e.cp, e]));
@@ -490,7 +717,7 @@ el.adoptBtn.addEventListener('click', () => {
 
 el.copyBtn.addEventListener('click', () => copyText(el.output.value, () => toast('已复制还原文字'), () => toast('复制失败', true)));
 el.dlTxtBtn.addEventListener('click', () => downloadBlob(new Blob([el.output.value], { type: 'text/plain;charset=utf-8' }), `${state.label || 'font'}-还原.txt`));
-el.copyJsonBtn.addEventListener('click', () => copyText(dictionaryJson(), () => toast('已复制字典 JSON'), () => toast('复制失败', true)));
-el.dlJsonBtn.addEventListener('click', () => downloadBlob(new Blob([dictionaryJson()], { type: 'application/json' }), `${state.label || 'font'}.font_map.json`));
+el.copyJsonBtn.addEventListener('click', () => copyText(dictionaryText(), () => toast('已复制字典 JSON'), () => toast('复制失败', true)));
+el.dlJsonBtn.addEventListener('click', () => downloadBlob(new Blob([dictionaryText()], { type: 'application/json' }), `${state.label || 'font'}.font_map.json`));
 
 decodeText();

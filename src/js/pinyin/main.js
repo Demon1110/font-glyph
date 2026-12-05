@@ -17,6 +17,85 @@ const KEY_TEXT = 'pinyin-layout:text';
 const K_SCREEN = 2; // 预览：每排版像素 2 位图像素（约 192 dpi）
 const PRINT_DPI = 300; // 出图精度的兜底值，实际取 cfg.printDpi
 
+/* ---------- 字体文件体检 ---------- */
+
+const tagOf = (u8, p) => String.fromCharCode(u8[p], u8[p + 1], u8[p + 2], u8[p + 3]);
+
+/** 按文件头判断容器格式，扩展名不作数（很多人把 ttc 改名成 ttf） */
+function fontKind(u8) {
+  if (u8.length < 12) return 'unknown';
+  const t = tagOf(u8, 0);
+  if (t === 'ttcf') return 'ttc';
+  if (t === 'wOFF') return 'woff';
+  if (t === 'wOF2') return 'woff2';
+  if (t === 'OTTO' || t === 'true' || (u8[0] === 0 && u8[1] === 1 && u8[2] === 0 && u8[3] === 0)) return 'sfnt';
+  return 'unknown';
+}
+
+/** sfnt 表校验和：按 4 字节累加，末尾补零 */
+function sfntChecksum(u8, start, len) {
+  let sum = 0;
+  const end = start + len;
+  for (let p = start; p < end; p += 4) {
+    const b0 = u8[p] || 0;
+    const b1 = u8[p + 1] || 0;
+    const b2 = u8[p + 2] || 0;
+    const b3 = u8[p + 3] || 0;
+    sum = (sum + ((b0 << 24) | (b1 << 16) | (b2 << 8) | b3)) >>> 0;
+  }
+  return sum;
+}
+
+/**
+ * vhea 版本号高于 1.0（0x00010001、Apple 的 0x00011000）的字体，
+ * Chrome 的字体消毒器会整份拒收，报的就是「这个文件浏览器读不出来」。
+ * 竖向度量对横排中文毫无用处，直接把版本号降回 1.0 并重算该表校验和即可。
+ * 只处理能就地改的情况：裸 ttf / otf，以及 woff 里 vhea 恰好没被压缩。
+ */
+function fixVheaVersion(u8) {
+  const kind = fontKind(u8);
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  if (kind === 'sfnt') {
+    const numTables = dv.getUint16(4);
+    for (let i = 0; i < numTables; i++) {
+      const p = 12 + i * 16;
+      if (tagOf(u8, p) !== 'vhea') continue;
+      const off = dv.getUint32(p + 8);
+      const len = dv.getUint32(p + 12);
+      if (off + 4 > u8.length || dv.getUint32(off) <= 0x00010000) return false;
+      dv.setUint32(off, 0x00010000);
+      dv.setUint32(p + 4, sfntChecksum(u8, off, len));
+      return true;
+    }
+    return false;
+  }
+  if (kind === 'woff') {
+    const numTables = dv.getUint16(12);
+    for (let i = 0; i < numTables; i++) {
+      const p = 44 + i * 20;
+      if (tagOf(u8, p) !== 'vhea') continue;
+      const off = dv.getUint32(p + 4);
+      const comp = dv.getUint32(p + 8);
+      const orig = dv.getUint32(p + 12);
+      // 压缩过的表改不了字节，只能如实告诉用户
+      if (comp !== orig) return false;
+      if (off + 4 > u8.length || dv.getUint32(off) <= 0x00010000) return false;
+      dv.setUint32(off, 0x00010000);
+      dv.setUint32(p + 16, sfntChecksum(u8, off, orig));
+      return true;
+    }
+    return false;
+  }
+  return false;
+}
+
+/** 试装一次：FontFace 直接喂字节，比 blob URL 少一次 fetch，也不受 MIME 类型影响 */
+async function tryLoadFace(bytes) {
+  const face = new FontFace(`PROBE_${Math.random().toString(36).slice(2)}`, bytes.slice(0));
+  await face.load();
+  return face;
+}
+
 const SAMPLE = `# 太上老君说常清静妙经
 
 >> 老君曰：*大道无形*，*生育天地*；*大道无情*，*运行日月*；*大道无名*，*长{zhǎng}养万物*；*吾不知其名*，*强名曰道*。
@@ -299,6 +378,10 @@ class PinyinMaker {
   async addLocalFontFile(file) {
     if (!file) return;
     const ext = (file.name.match(/\.([A-Za-z0-9]+)$/) || [])[1] || '';
+    if (/^(ttc|otc)$/i.test(ext)) {
+      this.setFontState('这是字体集合（.ttc / .otc），浏览器读不了，需要先拆成单个 ttf');
+      return;
+    }
     if (!/^(ttf|otf|woff2?)$/i.test(ext)) {
       this.setFontState(`不支持 .${ext}，请用 ttf / otf / woff`);
       return;
@@ -306,21 +389,58 @@ class PinyinMaker {
     const name = file.name.replace(/\.[^.]+$/, '') || file.name;
     const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     this.setFontState('正在读取字体…');
-    const f = this.registerLocalFont({ id, name, blob: file });
+
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    const kind = fontKind(bytes);
+    if (kind === 'ttc') {
+      this.setFontState('这是字体集合（.ttc / .otc），浏览器读不了，需要先拆成单个 ttf');
+      return;
+    }
+    if (kind === 'unknown') {
+      this.setFontState('这个文件的文件头不是字体，可能改错了扩展名');
+      return;
+    }
+
+    let fixed = false;
+    try {
+      await tryLoadFace(bytes);
+    } catch (e) {
+      // 常见坑：vhea 版本是 1.1，Chrome 的字体消毒器整份拒收，降回 1.0 就能读
+      if (!fixVheaVersion(bytes)) {
+        this.setFontState(
+          kind === 'woff'
+            ? '这个字体读不出来：它的 vhea 表是 1.1 版且被压缩过。用同名的 ttf / otf 再试一次'
+            : '这个文件浏览器读不出来：可能加密、损坏，或者缺少必需的表',
+        );
+        return;
+      }
+      fixed = true;
+      try {
+        await tryLoadFace(bytes);
+      } catch (e2) {
+        this.setFontState('这个文件浏览器读不出来：可能加密、损坏，或者缺少必需的表');
+        return;
+      }
+    }
+
+    // 用校验通过的字节（可能刚被修过）入库，刷新后从 IndexedDB 重建也是好的
+    const mime = kind === 'woff' ? 'font/woff' : kind === 'woff2' ? 'font/woff2' : 'font/ttf';
+    const blob = new Blob([bytes], { type: mime });
+    const f = this.registerLocalFont({ id, name, blob });
     const entry = this.localfonts.find((x) => x.file === f);
     try {
       const face = new FontFace(`GLYPH_${f}`, `url("${entry.url}")`);
-      await face.load(); // 浏览器读不了（加密、损坏、ttc 集合）会在这里抛错
+      await face.load();
       document.fonts.add(face);
       this.fontFaces.add(f);
       this.localGroup().append(new Option(name, '@' + f));
       this.cfg.font = '@' + f;
       // 存进 IndexedDB，刷新后还在；存不进去（隐私模式）也不影响这次使用
-      await saveLocalFont({ id, name, blob: file }).catch(() => {});
+      await saveLocalFont({ id, name, blob }).catch(() => {});
       this.save();
       this.refreshControls();
       this.schedule();
-      this.setFontState(`已载入：${name}`);
+      this.setFontState(fixed ? `已载入：${name}（修正了字体版本号）` : `已载入：${name}`);
     } catch (e) {
       // 加载失败就撤销登记，别在下拉框里留一个用不了的名字
       URL.revokeObjectURL(entry.url);
@@ -362,10 +482,23 @@ class PinyinMaker {
         const file = cfg.font.slice(1);
         const hit = this.lib.find((f) => f.file === file);
         if (hit && !this.fontFaces.has(file)) {
-          const face = new FontFace(`GLYPH_${file}`, `url("${hit.path}")`);
-          await face.load();
-          document.fonts.add(face);
-          this.fontFaces.add(file);
+          // 站内字库的 path 指向 CDN；CDN 挂了或没同步时退回仓库里那一份，
+          // 免得网络一抖就静默掉回楷体。本地字体（blob URL）没有这个退路。
+          const sources = hit.local ? [hit.path] : [hit.path, `./fonts/${file}`];
+          let lastErr = null;
+          for (const src of sources) {
+            try {
+              const face = new FontFace(`GLYPH_${file}`, `url("${src}")`);
+              await face.load();
+              document.fonts.add(face);
+              this.fontFaces.add(file);
+              lastErr = null;
+              break;
+            } catch (e) {
+              lastErr = e;
+            }
+          }
+          if (lastErr) throw lastErr;
         }
       } else {
         await document.fonts.load(`${cfg.fontSize}px ${fam}`, '永清静经');
