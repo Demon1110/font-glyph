@@ -11,7 +11,7 @@ import { mergeMethods } from './mixin.js';
 export function installShare(FontViewer) {
   class ShareMethods {
   _selectCp(cp, scroll) {
-    const idx = this._list.findIndex((en) => this._cpOfEntry(en) === cp);
+    const idx = this._indexOfCp(cp);
     if (idx < 0) return false;
     if (scroll === false) {
       this.selIdx = idx;

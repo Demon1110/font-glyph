@@ -126,6 +126,10 @@ class PinyinMaker {
     this.missEl = document.getElementById('miss');
     this.fontSel = document.getElementById('fontPick');
     this.mctx = document.createElement('canvas').getContext('2d');
+    // 测宽结果按「当前字体」缓存：设置 ctx.font 要重新解析一遍 CSS 简写，
+    // 正文里重复字又多，实测一千字一次排版会写 1400 多次 font、量 1400 多次。
+    this._mFont = '';
+    this._mWidths = new Map();
     // 本地字体：用户从电脑里挑的文件，存在 IndexedDB，刷新后还能接着用
     this.localfonts = [];
     this.fontFile = document.getElementById('fontFile');
@@ -562,8 +566,18 @@ class PinyinMaker {
   }
 
   measureWord(ch, st) {
-    this.mctx.font = `${st.weight} ${st.fs}px ${this._family}`;
-    return this.mctx.measureText(ch).width;
+    const font = `${st.weight} ${st.fs}px ${this._family}`;
+    if (font !== this._mFont) {
+      this._mFont = font;
+      this.mctx.font = font;
+      this._mWidths.clear(); // 换了字号/字重/字体，旧的宽度全部作废
+    }
+    let w = this._mWidths.get(ch);
+    if (w === undefined) {
+      w = this.mctx.measureText(ch).width;
+      this._mWidths.set(ch, w);
+    }
+    return w;
   }
 
   collectMissing(layout) {

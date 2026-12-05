@@ -1246,7 +1246,13 @@ class CopybookMaker {
   _qrHtml(mm) {
     try {
       const chars = (this.charsInput.value || '').trim();
-      if (!chars || !window.qrcode) return '';
+      if (!chars) return '';
+      if (!window.qrcode) {
+        // 二维码库 55KB，只有这里用得上：首屏不下载，等第一版画完再补
+        this._needQr = true;
+        this._loadQr();
+        return '';
+      }
       // 只带文字（够长才带字体文件名）：整串设置塞进去要 100 多个模块，印出来扫不动
       const base = `${location.origin}${location.pathname}`;
       const fname = (this.activeFontPath || '').split('/').pop();
@@ -1274,6 +1280,23 @@ class CopybookMaker {
       }
       return '';
     } catch (e) { return ''; }
+  }
+
+  /** 二维码库按需注入：UMD 包只能走 <script>，注入后挂在 window.qrcode 上 */
+  _loadQr() {
+    if (window.qrcode || this._qrPromise || this._qrFailed) return this._qrPromise;
+    this._qrPromise = new Promise((resolve) => {
+      const el = document.createElement('script');
+      el.src = new URL('../vendor/qrcode.js', import.meta.url).href;
+      el.onload = () => resolve(true);
+      el.onerror = () => { this._qrFailed = true; this._qrPromise = null; resolve(false); };
+      document.head.appendChild(el);
+    }).then((ok) => {
+      // 库到了补画一次，页脚二维码自己就会出现
+      if (ok && this._needQr) this._scheduleRender();
+      return ok;
+    });
+    return this._qrPromise;
   }
 
   /* ---------- 字典：拼音 / 部首 / 笔画 ---------- */

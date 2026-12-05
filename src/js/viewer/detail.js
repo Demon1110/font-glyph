@@ -24,7 +24,7 @@ export function installDetail(FontViewer) {
     this.currentDetailCp = cp;
     this.selCp = cp;
     if (this.selIdx < 0 || this._cpOfEntry(this._list[this.selIdx]) !== cp) {
-      this.selIdx = this._list.findIndex((en) => this._cpOfEntry(en) === cp);
+      this.selIdx = this._indexOfCp(cp);
     }
     this._syncUrl(cp);
     this._lastDictEntry = null;

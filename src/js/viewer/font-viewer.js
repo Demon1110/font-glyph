@@ -491,7 +491,7 @@ class FontViewer {
     const cp = this.currentDetailCp;
     let idx = this.selIdx;
     if (idx < 0 || this._cpOfEntry(this._list[idx]) !== cp) {
-      idx = this._list.findIndex((en) => this._cpOfEntry(en) === cp);
+      idx = this._indexOfCp(cp);
     }
     if (idx < 0) return;
     const next = idx + dir;
@@ -1189,7 +1189,7 @@ class FontViewer {
     }
     requestAnimationFrame(() => {
       this.renderGrid();
-      const idx = this._list.findIndex((en) => this._cpOfEntry(en) === cp);
+      const idx = this._indexOfCp(cp);
       if (idx >= 0) this._selectIndex(idx);
       this.openDetail(cp);
     });
@@ -1567,18 +1567,20 @@ class FontViewer {
     this._pinyinVersion = (this._pinyinVersion || 0) + 1;
 
     const exactN = String(index[syl] || '').length;
+    // 一次拼好整块头部：用 += 追加会重新解析整段 HTML，重复渲染时还容易叠出两个
+    const MAX = 260;
     this.pinyinHead.innerHTML =
       `拼音 <span class="k">${escHtml(syl)}</span> · 完全匹配 ${exactN} 字` +
       (prefixed.length ? ` · 同前缀音节 ${prefixed.length} 个` : '') +
       ` · 本字体收录 <b>${cps.length}</b> 字` +
-      `<span class="pp-more">点字直接看写法</span>`;
+      `<span class="pp-more">点字直接看写法</span>` +
+      (cps.length > MAX ? `<span class="pp-more">只列出前 ${MAX} 个</span>` : '');
 
     if (!cps.length) {
       this.pinyinChars.innerHTML = `<div class="pp-empty">字典里${dictCount ? '有' : '没有'}这个读音，但当前字体没有收录${
         dictCount ? `那 ${dictCount} 个字中的任何一个` : '这个读音的字'
       }。</div>`;
     } else {
-      const MAX = 260;
       const shown = cps.slice(0, MAX);
       this.pinyinChars.innerHTML = shown
         .map((cp) => {
@@ -1589,14 +1591,11 @@ class FontViewer {
       this.pinyinChars.querySelectorAll('.pp-chip').forEach((btn) => {
         btn.addEventListener('click', () => {
           const cp = Number(btn.dataset.cp);
-          const idx = this._list.findIndex((en) => this._cpOfEntry(en) === cp);
+          const idx = this._indexOfCp(cp);
           if (idx >= 0) this._selectIndex(idx);
           this.openDetail(cp);
         });
       });
-      if (cps.length > MAX) {
-        this.pinyinHead.innerHTML += `<span class="pp-more">只列出前 ${MAX} 个</span>`;
-      }
     }
 
     this.renderGrid();
