@@ -27,6 +27,11 @@ if (sections.length && 'IntersectionObserver' in window) {
   // 比单纯监听 0.5 可见比例稳，长分类短分类都不会跳来跳去
   const io = new IntersectionObserver(
     (entries) => {
+      // 还在首屏（横幅区）时，导航停在「首页」，不抢分类的高亮
+      if (window.scrollY < 120) {
+        setActive(null);
+        return;
+      }
       const visible = entries
         .filter((e) => e.isIntersecting)
         .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];

@@ -55,6 +55,7 @@ body.home {
 
 .side-brand {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 10px;
   padding: 2px 6px 16px;
@@ -80,15 +81,23 @@ body.home {
 }
 
 .brand-name {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
+  line-height: 1.3;
   letter-spacing: 0.4px;
 }
 
 .brand-tag {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-mute);
-  letter-spacing: 0.6px;
+  line-height: 1.3;
+  letter-spacing: 0.9px;
+}
+
+.brand-name,
+.brand-tag {
+  display: block;
+  white-space: nowrap;
 }
 
 .side-nav {
@@ -101,11 +110,17 @@ body.home {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
   padding: 8px 10px;
+  border: 0;
   border-radius: 9px;
+  background: none;
   color: var(--text-dim);
+  font-family: inherit;
   font-size: 13.5px;
+  text-align: left;
   text-decoration: none;
+  cursor: pointer;
   transition:
     background-color 0.16s ease,
     color 0.16s ease;
@@ -286,6 +301,7 @@ body.home {
   font-size: 13px;
   line-height: 1.7;
   opacity: 0.9;
+  text-wrap: pretty;
 }
 
 .hero-cta {
@@ -452,30 +468,7 @@ body.home {
   opacity: 0.7;
 }
 
-/* 卡片分批淡入，避免整屏同时弹出 */
-@keyframes cardIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-}
-
-.tool {
-  animation: cardIn 0.34s ease both;
-}
-
-.grid .tool:nth-child(2) {
-  animation-delay: 0.04s;
-}
-.grid .tool:nth-child(3) {
-  animation-delay: 0.08s;
-}
-.grid .tool:nth-child(4) {
-  animation-delay: 0.12s;
-}
-.grid .tool:nth-child(5) {
-  animation-delay: 0.16s;
-}
+/* 卡片不做入场动画：工具墙首屏就该全部可读，滚动/打印时也不该有空白帧 */
 
 /* ---------- 响应式 ---------- */
 
@@ -525,8 +518,11 @@ body.home {
     flex-direction: row;
     align-items: center;
     gap: 4px;
+    min-width: 0;
+    overflow-x: auto;
   }
   .nav-item {
+    width: auto;
     padding: 7px 10px;
     white-space: nowrap;
   }
@@ -545,6 +541,9 @@ body.home {
   .nav-sub a {
     white-space: nowrap;
     padding: 7px 10px;
+  }
+  .group {
+    scroll-margin-top: 64px;
   }
 }
 

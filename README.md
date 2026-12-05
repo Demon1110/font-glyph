@@ -4,7 +4,7 @@
 
 **在线演示：<https://github.cary.fun/>**
 
-- 纯静态，无框架、无打包，一个 `index.html` 加一个 JS 文件就能跑
+- 纯静态，无框架、无打包，一个 `viewer.html` 加一个 JS 文件就能跑
 - 字体文件全程留在本机，不上传、不落盘，断网可用
 - 依托 [opentype.js](https://opentype.js.org/) 1.3.4 解析，库文件本地托管，页面零外部请求
 
@@ -94,6 +94,7 @@ font-glyph/
 │       │   ├── font-decode-match.js# 比对核心（无 DOM）：字形栅格化、两档比对，主线程 / Worker / Node 共用
 │       │   ├── font-decode-worker.js# 比对线程：包一层 Worker，逻辑全在上面那个文件里
 │       │   └── scroll-hint.js      # 滚动提示条：藏掉原生滚动条，滚动时才浮出滑块
+│       ├── home.js                 # 首页：分类折叠与滚动高亮当前分类
 │       ├── viewer/
 │       │   ├── main.js             # 入口：DOM 取号 + 实例化
 │       │   ├── font-viewer.js      # 核心类：事件、键盘、加载、索引、筛选、列表
@@ -146,7 +147,7 @@ Pages 响应带 `Access-Control-Allow-Origin: *`，页面可以跨域 `fetch`；
 
 `glyph-fonts/ttf/` 里是 35 个原始字体（33 TTF + 2 OTF，共 302.37 MB），只作备份与二次转换的源文件，页面不会请求它。
 
-`index.html` 只负责 DOM 与引用，逻辑全在 `src/js/viewer/` 里：`font-viewer.js` 是核心类（构造函数接收一组元素 id，因此可以整体嵌到别的页面里复用），网格、详情、导出、TTF 写出、形近字、分享图各自一个模块，通过 `mixin.js` 挂到同一个原型上，所以拆文件不影响互相调用。
+`viewer.html` 只负责 DOM 与引用，逻辑全在 `src/js/viewer/` 里：`font-viewer.js` 是核心类（构造函数接收一组元素 id，因此可以整体嵌到别的页面里复用），网格、详情、导出、TTF 写出、形近字、分享图各自一个模块，通过 `mixin.js` 挂到同一个原型上，所以拆文件不影响互相调用。
 
 两个页面共用 `src/js/core/`：`fontkit.js` 管 TTC 拆面与 name 表、`dict.js` 管字典分片与别名、`dom.js` 管复制/下载/提示条这些零碎、`scroll-hint.js` 管滚动提示。字帖页不再借用查看器的原型方法，直接 `import` 这几个模块。
 
@@ -216,7 +217,7 @@ python tools/build-dict.py            # 默认从 GitHub 拉 word.json
 python tools/build-dict.py word.json  # 也可以用本地下载好的文件
 ```
 
-数据重新生成后，把 `index.html` 里 `new FontViewer({ ... dictVer: '1' })` 的版本号加一，即可顶掉浏览器里的旧分片缓存。
+数据重新生成后，把 `viewer.html` 里 `new FontViewer({ ... dictVer: '1' })` 的版本号加一，即可顶掉浏览器里的旧分片缓存。
 
 ## 使用说明
 
@@ -365,7 +366,7 @@ TTF 子集不是拿 opentype.js 的 `font.toArrayBuffer()` 敷衍的——那个
 
 笔顺演示在查看器的单字详情里（详情弹窗里那颗「笔顺演示」按钮），按 hanzi-writer 的笔画数据逐笔描：已写的用实墨、当前这一笔标红、没写的留淡影，边上可以上一笔 / 播放 / 下一笔。数据是运行时从 CDN 按字取的，需要联网，生僻字和部分繁体可能没有，弹窗里会明确写出来。字帖页没有这个按钮了——练的是「这个字长什么样」，看笔顺是「这个字怎么写」，两件事分开放更清楚。
 
-范字格带虚线边框的时候说明这个字能点：点开就是查看器的单字详情（`index.html?font=…&char=…`），顺着看这个字在字体里的其他写法、异体和释义。
+范字格带虚线边框的时候说明这个字能点：点开就是查看器的单字详情（`viewer.html?font=…&char=…`），顺着看这个字在字体里的其他写法、异体和释义。
 
 ## 四个配套工具
 
