@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>截图查字 · 一张字图反查出是哪个字</title>
+  <meta name="description" content="截一张不认识的字，丢进来反查出候选字。拿 6000+ 常用字与图上的字形逐一比对，纯前端完成，图片不上传。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Ccircle cx='14' cy='14' r='6' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M18.5 18.5L25 25' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=9">
+  <link rel="stylesheet" href="../src/css/layout.css?v=9">
+  <link rel="stylesheet" href="../src/css/components.css?v=9">
+  <link rel="stylesheet" href="../src/css/tools.css?v=8">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">查</div>
+      <div>
+        <h1>截图查字</h1>
+        <p class="sub">不认识的字截成一张图丢进来，反查出候选字与相似度</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./decode.html">反混淆</a>
+      <a class="btn btn-ghost" href="./dna.html">DNA 识别</a>
+      <a class="btn btn-ghost" href="./icons.html">图标拆 SVG</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">1</span>字图</span>
+          <span class="hint">一张图放一个字最准</span>
+        </div>
+        <div class="font-source">
+          <input id="imgInput" type="file" accept="image/*" hidden>
+          <button id="pickBtn" class="btn btn-ghost" type="button">选图片</button>
+          <button id="pasteBtn" class="btn btn-ghost" type="button">从剪贴板粘</button>
+          <button id="clearBtn" class="btn btn-ghost" type="button" hidden>清空</button>
+        </div>
+        <div class="drop ocr-drop" id="dropZone">
+          <div class="ocr-empty">把截图拖进来，或直接 Ctrl+V 粘贴<br><span class="hint">截图里只留一个字、四周留点白，识别率最高</span></div>
+          <img id="preview" alt="" hidden>
+        </div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">2</span>取格与参考字体</span>
+          <span class="hint" id="paramHint">图会被缩成 32×32 的灰度格再比对</span>
+        </div>
+        <div class="ocr-params">
+          <label class="switch"><input type="checkbox" id="invert"> 浅色字配深底（白字黑底时勾上）</label>
+          <div class="field-row">
+            <label for="thr">墨迹阈值 <b id="thrVal">0.12</b></label>
+            <input id="thr" type="range" min="0.04" max="0.5" step="0.02" value="0.12">
+          </div>
+          <div class="field-row">
+            <label for="family">参考字体</label>
+            <input id="family" class="tool-input" value="Microsoft YaHei, PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif">
+          </div>
+        </div>
+        <div class="grid-preview-wrap">
+          <div class="grid-preview"><canvas id="srcCv" width="128" height="128"></canvas><span>原图</span></div>
+          <div class="grid-preview"><canvas id="gridCv" width="128" height="128"></canvas><span>比对用的格子</span></div>
+        </div>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head"><span><span class="step">3</span>候选字</span><span class="hint" id="candHint">—</span></div>
+        <div class="cand-list" id="candList">
+          <div class="dict-empty">先给一张字图</div>
+        </div>
+        <div class="field-row" style="margin-top:10px">
+          <label for="combo">拼字</label>
+          <input id="combo" class="tool-input" placeholder="点上面的候选字会追加到这里">
+        </div>
+        <div class="result-actions">
+          <button id="copyCombo" class="btn btn-ghost" type="button">复制拼字</button>
+        </div>
+        <div class="hint-line" id="poolHint"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    候选池是 GB2312 一二级 + ASCII，参考字体渲染后用同一套 32×32 比对 · 图片不出浏览器 ·
+    <a href="../index.html">工具首页</a> ·
+    <a href="./decode.html">反混淆</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/lookup.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,321 @@
+/**
+ * 图标字体拆 SVG
+ *
+ * 图标字体本质上就是「每个字形一条轮廓」，所以完全不需要渲染：opentype 的
+ * glyph.getPath() 拿到命令，toPathData() 直接吐出 SVG 的 d 属性，外接框就是 viewBox。
+ * 一行代码换一个矢量图标，比任何截图转矢量靠谱得多。
+ *
+ * 名字的来源：字形名（post 表里有就留着，arrow-left 这种）、没有就用码点 i-e600。
+ */
+
+import {
+  loadLibrary, fillLibrary, findFont, fetchBuffer, makeFont, readUpload,
+  readLocalFont, openLocalFontPicker, sizeText, esc, toast
+} from './font-source.js';
+import { SITE_ROOT } from '../core/paths.js';
+import { $, copyText, downloadBlob, hex, safeName } from '../core/dom.js';
+
+const PAGE = 240;
+
+const state = {
+  label: '',
+  upm: 1000,
+  icons: [],       // { cp, name, id, d, vb }
+  view: [],        // 当前过滤后的列表
+  shown: 0,
+  picked: new Set(),
+  lib: null
+};
+
+const el = {
+  libSelect: $('libSelect'),
+  fileInput: $('fileInput'),
+  localBtn: $('localBtn'),
+  fileBtn: $('fileBtn'),
+  srcState: $('srcState'),
+  drop: $('dropZone'),
+  gridCard: $('gridCard'),
+  rangeSel: $('rangeSel'),
+  filter: $('filter'),
+  selAll: $('selAll'),
+  selNone: $('selNone'),
+  selVisible: $('selVisible'),
+  grid: $('iconGrid'),
+  moreBtn: $('moreBtn'),
+  pickHint: $('pickHint'),
+  stTotal: $('stTotal'),
+  stPath: $('stPath'),
+  stPick: $('stPick'),
+  dlSprite: $('dlSprite'),
+  dlSingle: $('dlSingle'),
+  copyCss: $('copyCss'),
+  copyPaths: $('copyPaths'),
+  outHint: $('outHint')
+};
+
+/* ---------- 解析 -------------------------- */
+
+function glyphId(cp, name) {
+  const raw = String(name || '').trim();
+  const usable = raw && !/^(uni|glyph|cid|index)[0-9a-f]{4,}$/i.test(raw) && !/^\./.test(raw);
+  const base = usable ? raw.replace(/[^A-Za-z0-9_-]+/g, '-') : `i-${hex(cp).toLowerCase()}`;
+  return base;
+}
+
+function extract(font, label) {
+  const upm = font.unitsPerEm || 1000;
+  const cmap = (font.tables.cmap && font.tables.cmap.glyphIndexMap) || {};
+  const cps = Object.keys(cmap).map(Number).sort((a, b) => a - b);
+  const icons = [];
+
+  for (const cp of cps) {
+    const glyph = font.glyphs.get(cmap[cp]);
+    if (!glyph) continue;
+    let path;
+    try { path = glyph.getPath(0, 0, upm); } catch (e) { continue; }
+    if (!path || !path.commands || !path.commands.length) continue;
+    let d = '';
+    try { d = path.toPathData(3); } catch (e) { continue; }
+    if (!d) continue;
+    let bb;
+    try { bb = path.getBoundingBox(); } catch (e) { bb = null; }
+    if (!bb || !(bb.x2 > bb.x1) || !(bb.y2 > bb.y1)) continue;
+    const pad = Math.max(1, upm * 0.002);
+    icons.push({
+      cp,
+      name: glyph.name || '',
+      id: glyphId(cp, glyph.name),
+      d,
+      vb: `${(bb.x1 - pad).toFixed(1)} ${(bb.y1 - pad).toFixed(1)} ${(bb.x2 - bb.x1 + pad * 2).toFixed(1)} ${(bb.y2 - bb.y1 + pad * 2).toFixed(1)}`
+    });
+  }
+
+  // id 撞车时补码点（图标字体里 .notdef 变异名常常重复）
+  const seen = new Map();
+  for (const ic of icons) {
+    const n = seen.get(ic.id) || 0;
+    seen.set(ic.id, n + 1);
+    if (n) ic.id = `${ic.id}-${hex(ic.cp).toLowerCase()}`;
+  }
+
+  state.icons = icons;
+  state.view = icons;
+  state.picked.clear();
+  state.shown = 0;
+  state.label = label;
+  state.upm = upm;
+
+  el.stTotal.textContent = String(cps.length);
+  el.stPath.textContent = String(icons.length);
+  el.gridCard.hidden = false;
+  applyFilter();
+}
+
+function applyFilter() {
+  const mode = el.rangeSel.value;
+  const q = el.filter.value.trim().toLowerCase();
+  state.view = state.icons.filter((ic) => {
+    if (mode === 'pua' && !(ic.cp >= 0xE000 && ic.cp <= 0xF8FF)) return false;
+    if (mode === 'cjk' && !(ic.cp >= 0x4E00 && ic.cp <= 0x9FFF)) return false;
+    if (mode === 'latin' && !(ic.cp >= 0x20 && ic.cp <= 0x24F)) return false;
+    if (!q) return true;
+    return hex(ic.cp).toLowerCase().includes(q) || ic.name.toLowerCase().includes(q) || ic.id.toLowerCase().includes(q);
+  });
+  state.shown = 0;
+  el.grid.innerHTML = '';
+  renderMore();
+  el.pickHint.textContent = `${state.view.length} 个匹配 · 已选 ${state.picked.size}`;
+  syncButtons();
+}
+
+function renderMore() {
+  const next = state.view.slice(state.shown, state.shown + PAGE);
+  el.grid.insertAdjacentHTML('beforeend', next.map((ic) => {
+    const on = state.picked.has(ic.cp) ? ' is-on' : '';
+    const name = ic.name && ic.name !== ic.id ? esc(ic.name) : '';
+    return `<button class="icon-cell${on}" type="button" data-cp="${ic.cp}" title="U+${hex(ic.cp)} ${name}">
+      <svg viewBox="${ic.vb}" aria-hidden="true"><path d="${ic.d}"/></svg>
+      <span class="icon-cp">${hex(ic.cp)}</span>
+      ${name ? `<span class="icon-name">${name}</span>` : ''}
+    </button>`;
+  }).join(''));
+  state.shown += next.length;
+  el.moreBtn.hidden = state.shown >= state.view.length;
+  if (el.moreBtn.hidden) el.moreBtn.textContent = '显示更多';
+  else el.moreBtn.textContent = `显示更多（${state.shown} / ${state.view.length}）`;
+}
+
+function syncButtons() {
+  const n = state.picked.size;
+  el.stPick.textContent = String(n);
+  el.dlSprite.disabled = !n;
+  el.dlSingle.disabled = !n;
+  el.pickHint.textContent = `${state.view.length} 个匹配 · 已选 ${n}`;
+}
+
+/* ---------- 导出 ---------- */
+
+function pickedIcons() {
+  return state.icons.filter((ic) => state.picked.has(ic.cp));
+}
+
+function spriteText() {
+  const items = pickedIcons();
+  const body = items.map((ic) => `  <symbol id="${ic.id}" viewBox="${ic.vb}"><path d="${ic.d}"/></symbol>`).join('\n');
+  return `<!-- 图标字体拆出的 sprite：${esc(state.label)}，共 ${items.length} 个
+     用法：<svg class="icon"><use href="sprite.svg#${items[0] ? items[0].id : 'i-e600'}"></use></svg> -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+${body}
+</svg>`;
+}
+
+function singleSvg(ic, size = 24) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${ic.vb}" width="${size}" height="${size}" fill="currentColor">
+  <path d="${ic.d}"/>
+</svg>`;
+}
+
+el.dlSprite.addEventListener('click', () => {
+  if (!state.picked.size) return;
+  downloadBlob(new Blob([spriteText()], { type: 'image/svg+xml' }), `${safeName(state.label)}-sprite.svg`);
+  toast(`sprite 已导出，${state.picked.size} 个图标`);
+});
+
+el.dlSingle.addEventListener('click', () => {
+  const items = pickedIcons();
+  if (!items.length) return;
+  if (items.length > 24 && !window.confirm(`要下载 ${items.length} 个 SVG 文件，浏览器可能拦掉大半。\n建议先导 sprite，或者减少选择。继续？`)) return;
+  items.forEach((ic, i) => {
+    setTimeout(() => {
+      downloadBlob(new Blob([singleSvg(ic)], { type: 'image/svg+xml' }), `${safeName(ic.id)}.svg`);
+    }, i * 120);
+  });
+  toast(`开始下载 ${items.length} 个 SVG`);
+});
+
+el.copyCss.addEventListener('click', () => {
+  const items = pickedIcons();
+  const first = items[0];
+  const css = `.icon {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+  vertical-align: -0.125em;
+}
+`;
+  const html = first
+    ? `<svg class="icon" aria-hidden="true"><use href="sprite.svg#${first.id}"></use></svg>`
+    : '';
+  copyText(`${css}\n<!-- 用法 -->\n${html}`, () => toast('用法已复制'), () => toast('复制失败', true));
+});
+
+el.copyPaths.addEventListener('click', () => {
+  const items = pickedIcons();
+  if (!items.length) return;
+  const map = {};
+  for (const ic of items) map[ic.id] = { codepoint: `U+${hex(ic.cp)}`, viewBox: ic.vb, path: ic.d };
+  copyText(JSON.stringify(map, null, 2), () => toast(`已复制 ${items.length} 条 path`), () => toast('复制失败', true));
+});
+
+/* ---------- 选字体 ---------- */
+
+async function pickFromLibrary(value) {
+  if (!value) return null;
+  const meta = findFont(state.lib, value);
+  if (!meta) throw new Error('字体库里找不到这一款');
+  const urls = [meta.path, `${SITE_ROOT}fonts/${encodeURI(meta.file)}`];
+  let lastErr = null;
+  for (const url of urls) {
+    try {
+      const buf = await fetchBuffer(url, null);
+      return await makeFont(buf, meta.name, `内置字库 · ${sizeText(buf.byteLength)}`);
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('下载失败');
+}
+
+function setFont(res) {
+  el.srcState.classList.add('is-done');
+  el.srcState.classList.remove('is-error');
+  el.srcState.innerHTML = `<span class="name">${esc(res.label)}</span> <span class="hint">${esc(res.sub || '')}</span>`;
+  try {
+    extract(res.font, res.label);
+  } catch (e) {
+    el.srcState.classList.add('is-error');
+    el.srcState.textContent = e.message;
+  }
+}
+
+/* ---------- 事件 ---------- */
+
+el.fileBtn.addEventListener('click', () => el.fileInput.click());
+el.fileInput.addEventListener('change', async () => {
+  const f = el.fileInput.files && el.fileInput.files[0];
+  el.fileInput.value = '';
+  if (!f) return;
+  try { setFont(await readUpload(f)); } catch (e) {
+    el.srcState.classList.add('is-error');
+    el.srcState.textContent = e.message;
+  }
+});
+el.localBtn.addEventListener('click', async () => {
+  try {
+    const f = await openLocalFontPicker();
+    if (f) setFont(await readLocalFont(f));
+  } catch (e) { el.srcState.classList.add('is-error'); el.srcState.textContent = e.message; }
+});
+el.libSelect.addEventListener('change', async (e) => {
+  if (!e.target.value) return;
+  el.srcState.textContent = '正在读字体…';
+  try { setFont(await pickFromLibrary(e.target.value)); } catch (err) {
+    el.srcState.classList.add('is-error');
+    el.srcState.textContent = err.message;
+  }
+});
+
+el.drop.addEventListener('click', () => el.fileBtn.click());
+el.drop.addEventListener('dragover', (e) => { e.preventDefault(); el.drop.classList.add('is-over'); });
+el.drop.addEventListener('dragleave', () => el.drop.classList.remove('is-over'));
+el.drop.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  el.drop.classList.remove('is-over');
+  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (file) { try { setFont(await readUpload(file)); } catch (err) { el.srcState.textContent = err.message; } }
+});
+
+el.rangeSel.addEventListener('change', applyFilter);
+el.filter.addEventListener('input', applyFilter);
+el.moreBtn.addEventListener('click', renderMore);
+
+el.grid.addEventListener('click', (e) => {
+  const cell = e.target.closest('.icon-cell');
+  if (!cell) return;
+  const cp = Number(cell.dataset.cp);
+  if (state.picked.has(cp)) state.picked.delete(cp); else state.picked.add(cp);
+  cell.classList.toggle('is-on', state.picked.has(cp));
+  syncButtons();
+});
+
+el.selAll.addEventListener('click', () => {
+  state.view.forEach((ic) => state.picked.add(ic.cp));
+  document.querySelectorAll('.icon-cell').forEach((c) => c.classList.add('is-on'));
+  syncButtons();
+});
+el.selNone.addEventListener('click', () => {
+  state.picked.clear();
+  document.querySelectorAll('.icon-cell').forEach((c) => c.classList.remove('is-on'));
+  syncButtons();
+});
+el.selVisible.addEventListener('click', () => {
+  state.view.slice(0, state.shown).forEach((ic) => state.picked.add(ic.cp));
+  document.querySelectorAll('.icon-cell').forEach((c) => c.classList.add('is-on'));
+  syncButtons();
+});
+
+(async () => {
+  try {
+    state.lib = await loadLibrary();
+    fillLibrary(el.libSelect, state.lib);
+  } catch (e) { /* 离线也能用上传 */ }
+})();

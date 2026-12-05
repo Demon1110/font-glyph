@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>字体 DNA 识别 · 这款字体到底是什么？拿字形骨架比对</title>
+  <meta name="description" content="把一款字体和字体库逐一比对字形骨架，算出一串相似度，判断它和哪款字体同源、是不是同一款的裁剪版。纯前端，字体不上传。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Cpath d='M8 20c0-6 4-9 8-9s8 3 8 9' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round'/%3E%3Ccircle cx='11' cy='8.5' r='1.4' fill='%23fff'/%3E%3Ccircle cx='21' cy='8.5' r='1.4' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=9">
+  <link rel="stylesheet" href="../src/css/layout.css?v=9">
+  <link rel="stylesheet" href="../src/css/components.css?v=9">
+  <link rel="stylesheet" href="../src/css/tools.css?v=8">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">认</div>
+      <div>
+        <h1>字体 DNA 识别</h1>
+        <p class="sub">拿 48 个样字的字形骨架算指纹，看它和字库里哪一款最像</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./radar.html">风格雷达</a>
+      <a class="btn btn-ghost" href="./lookup.html">截图查字</a>
+      <a class="btn btn-ghost" href="./decode.html">反混淆</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">1</span>要认的字体</span>
+          <span class="hint">上传文件，或从本机字体里挑</span>
+        </div>
+        <div class="font-source">
+          <input id="fileInput" type="file" accept=".ttf,.otf,.woff,.ttc,.otc" hidden>
+          <button id="fileBtn" class="btn btn-ghost" type="button">打开字体文件</button>
+          <button id="localBtn" class="btn btn-ghost" type="button">本机字体</button>
+        </div>
+        <div class="src-state" id="srcState">还没选字体</div>
+        <div class="drop" id="dropZone">把 .ttf / .otf / .woff 拖到这里，或点一下选文件</div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">2</span>跟谁比</span>
+          <span class="hint" id="libHint">—</span>
+        </div>
+        <div class="dna-toolbar">
+          <input class="tool-input" id="libSearch" placeholder="搜字体名，如 篆、行楷、Aa">
+          <button class="chip" id="pickAll" type="button">全选</button>
+          <button class="chip" id="pickNone" type="button">清空</button>
+          <button class="chip" id="pickSmall" type="button">选最小的 8 款</button>
+          <button class="chip" id="addLocal" type="button">加一款本机字体</button>
+        </div>
+        <div class="dna-lib" id="libList"><div class="dna-lib-empty">字体库加载中…</div></div>
+        <div class="hint-line" id="libNote"></div>
+      </section>
+
+      <section class="card tool-card" id="resultCard" hidden>
+        <div class="tool-card-head">
+          <span><span class="step">3</span>比对结果</span>
+          <span class="hint" id="resultHint"></span>
+        </div>
+        <div class="rank-list" id="rankList"></div>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>开始</span></div>
+        <div class="stat-grid">
+          <div class="stat"><div class="k">样字</div><div class="v" id="stSamples">0</div></div>
+          <div class="stat"><div class="k">比对库已就绪</div><div class="v" id="stReady">0</div></div>
+          <div class="stat is-ok"><div class="k">库里最高分</div><div class="v" id="stBest">—</div></div>
+        </div>
+        <button id="runBtn" class="btn-primary" type="button" disabled>开始比对</button>
+        <div class="hint-line" id="runHint">选好字体、勾上要比的字体库条目，再点开始</div>
+        <div class="verdict" id="verdict" hidden></div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>怎么读分数</span></div>
+        <ul class="note-list">
+          <li><b>0.94 以上</b>：同一款字形的不同裁剪或版本</li>
+          <li><b>0.86 以上</b>：同骨架，同风格体系（如雅黑 × 黑体实测 0.87）</li>
+          <li><b>0.7 上下</b>：风格接近，笔形处理不同</li>
+          <li><b>0.5 以下</b>：基本可以排除同款（楷体 × 黑体实测 0.34）</li>
+        </ul>
+        <div class="hint-line">指纹只比骨架，不认粗细。同一个骨架换字重，分数一样高——所以结果里另给了墨量差。</div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    48 个样字 × 16×16 骨架指纹，纯 JS 轮廓填充，字体不上传 ·
+    <a href="../index.html">工具首页</a> ·
+    <a href="./radar.html">风格雷达</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script src="../src/js/vendor/opentype.min.js"></script>
+<script type="module" src="../src/js/tools/dna.js?v=1"></script>
+</body>
+</html>

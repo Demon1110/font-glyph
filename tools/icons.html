@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>图标字体拆 SVG · 把 icon font 里的每个图标导成矢量</title>
+  <meta name="description" content="上传图标字体，把每个字形拆成独立的 SVG path，导成 sprite 或单个文件，顺手给出 HTML / CSS 用法。纯前端，字体不上传。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Ccircle cx='16' cy='16' r='6' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M16 5v4M16 23v4M5 16h4M23 16h4' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=9">
+  <link rel="stylesheet" href="../src/css/layout.css?v=9">
+  <link rel="stylesheet" href="../src/css/components.css?v=9">
+  <link rel="stylesheet" href="../src/css/tools.css?v=8">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">图</div>
+      <div>
+        <h1>图标字体拆 SVG</h1>
+        <p class="sub">把 icon font 里每个字形拆成 path，导 sprite 或单个 SVG</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./subset.html">字体子集</a>
+      <a class="btn btn-ghost" href="./dna.html">DNA 识别</a>
+      <a class="btn btn-ghost" href="./lookup.html">截图查字</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">1</span>图标字体</span>
+          <span class="hint">.ttf / .otf / .woff 都行</span>
+        </div>
+        <div class="font-source">
+          <select id="libSelect" class="lib-select" hidden></select>
+          <input id="fileInput" type="file" accept=".ttf,.otf,.woff,.ttc,.otc" hidden>
+          <button id="localBtn" class="btn btn-ghost" type="button">本机字体</button>
+          <button id="fileBtn" class="btn btn-ghost" type="button">打开字体文件</button>
+        </div>
+        <div class="src-state" id="srcState">还没选字体</div>
+        <div class="drop" id="dropZone">把图标字体拖到这里，或点一下选文件</div>
+      </section>
+
+      <section class="card tool-card" id="gridCard" hidden>
+        <div class="tool-card-head">
+          <span><span class="step">2</span>挑要导出的图标</span>
+          <span class="hint" id="pickHint">—</span>
+        </div>
+        <div class="dna-toolbar">
+          <select class="fmt-select" id="rangeSel">
+            <option value="pua">私用区 U+E000–F8FF（图标字体常见）</option>
+            <option value="all">全部字符</option>
+            <option value="cjk">只有汉字</option>
+            <option value="latin">只有 ASCII / 拉丁</option>
+          </select>
+          <button class="chip" id="selAll" type="button">全选</button>
+          <button class="chip" id="selNone" type="button">清空</button>
+          <button class="chip" id="selVisible" type="button">选中当前可见</button>
+          <input class="tool-input" id="filter" placeholder="按码点或字形名过滤，如 E6 或 arrow">
+        </div>
+        <div class="icon-grid" id="iconGrid"></div>
+        <button class="more-btn" id="moreBtn" type="button" hidden>显示更多</button>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head"><span><span class="step">3</span>导出</span></div>
+        <div class="stat-grid">
+          <div class="stat"><div class="k">字形总数</div><div class="v" id="stTotal">0</div></div>
+          <div class="stat is-ok"><div class="k">有轮廓</div><div class="v" id="stPath">0</div></div>
+          <div class="stat is-accent"><div class="k">已选</div><div class="v" id="stPick">0</div></div>
+        </div>
+        <button id="dlSprite" class="btn-primary" type="button" disabled>下载 sprite.svg</button>
+        <div class="result-actions">
+          <button id="dlSingle" class="btn" type="button" disabled>下载选中（逐个 SVG）</button>
+          <button id="copyCss" class="btn btn-ghost" type="button">复制用法 CSS</button>
+          <button id="copyPaths" class="btn btn-ghost" type="button">复制全部 path</button>
+        </div>
+        <div class="hint-line" id="outHint"></div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>怎么用</span></div>
+        <ul class="note-list">
+          <li><b>sprite.svg</b>：一个文件装下所有图标，用 <code>&lt;svg&gt;&lt;use href="sprite.svg#i-e600"&gt;</code> 引用</li>
+          <li><b>逐个 SVG</b>：每个图标一个文件，文件名是码点，直接丢进项目里</li>
+          <li>颜色跟着 <code>currentColor</code> 走，不用改 fill</li>
+        </ul>
+        <div class="hint-line">字形名（如 <code>arrow-left</code>）会写进 sprite 的 id，没有字形名的用码点，如 <code>i-e600</code>。</div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    轮廓直接取自字体的 glyf / CFF 表，不经过任何转换库 · 字体不上传 ·
+    <a href="../index.html">工具首页</a> ·
+    <a href="./subset.html">字体子集</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script src="../src/js/vendor/opentype.min.js"></script>
+<script type="module" src="../src/js/tools/icons.js?v=1"></script>
+</body>
+</html>

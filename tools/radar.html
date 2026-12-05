@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>字体风格雷达 · 这款字体到底偏宋、偏黑还是偏圆</title>
+  <meta name="description" content="用笔画粗细、墨量密度、横竖反差、方直度、字面率、重心高度六个指标给字体画像，画成雷达图，还能两款字体叠在一起对比。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Cpath d='M16 7l7 4v9l-7 4-7-4v-9z' fill='none' stroke='%23fff' stroke-width='1.7'/%3E%3Cpath d='M16 11v9' stroke='%23fff' stroke-width='1.5'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=9">
+  <link rel="stylesheet" href="../src/css/layout.css?v=9">
+  <link rel="stylesheet" href="../src/css/components.css?v=9">
+  <link rel="stylesheet" href="../src/css/tools.css?v=8">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">形</div>
+      <div>
+        <h1>字体风格雷达</h1>
+        <p class="sub">六个能解释清楚的指标，把「这款字体偏宋还是偏黑」说成数字</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./dna.html">DNA 识别</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+      <a class="btn btn-ghost" href="./lookup.html">截图查字</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">1</span>主字体</span>
+          <span class="hint">内置字库 / 本机字体 / 拖入文件</span>
+        </div>
+        <div class="font-source">
+          <select id="libSelect" class="lib-select" hidden></select>
+          <input id="fileInput" type="file" accept=".ttf,.otf,.woff,.ttc,.otc" hidden>
+          <button id="localBtn" class="btn btn-ghost" type="button">本机字体</button>
+          <button id="fileBtn" class="btn btn-ghost" type="button">打开字体文件</button>
+          <button id="clearBtn" class="btn btn-ghost" type="button" hidden>换一个</button>
+        </div>
+        <div class="src-state" id="srcState">还没选字体</div>
+        <div class="drop" id="dropZone">把 .ttf / .otf / .woff 拖到这里，或点一下选文件</div>
+      </section>
+
+      <section class="card tool-card" id="metricCard" hidden>
+        <div class="tool-card-head">
+          <span><span class="step">2</span>六项指标</span>
+          <span class="hint" id="metricHint"></span>
+        </div>
+        <div class="kv-metrics" id="metricList"></div>
+        <div class="verdict" id="sentence"></div>
+      </section>
+
+      <section class="card tool-card" id="cmpCard" hidden>
+        <div class="tool-card-head">
+          <span><span class="step">3</span>对比另一款</span>
+          <span class="hint">可选，叠在雷达图上</span>
+        </div>
+        <div class="font-source">
+          <input id="cmpFileInput" type="file" accept=".ttf,.otf,.woff,.ttc,.otc" hidden>
+          <button id="cmpLocalBtn" class="btn btn-ghost" type="button">本机字体</button>
+          <button id="cmpFileBtn" class="btn btn-ghost" type="button">打开字体文件</button>
+          <button id="cmpClear" class="btn btn-ghost" type="button" hidden>去掉对比</button>
+        </div>
+        <div class="src-state" id="cmpState">没选对比字体</div>
+        <div class="cmp-diff" id="cmpDiff"></div>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>雷达图</span><span class="hint" id="radarHint"></span></div>
+        <div class="radar-wrap">
+          <canvas id="radar" width="360" height="360" aria-label="字体风格雷达图"></canvas>
+        </div>
+        <div class="radar-legend" id="legend"></div>
+        <div class="result-actions">
+          <button id="copyBtn" class="btn btn-ghost" type="button">复制指标 JSON</button>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    指标从 48 个样字的轮廓与墨迹里算出来，纯 JS，字体不上传 ·
+    <a href="../index.html">工具首页</a> ·
+    <a href="./dna.html">DNA 识别</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script src="../src/js/vendor/opentype.min.js"></script>
+<script type="module" src="../src/js/tools/radar.js?v=1"></script>
+</body>
+</html>

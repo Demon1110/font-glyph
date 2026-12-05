@@ -51,26 +51,37 @@ export function findFont(data, value) {
   return (data.fonts || []).find((f) => f.path === value || f.file === value || f.name === value) || null;
 }
 
-export async function fetchBuffer(url, onProgress) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const total = Number(res.headers.get('content-length') || 0);
-  if (!res.body || !onProgress || !total) return res.arrayBuffer();
+export async function fetchBuffer(url, onProgress, { idle = 20000 } = {}) {
+  const ctrl = new AbortController();
+  let timer = setTimeout(() => ctrl.abort(), idle);
+  const bump = () => { clearTimeout(timer); timer = setTimeout(() => ctrl.abort(), idle); };
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const total = Number(res.headers.get('content-length') || 0);
+    if (!res.body || !onProgress || !total) return await res.arrayBuffer();
 
-  const reader = res.body.getReader();
-  const chunks = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    got += value.length;
-    onProgress(got / total);
+    const reader = res.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bump();
+      chunks.push(value);
+      got += value.length;
+      onProgress(got / total);
+    }
+    const out = new Uint8Array(got);
+    let off = 0;
+    for (const c of chunks) { out.set(c, off); off += c.length; }
+    return out.buffer;
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('下载卡住了，换下一个地址');
+    throw e;
+  } finally {
+    clearTimeout(timer);
   }
-  const out = new Uint8Array(got);
-  let off = 0;
-  for (const c of chunks) { out.set(c, off); off += c.length; }
-  return out.buffer;
 }
 
 /** 统一入口：拿到 buffer 后拆 TTC、解析、留一份原始字节 */

@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>字体工具集 · 字形解析 / 排版字帖 / 子集印稿</title>
-  <meta name="description" content="7 款纯前端字体工具：字体字形查看、字库体检、反混淆还原、拼音排版、字帖生成、字体子集与篆刻印稿，全部在浏览器本地运行，文件不上传。">
+  <title>字体工具集 · 字形解析 / 认字体 / 排版字帖 / 子集印稿</title>
+  <meta name="description" content="12 款纯前端字体工具：字形查看、字库体检、反混淆还原、字体 DNA 识别、风格雷达、截图查字、猜字游戏、拼音排版、字帖生成、字体子集、图标拆 SVG 与篆刻印稿，全部在浏览器本地运行，文件不上传。">
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Ctext x='16' y='23.5' font-size='19' text-anchor='middle' fill='%23fff' font-family='PingFang SC,Microsoft YaHei,sans-serif'%3E%E5%AD%97%3C/text%3E%3C/svg%3E">
@@ -51,9 +51,10 @@
           <svg class="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
         </button>
         <div class="nav-sub" id="navSub">
-          <a href="#parse" data-spy="parse">解析与体检<span class="nav-count">3</span></a>
+          <a href="#parse" data-spy="parse">解析与体检<span class="nav-count">5</span></a>
+          <a href="#play" data-spy="play">识别与玩法<span class="nav-count">2</span></a>
           <a href="#layout" data-spy="layout">排版与字帖<span class="nav-count">2</span></a>
-          <a href="#build" data-spy="build">子集与创制<span class="nav-count">2</span></a>
+          <a href="#build" data-spy="build">子集与创制<span class="nav-count">3</span></a>
         </div>
       </div>
     </nav>
@@ -74,7 +75,7 @@
       <div>
         <div class="hero-kicker">Font Glyph Toolkit</div>
         <h1>字体工具集</h1>
-        <p>7 款纯前端字体工具，从「这个字到底有没有」到排版、子集、印稿一次配齐。<br>全部在浏览器里跑，字体文件不上传、不落盘。</p>
+        <p>12 款纯前端字体工具，从「这个字到底有没有」到认字体、查生僻字、排版、子集、印稿一次配齐。<br>全部在浏览器里跑，字体文件不上传、不落盘。</p>
       </div>
       <a class="hero-cta" href="./tools/viewer.html">
         打开字形查看器
@@ -135,6 +136,81 @@
           <div class="tool-meta">
             <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>本地解析</span>
             <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg>轮廓识别</span>
+          </div>
+        </a>
+
+        <a class="tool" href="./tools/dna.html" style="--tone:#5b21b6;--tone-bg:#f1ecfe">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8.5 4c0 4.2 7 5.8 7 10s-7 2-7 6"/><path d="M15.5 4c0 4.2-7 5.8-7 10s7 2 7 6"/><path d="M9.4 8.4h5.2M9.4 13.4h5.2"/>
+              </svg>
+            </span>
+            <span class="tool-name">字体 DNA 识别</span>
+          </div>
+          <p class="tool-desc"><b>认字体</b>｜拿 48 个字形的骨架算指纹，看它和字库里哪一款同源</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>本地解析</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 12h16"/><circle cx="8" cy="12" r="2.2"/><circle cx="16" cy="12" r="2.2"/></svg>骨架相似度</span>
+          </div>
+        </a>
+
+        <a class="tool" href="./tools/radar.html" style="--tone:#b45309;--tone-bg:#fdf3e7">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 4l7.2 5.2-2.7 8.5H7.5L4.8 9.2z"/><path d="M12 8.4l3 2.2-1.1 3.5h-3.8L9 10.6z"/>
+              </svg>
+            </span>
+            <span class="tool-name">字体风格雷达</span>
+          </div>
+          <p class="tool-desc"><b>风格画像</b>｜粗细、墨量、反差、方直度、字面率、重心六维一比</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 19V5h16v14z"/><path d="M8 15v-3M12 15V9M16 15v-5"/></svg>六维指标</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M6 18L18 6"/><circle cx="7" cy="7" r="2.2"/><circle cx="17" cy="17" r="2.2"/></svg>两款叠加</span>
+          </div>
+        </a>
+
+      </div>
+    </section>
+
+    <!-- 识别与玩法 -->
+    <section class="group" id="play">
+      <div class="group-head">
+        <h2>识别与玩法</h2>
+        <span class="group-desc">把字形当成图像和谜面来用</span>
+      </div>
+      <div class="grid">
+
+        <a class="tool" href="./tools/lookup.html" style="--tone:#1d4ed8;--tone-bg:#e8efff">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="4" width="9" height="9" rx="1.6"/><path d="M16 13.5h4v4h-4z" opacity="0.35"/><circle cx="15.5" cy="15.5" r="3.4"/><path d="M20.4 20.4l-2-2"/>
+              </svg>
+            </span>
+            <span class="tool-name">截图查字</span>
+          </div>
+          <p class="tool-desc"><b>生僻字救援</b>｜截一张字图丢进去，反查出候选字与相似度</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>图片不出本地</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>6,800 候选</span>
+          </div>
+        </a>
+
+        <a class="tool" href="./tools/guess.html" style="--tone:#9d174d;--tone-bg:#fbe9f1">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 5.5h7v5.5H4z" opacity="0.4"/><path d="M13 5.5h7V11h-7z" opacity="0.75"/><path d="M4 13h7v5.5H4z" opacity="0.75"/><path d="M13 13h7v5.5h-7z" opacity="0.4"/>
+              </svg>
+            </span>
+            <span class="tool-name">看字形猜字</span>
+          </div>
+          <p class="tool-desc"><b>小游戏</b>｜字形被切成碎块，每猜错一次多露几片，五次为限</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M7 8V5h10v3"/><rect x="4" y="8" width="16" height="8" rx="1.6"/><path d="M8 19h8"/></svg>键盘即玩</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 4l2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z"/></svg>部首 / 拼音 / 笔画提示</span>
           </div>
         </a>
 
@@ -221,6 +297,22 @@
           <div class="tool-meta">
             <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>本地生成</span>
             <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>PNG / SVG</span>
+          </div>
+        </a>
+
+        <a class="tool" href="./tools/icons.html" style="--tone:#0f766e;--tone-bg:#e6f7f4">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="5.4"/><path d="M12 3.2v3.4M12 17.4v3.4M3.2 12h3.4M17.4 12h3.4"/>
+              </svg>
+            </span>
+            <span class="tool-name">图标字体拆 SVG</span>
+          </div>
+          <p class="tool-desc"><b>矢量导出</b>｜icon font 里每个字形拆成 path，导 sprite 或单个 SVG</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>本地生成</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>sprite / 单文件</span>
           </div>
         </a>
 

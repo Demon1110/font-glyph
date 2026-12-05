@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>看字形猜字 · 越猜越清楚的一局</title>
+  <meta name="description" content="字形被遮成碎片，每猜错一次多露几片。答对得分，答错给部首、拼音首字母、笔画数三条提示。纯前端小游戏。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Cpath d='M11 24V9h10M11 16.5h8' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=9">
+  <link rel="stylesheet" href="../src/css/layout.css?v=9">
+  <link rel="stylesheet" href="../src/css/components.css?v=9">
+  <link rel="stylesheet" href="../src/css/tools.css?v=8">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">猜</div>
+      <div>
+        <h1>看字形猜字</h1>
+        <p class="sub">字形被切成碎块，每猜错一次多露几片，最多五次</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./copybook.html">字帖生成</a>
+      <a class="btn btn-ghost" href="./seal.html">印稿生成</a>
+      <a class="btn btn-ghost" href="./lookup.html">截图查字</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span>谜面</span>
+          <span class="hint" id="roundHint">第 1 / 5 次</span>
+        </div>
+        <div class="guess-stage">
+          <canvas id="stage" width="360" height="360"></canvas>
+          <div class="guess-dots" id="dots"></div>
+        </div>
+        <div class="guess-hints" id="hints">
+          <span class="guess-hint is-locked">部首 · 猜错一次后给</span>
+          <span class="guess-hint is-locked">拼音首字母 · 猜错两次后给</span>
+          <span class="guess-hint is-locked">笔画数 · 猜错三次后给</span>
+        </div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>作答</span><span class="hint" id="answerHint">一次猜一个字</span></div>
+        <div class="guess-input-row">
+          <input id="answer" class="tool-input guess-input" maxlength="2" placeholder="输入你猜的字，回车提交" autocomplete="off">
+          <button id="submitBtn" class="btn-primary" type="button">提交</button>
+        </div>
+        <div class="verdict" id="verdict" hidden></div>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>战绩</span></div>
+        <div class="stat-grid">
+          <div class="stat is-ok"><div class="k">猜中</div><div class="v" id="stWin">0</div></div>
+          <div class="stat is-warn"><div class="k">没猜出</div><div class="v" id="stLose">0</div></div>
+          <div class="stat is-accent"><div class="k">当前连击</div><div class="v" id="stStreak">0</div></div>
+        </div>
+        <button id="againBtn" class="btn" type="button">换一个</button>
+        <div class="result-actions">
+          <button id="shareBtn" class="btn btn-ghost" type="button">复制成绩</button>
+        </div>
+        <div class="hint-line" id="gameHint"></div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>玩法</span></div>
+        <ul class="note-list">
+          <li>题干是常用字，字库取 GB2312 一级 3755 字</li>
+          <li>每猜错一次，遮罩多掀开一片；五次没中直接公布答案</li>
+          <li>提示按顺序解锁：部首 → 拼音首字母 → 笔画数</li>
+          <li>书体可以换，但换书体会重开一局</li>
+        </ul>
+        <div class="field-row">
+          <label for="familySel">谜面书体</label>
+          <select id="familySel" class="tool-input">
+            <option value='"KaiTi","Kaiti SC","STKaiti","Microsoft YaHei",sans-serif'>楷体（推荐）</option>
+            <option value='"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif'>黑体</option>
+            <option value='"SimSun","Songti SC","Noto Serif CJK SC",serif'>宋体</option>
+          </select>
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    字形用 canvas 画出后按墨迹切成 6×6 块，提示来自站内字典 ·
+    <a href="../index.html">工具首页</a> ·
+    <a href="./lookup.html">截图查字</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/guess.js?v=1"></script>
+</body>
+</html>
