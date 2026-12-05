@@ -5,7 +5,7 @@
 
 import { unwrapTtc, readFontMeta } from '../core/fontkit.js';
 import { SITE_ROOT } from '../core/paths.js';
-import { toast as showToast, size, escHtml } from '../core/dom.js';
+import { toastLazy, size, escHtml } from '../core/dom.js';
 import { setScrollLock } from '../core/scroll-lock.js';
 
 export const OK_EXT = ['ttf', 'otf', 'woff', 'ttc', 'otc'];
@@ -406,16 +406,9 @@ export function fmtNum(n) {
   return Number(n || 0).toLocaleString('en-US');
 }
 
-/** 提示条：三个工具页都没有预置 #toast，第一次用到时补一个，之后复用 */
-let toastEl = null;
-
+/** 提示条：三个工具页都没有预置 #toast，交给 core/dom.js 按需补一个再复用 */
 export function toast(msg, isError) {
-  if (!toastEl || !toastEl.isConnected) {
-    toastEl = document.createElement('div');
-    toastEl.className = 'toast';
-    document.body.appendChild(toastEl);
-  }
-  showToast(toastEl, msg, isError, 2600);
+  toastLazy(msg, isError, 2600);
 }
 
 /** GB2312 字符集搬到了 core/gb2312.js（反混淆的候选池也要用，不能依赖 UI 层）。这里转出去，老调用点不用改 */

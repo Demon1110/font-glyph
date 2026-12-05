@@ -85,3 +85,18 @@ export function toast(el, msg, isError, holdMs) {
   const ms = holdMs || (isError ? 3600 : 2000);
   toastTimers.set(el, setTimeout(() => el.classList.remove('is-show'), ms));
 }
+
+/**
+ * 没有预置 #toast 的页面用这个：第一次弹的时候补一个挂在 body 上，之后复用。
+ * 工具页共用同一套提示条，不用每页各写一份建元素的代码。
+ */
+let lazyToastEl = null;
+
+export function toastLazy(msg, isError, holdMs) {
+  if (!lazyToastEl || !lazyToastEl.isConnected) {
+    lazyToastEl = document.createElement('div');
+    lazyToastEl.className = 'toast';
+    document.body.appendChild(lazyToastEl);
+  }
+  toast(lazyToastEl, msg, isError, holdMs);
+}
