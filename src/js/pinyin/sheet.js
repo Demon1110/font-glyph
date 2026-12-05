@@ -51,6 +51,8 @@ export const DEFAULTS = {
   gridFill: 'content',
   // 首行缩进的两格是否也画出空格
   gridIndent: false,
+  // 标点避头尾：开了右侧会缺格，关掉则每行排满（标点可能落在行首或行尾）
+  kinsoku: false,
   // 字面：汉字按墨迹包围盒缩放进格，这是让印章体 / 书法体也能对齐格子的关键
   fit: 'tight', // tight | normal | none
 };
@@ -260,7 +262,7 @@ const NO_END = /[（［｛「『【《〈“‘(\[{]/; // 不能出现在行尾
  * 不会因为某个字宽度的小数、或者行首对齐方式的差异而错位。
  * 英文数字串按自身宽度向上取整成若干列。
  */
-function wrapRow(tokens, st, avail, measure, firstAvail) {
+function wrapRow(tokens, st, avail, measure, firstAvail, kinsoku) {
   const pitch = st.fs + st.gap;
   const maxCols = Math.max(1, Math.floor((avail + st.gap) / pitch + 1e-6));
   // 首行有缩进时可用宽度更小，续行回到满宽，否则缩进段的续行会白少排两格
@@ -288,19 +290,22 @@ function wrapRow(tokens, st, avail, measure, firstAvail) {
   }
   if (row.length) rows.push(row);
 
-  // 避头尾：收尾标点不落行首（把上一行末尾的字一起带下来），
-  // 起始括号不落行尾（把它一起推到下一行）。整格挪动，不影响列对齐。
-  for (let i = 1; i < rows.length; i++) {
-    for (let guard = 0; guard < 64; guard++) {
-      const cur = rows[i];
-      const prev = rows[i - 1];
-      if (!cur.length || prev.length < 2) break;
-      const head = cur[0].tok;
-      const tail = prev[prev.length - 1].tok;
-      const badHead = head.t === 'punct' && NO_START.test(head.ch);
-      const badTail = tail.t === 'punct' && NO_END.test(tail.ch);
-      if (!badHead && !badTail) break;
-      cur.unshift(prev.pop());
+  // 避头尾（可选）：收尾标点不落行首（把上一行末尾的字一起带下来），
+  // 起始括号不落行尾（把它一起推到下一行）。代价是被搬走的那一行右侧会缺一两格，
+  // 所以默认关闭——田字格里行尾齐平比标点位置更要紧。
+  if (kinsoku) {
+    for (let i = 1; i < rows.length; i++) {
+      for (let guard = 0; guard < 64; guard++) {
+        const cur = rows[i];
+        const prev = rows[i - 1];
+        if (!cur.length || prev.length < 2) break;
+        const head = cur[0].tok;
+        const tail = prev[prev.length - 1].tok;
+        const badHead = head.t === 'punct' && NO_START.test(head.ch);
+        const badTail = tail.t === 'punct' && NO_END.test(tail.ch);
+        if (!badHead && !badTail) break;
+        cur.unshift(prev.pop());
+      }
     }
   }
 
@@ -352,7 +357,7 @@ export function paginate(lines, cfg, measure) {
 
     const st = lineStyle(ln, cfg);
     const indentPx = ln.indent ? (st.fs + st.gap) * 2 : 0; // 缩进两格（含两格之间的字距），正好落在列栅格上
-    const rows = wrapRow(ln.tokens, st, contentW, m, contentW - indentPx);
+    const rows = wrapRow(ln.tokens, st, contentW, m, contentW - indentPx, !!cfg.kinsoku);
     const h = rows.length * (st.pyRow + st.fs + (Number(cfg.lineGap) || 0));
 
     if (cur.length && (y + h > contentH || cur.length >= limit)) pushPage();

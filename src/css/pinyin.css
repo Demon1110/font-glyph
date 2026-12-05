@@ -60,6 +60,11 @@
   margin-bottom: 0;
 }
 
+/* display:flex 会盖掉 [hidden] 的 display:none，这里补回来 */
+.py-field[hidden] {
+  display: none;
+}
+
 .py-field > label {
   flex: 0 0 auto;
   font-size: 13px;

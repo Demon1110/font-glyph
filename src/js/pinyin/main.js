@@ -6,10 +6,11 @@
 import { DictStore } from '../core/dict.js';
 import { readJson, writeJson, readText, writeText } from '../core/storage.js';
 import { installScrollHints } from '../core/scroll-hint.js';
+import { listLocalFonts, saveLocalFont, removeLocalFont } from './local-fonts.js';
 import {
   DEFAULTS, PRESETS, MM, parseLine, serializeLine, stripMarks,
   paginate, drawPage, lineAnchor, fontFamily,
-} from './sheet.js';
+} from './sheet.js?v=3';
 
 const KEY_CFG = 'pinyin-layout:cfg';
 const KEY_TEXT = 'pinyin-layout:text';
@@ -45,6 +46,14 @@ class PinyinMaker {
     this.missEl = document.getElementById('miss');
     this.fontSel = document.getElementById('fontPick');
     this.mctx = document.createElement('canvas').getContext('2d');
+    // 本地字体：用户从电脑里挑的文件，存在 IndexedDB，刷新后还能接着用
+    this.localfonts = [];
+    this.fontFile = document.getElementById('fontFile');
+    this.btnFontFile = document.getElementById('btnFontFile');
+    this.fontFileState = document.getElementById('fontFileState');
+    this.fontLocalRow = document.getElementById('fontLocalRow');
+    this.fontLocalName = document.getElementById('fontLocalName');
+    this.btnFontDel = document.getElementById('btnFontLocalDel');
   }
 
   async init() {
@@ -52,6 +61,7 @@ class PinyinMaker {
     this.bindControls();
     this.bindText();
     await this.loadLibFonts();
+    await this.restoreLocalFonts();
     this.refreshControls();
     this.render();
 
@@ -132,6 +142,25 @@ class PinyinMaker {
     });
     document.getElementById('btnPrint').addEventListener('click', () => this.print());
     document.getElementById('btnExport').addEventListener('click', () => this.exportHtml());
+
+    // 本地字体：按钮挑文件、也可以把文件直接拖进页面
+    this.btnFontFile.addEventListener('click', () => this.fontFile.click());
+    this.fontFile.addEventListener('change', () => {
+      const f = this.fontFile.files && this.fontFile.files[0];
+      this.fontFile.value = '';
+      if (f) this.addLocalFontFile(f);
+    });
+    this.btnFontDel.addEventListener('click', () => this.dropLocalFont());
+    ['dragover', 'drop'].forEach((t) => document.addEventListener(t, (e) => {
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (!files || !files.length) return;
+      if (t === 'dragover') { e.preventDefault(); return; }
+      const f = files[0];
+      if (/\.(ttf|otf|woff2?)$/i.test(f.name)) {
+        e.preventDefault();
+        this.addLocalFontFile(f);
+      }
+    }));
   }
 
   bindText() {
@@ -163,11 +192,27 @@ class PinyinMaker {
       const v = this.cfg[el.dataset.set];
       if (el.type === 'checkbox') el.checked = !!v;
       else el.value = v;
+      // 选项对不上就说明这个字体已经没了（本地字体被清掉之类），退回默认，别留个空白下拉框
+      if (el.id === 'fontPick' && el.value !== String(v)) {
+        this.cfg.font = DEFAULTS.font;
+        el.value = this.cfg.font;
+      }
     });
+    this.refreshLocalFontRow();
     document.querySelectorAll('[data-seg]').forEach((btn) => {
       btn.classList.toggle('is-active', this.cfg[btn.dataset.seg] === btn.dataset.value);
     });
     this.updateValueLabels();
+  }
+
+  /** 「当前使用本地字体 + 移除」这一行只在选中本地字体时出现 */
+  refreshLocalFontRow() {
+    const cur = String(this.cfg.font || '');
+    const isLocal = cur.startsWith('@local_');
+    this.fontLocalRow.hidden = !isLocal;
+    if (!isLocal) return;
+    const hit = this.localfonts.find((f) => f.file === cur.slice(1));
+    this.fontLocalName.textContent = hit ? `当前：${hit.name}` : '当前：本地字体';
   }
 
   updateValueLabels() {
@@ -206,6 +251,106 @@ class PinyinMaker {
     } catch (e) {
       /* 字库列表拉不到就不显示，不影响系统字体 */
     }
+  }
+
+  /* ---------- 本地字体 ---------- */
+
+  /** 「本地字体」这一组下拉选项，用到时才建，避免空 optgroup 露出个空标题 */
+  localGroup() {
+    let og = this.fontSel.querySelector('optgroup[data-local]');
+    if (!og) {
+      og = document.createElement('optgroup');
+      og.label = '本地字体（来自电脑文件）';
+      og.dataset.local = '1';
+      this.fontSel.append(og);
+    }
+    return og;
+  }
+
+  setFontState(text) {
+    this.fontFileState.textContent = text;
+  }
+
+  /** 把一次本地字体登记进 lib —— 绘制时的 fontFamily / ensureFont 都靠这张表 */
+  registerLocalFont({ id, name, blob }) {
+    const file = `local_${id}`;
+    const url = URL.createObjectURL(blob);
+    const old = this.localfonts.find((f) => f.id === id);
+    if (old) URL.revokeObjectURL(old.url);
+    this.localfonts = this.localfonts.filter((f) => f.id !== id);
+    this.localfonts.push({ id, file, url, name });
+    this.lib = this.lib.filter((f) => f.file !== file);
+    this.lib.push({ file, path: url, name, cat: 'local', local: true });
+    return file;
+  }
+
+  /** 上次挑过的本地字体，从 IndexedDB 里恢复成可选字体 */
+  async restoreLocalFonts() {
+    const items = await listLocalFonts();
+    if (!items.length) return;
+    for (const rec of items) {
+      if (this.lib.some((f) => f.file === `local_${rec.id}`)) continue;
+      const file = this.registerLocalFont(rec);
+      this.localGroup().append(new Option(rec.name, '@' + file));
+    }
+  }
+
+  /** 读一个本地字体文件：先让浏览器真的解析成功，再入库、入下拉、切过去 */
+  async addLocalFontFile(file) {
+    if (!file) return;
+    const ext = (file.name.match(/\.([A-Za-z0-9]+)$/) || [])[1] || '';
+    if (!/^(ttf|otf|woff2?)$/i.test(ext)) {
+      this.setFontState(`不支持 .${ext}，请用 ttf / otf / woff`);
+      return;
+    }
+    const name = file.name.replace(/\.[^.]+$/, '') || file.name;
+    const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    this.setFontState('正在读取字体…');
+    const f = this.registerLocalFont({ id, name, blob: file });
+    const entry = this.localfonts.find((x) => x.file === f);
+    try {
+      const face = new FontFace(`GLYPH_${f}`, `url("${entry.url}")`);
+      await face.load(); // 浏览器读不了（加密、损坏、ttc 集合）会在这里抛错
+      document.fonts.add(face);
+      this.fontFaces.add(f);
+      this.localGroup().append(new Option(name, '@' + f));
+      this.cfg.font = '@' + f;
+      // 存进 IndexedDB，刷新后还在；存不进去（隐私模式）也不影响这次使用
+      await saveLocalFont({ id, name, blob: file }).catch(() => {});
+      this.save();
+      this.refreshControls();
+      this.schedule();
+      this.setFontState(`已载入：${name}`);
+    } catch (e) {
+      // 加载失败就撤销登记，别在下拉框里留一个用不了的名字
+      URL.revokeObjectURL(entry.url);
+      this.localfonts = this.localfonts.filter((x) => x.file !== f);
+      this.lib = this.lib.filter((x) => x.file !== f);
+      this.setFontState('这个文件浏览器读不出来，换个 ttf / otf 试试');
+    }
+  }
+
+  /** 移除当前正在用的本地字体（连同存下来的文件） */
+  async dropLocalFont() {
+    const cur = String(this.cfg.font || '');
+    if (!cur.startsWith('@local_')) return;
+    const file = cur.slice(1);
+    const hit = this.localfonts.find((f) => f.file === file);
+    if (hit) {
+      URL.revokeObjectURL(hit.url);
+      await removeLocalFont(hit.id);
+    }
+    this.localfonts = this.localfonts.filter((f) => f.file !== file);
+    this.lib = this.lib.filter((f) => f.file !== file);
+    this.fontFaces.delete(file);
+    [...this.fontSel.options].forEach((o) => {
+      if (o.value === '@' + file) o.remove();
+    });
+    this.cfg.font = DEFAULTS.font;
+    this.save();
+    this.refreshControls();
+    this.schedule();
+    this.setFontState('已移除本地字体，回到系统字体');
   }
 
   /** 站内字体要用 FontFace 注入后 canvas 才认；系统字体只用 document.fonts.load 预热一下 */

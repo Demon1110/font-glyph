@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="./src/css/base.css?v=14">
   <link rel="stylesheet" href="./src/css/layout.css?v=14">
   <link rel="stylesheet" href="./src/css/components.css?v=14">
-  <link rel="stylesheet" href="./src/css/pinyin.css?v=1">
+  <link rel="stylesheet" href="./src/css/pinyin.css?v=2">
 </head>
 <body>
 <div class="app">
@@ -142,6 +142,18 @@
           </select>
         </div>
         <div class="py-field">
+          <button class="lib-local" type="button" id="btnFontFile" title="从电脑里挑一个 ttf / otf / woff 文件，也可以直接把文件拖到页面里">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            打开字体文件
+          </button>
+          <span class="py-note" id="fontFileState">ttf / otf / woff</span>
+          <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2,.ttc,.otc" hidden>
+        </div>
+        <div class="py-field" id="fontLocalRow" hidden>
+          <span class="py-note" id="fontLocalName">当前使用本地字体</span>
+          <button class="btn btn-ghost" type="button" id="btnFontLocalDel">移除</button>
+        </div>
+        <div class="py-field">
           <label>正文字号</label>
           <input type="range" data-set="fontSize" min="12" max="48" step="1">
           <span class="py-val" data-val="fontSize" data-unit=" px"></span>
@@ -216,6 +228,9 @@
           <label class="py-check"><input type="checkbox" data-set="gridIndent">首行缩进处也画格</label>
         </div>
         <div class="py-field">
+          <label class="py-check"><input type="checkbox" data-set="kinsoku">标点避头尾（行尾会缺格）</label>
+        </div>
+        <div class="py-field">
           <label>字间距</label>
           <input type="range" data-set="cellGap" min="0" max="30" step="1">
           <span class="py-val" data-val="cellGap" data-unit=" px"></span>
@@ -254,6 +269,7 @@
 </div>
 <style id="printCss"></style>
 
-<script type="module" src="./src/js/pinyin/main.js?v=1"></script>
+<script type="module" src="./src/js/pinyin/main.js?v=3"></script>
 </body>
 </html>
+
