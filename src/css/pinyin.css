@@ -1,0 +1,503 @@
+/* 拼音排版工具：页面外壳（侧栏配置 + 右侧预览）
+   纸张内的样式在 sheet.js 里随页面一起生成，这里只管壳 */
+
+.py-layout {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.py-side {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100vh - 32px);
+  padding-right: 2px;
+  overflow-y: auto;
+}
+
+.py-group {
+  padding: 14px 16px 16px;
+}
+
+.py-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.py-group-head svg {
+  width: 15px;
+  height: 15px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  color: var(--accent);
+}
+
+.py-group-head .py-note {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--text-mute);
+}
+
+/* 字段行 */
+.py-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 34px;
+  margin-bottom: 6px;
+}
+
+.py-field:last-child {
+  margin-bottom: 0;
+}
+
+.py-field > label {
+  flex: 0 0 auto;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.py-field input[type='text'],
+.py-field select {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.py-field select {
+  padding-right: 26px;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2398a1b0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 13px;
+  cursor: pointer;
+}
+
+.py-field input[type='text']:focus,
+.py-field select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(76, 92, 245, 0.12);
+}
+
+.py-field input[type='number'] {
+  width: 64px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.py-field input[type='number']:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.py-field input[type='range'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--accent);
+}
+
+.py-field input[type='color'] {
+  width: 34px;
+  height: 26px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.py-field .py-val {
+  flex: 0 0 auto;
+  min-width: 44px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.py-field .py-unit {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--text-mute);
+}
+
+/* 分段开关 */
+.py-seg {
+  display: inline-flex;
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  padding: 3px;
+  background: #f2f4f9;
+  border-radius: 8px;
+}
+
+.py-seg button {
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #5d6579;
+  font-family: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.py-seg button:hover {
+  color: var(--text);
+}
+
+.py-seg button.is-active {
+  background: #fff;
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(21, 29, 51, 0.1);
+}
+
+.py-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.py-check input {
+  accent-color: var(--accent);
+  width: 15px;
+  height: 15px;
+}
+
+.py-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+/* 两列并排的小字段 */
+.py-grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+}
+
+/* 预设 */
+.py-presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+
+.py-preset {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fff;
+  text-align: left;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+
+.py-preset b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.py-preset span {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-mute);
+}
+
+.py-preset:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 4px 12px -8px rgba(76, 92, 245, 0.6);
+}
+
+.py-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.py-btns .btn {
+  height: 30px;
+  font-size: 12.5px;
+}
+
+/* 文本框 */
+.py-text {
+  display: block;
+  width: 100%;
+  min-height: 190px;
+  padding: 9px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.75;
+  resize: vertical;
+  tab-size: 2;
+}
+
+.py-text:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(76, 92, 245, 0.12);
+}
+
+.py-help {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.py-help summary {
+  cursor: pointer;
+  color: var(--text-mute);
+}
+
+.py-help ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  line-height: 1.8;
+}
+
+.py-help code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #f2f4f9;
+  color: var(--accent);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.py-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-mute);
+}
+
+/* 右侧：工具条 + 预览台 */
+.py-main {
+  min-width: 0;
+}
+
+.py-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+}
+
+.py-toolbar .py-stats {
+  flex: 1 1 auto;
+  font-size: 12.5px;
+  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
+}
+
+.py-toolbar .py-stats b {
+  color: var(--text);
+}
+
+.py-miss {
+  flex-basis: 100%;
+  padding: 6px 9px;
+  border: 1px solid #fed7aa;
+  border-radius: 7px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 12px;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.py-miss[hidden] {
+  display: none;
+}
+
+.py-toolbar .btn.is-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.py-toolbar .btn.is-primary:hover {
+  background: #3b4be0;
+  color: #fff;
+}
+
+.py-stage {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background-color: #f4f5f8;
+  background-image:
+    linear-gradient(45deg, #eceef3 25%, transparent 25%, transparent 75%, #eceef3 75%),
+    linear-gradient(45deg, #eceef3 25%, transparent 25%, transparent 75%, #eceef3 75%);
+  background-position: 0 0, 10px 10px;
+  background-size: 20px 20px;
+  overflow: hidden;
+}
+
+/* 页面容器：每页一个 canvas，整体用 zoom 等比缩放适配预览台宽度 */
+.py-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  width: 100%;
+}
+
+.py-page {
+  position: relative;
+  flex: none;
+  line-height: 0;
+  box-shadow: 0 10px 30px -14px rgba(20, 26, 40, 0.4);
+}
+
+.py-page canvas {
+  display: block;
+}
+
+/* 行级悬浮按钮：按排版坐标绝对定位在每行末尾；一条贯穿整行的透明感应带负责触发显示 */
+.pl-tools {
+  position: absolute;
+  display: flex;
+  visibility: hidden;
+  gap: 2px;
+  z-index: 2;
+}
+
+.pl-tools::before {
+  content: '';
+  position: absolute;
+  left: -3000px;
+  right: -8px;
+  top: -50%;
+  height: 200%;
+}
+
+.pl-tools:hover {
+  visibility: visible;
+}
+
+.pl-tools button {
+  position: relative;
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid #cfd4df;
+  border-radius: 5px;
+  background: #fff;
+  color: #556;
+  font-size: 12px;
+  line-height: 1;
+  font-family: system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  cursor: pointer;
+}
+
+.pl-tools button.on {
+  background: var(--err, #c62828);
+  border-color: var(--err, #c62828);
+  color: #fff;
+}
+
+/* 打印：只输出页面本身，还原成真实 mm 尺寸 */
+@media print {
+  body {
+    padding: 0;
+    background: #fff;
+  }
+
+  .page-header,
+  .py-side,
+  .py-toolbar,
+  .footnote,
+  .pl-tools {
+    display: none !important;
+  }
+
+  .app {
+    max-width: none;
+  }
+
+  .py-layout {
+    display: block;
+  }
+
+  .py-stage {
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible;
+  }
+
+  .py-pages {
+    zoom: 1 !important;
+    display: block;
+    gap: 0;
+  }
+
+  .py-page {
+    box-shadow: none;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .py-page:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}
+
+@media (max-width: 980px) {
+  .py-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .py-side {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+}

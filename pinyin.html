@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>拼音排版工具 · 注音打印 / 居中 / 首行缩进</title>
+  <meta name="description" content="把中文文本排成字上注音的打印页：自动标注拼音，支持标题行、整行居中、右对齐、首行缩进、红色强调，纸张、字号、田字格 / 米字格、边距、每页行数等均可配置，实时预览后一键打印或存为 PDF。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Crect x='6' y='11' width='20' height='15' fill='none' stroke='%23fff' stroke-width='1.6' stroke-dasharray='2.5 2'/%3E%3Cpath d='M16 11v15M6 18.5h20' stroke='%23fff' stroke-width='1' stroke-dasharray='2 2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./src/css/base.css?v=14">
+  <link rel="stylesheet" href="./src/css/layout.css?v=14">
+  <link rel="stylesheet" href="./src/css/components.css?v=14">
+  <link rel="stylesheet" href="./src/css/pinyin.css?v=1">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">音</div>
+      <div>
+        <h1>拼音排版工具</h1>
+        <p class="sub">字上注音，按行设居中 / 缩进，排好直接打印或存 PDF</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="./copybook.html">字帖生成器</a>
+      <a class="btn btn-ghost" href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer" title="查看源码：github.com/Demon1110/font-glyph">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.5 2.87 8.32 6.84 9.67.5.1.68-.22.68-.48 0-.24-.01-.87-.01-1.7-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05a9.4 9.4 0 0 1 2.5-.34c.85 0 1.71.12 2.5.34 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.48A10.02 10.02 0 0 0 22 12.26C22 6.58 17.52 2 12 2z"/></svg>
+        GitHub仓库
+      </a>
+      <span class="badge"><i class="dot"></i>纯本地生成</span>
+    </div>
+  </header>
+
+  <div class="py-layout">
+    <!-- ============ 左侧：配置 ============ -->
+    <aside class="py-side">
+
+      <!-- 快速开始 -->
+      <section class="card py-group">
+        <div class="py-group-head">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5z"/></svg>快速开始</span>
+          <span class="py-note">一键套用版式</span>
+        </div>
+        <div class="py-presets">
+          <button class="py-preset" type="button" data-preset="classic"><b>经典读本</b><span>米黄底 · 田字格 · 红色强调</span></button>
+          <button class="py-preset" type="button" data-preset="clean"><b>简洁注音</b><span>白底 · 无格 · 仿宋体</span></button>
+          <button class="py-preset" type="button" data-preset="plain"><b>纯字帖</b><span>米字格 · 不注音</span></button>
+        </div>
+        <div class="py-btns">
+          <button class="btn" type="button" id="btnSample">载入示例</button>
+          <button class="btn" type="button" id="btnClearMarks">清除行标记</button>
+          <button class="btn" type="button" id="btnReset">恢复默认</button>
+        </div>
+      </section>
+
+      <!-- 文本 -->
+      <section class="card py-group">
+        <div class="py-group-head">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>文本</span>
+          <span class="py-note">每行一段，空行分段</span>
+        </div>
+        <textarea id="sourceText" class="py-text" spellcheck="false" placeholder="把要注音的文字粘到这里……"></textarea>
+        <details class="py-help">
+          <summary>行内语法（点开查看）</summary>
+          <ul>
+            <li><code># 标题</code> 标题行：居中并放大</li>
+            <li><code>&gt;&gt; 正文</code> 整行居中；<code>&lt;&lt; 正文</code> 整行右对齐</li>
+            <li>行首输入两个全角空格（<code>　　</code>）= 首行缩进两字</li>
+            <li><code>*文字*</code> 用强调色显示（选中文字按 Ctrl+B 可快速加）</li>
+            <li><code>字{yin}</code> 手动指定读音，如 <code>长{zhǎng}</code>、<code>行{xíng}</code></li>
+            <li>鼠标悬停预览里的任意一行，右上角有「题 / 中 / 右 / 缩」快捷按钮</li>
+          </ul>
+        </details>
+      </section>
+
+      <!-- 页面 -->
+      <section class="card py-group">
+        <div class="py-group-head">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg>页面</span>
+          <span class="py-note">纸张与边距</span>
+        </div>
+        <div class="py-field">
+          <label>纸张</label>
+          <select data-set="paper">
+            <option value="A4">A4 · 210 × 297</option>
+            <option value="A5">A5 · 148 × 210</option>
+            <option value="B5">B5 · 176 × 250</option>
+            <option value="Letter">Letter · 216 × 279</option>
+          </select>
+          <div class="py-seg" id="segOrientation">
+            <button type="button" data-seg="orientation" data-value="portrait">竖向</button>
+            <button type="button" data-seg="orientation" data-value="landscape">横向</button>
+          </div>
+        </div>
+        <div class="py-grid2">
+          <div class="py-field">
+            <label>上边距</label>
+            <input type="number" data-set="marginTop" min="5" max="60" step="1">
+            <span class="py-unit">mm</span>
+          </div>
+          <div class="py-field">
+            <label>下边距</label>
+            <input type="number" data-set="marginBottom" min="5" max="60" step="1">
+            <span class="py-unit">mm</span>
+          </div>
+        </div>
+        <div class="py-field">
+          <label>左右边距</label>
+          <input type="number" data-set="marginSide" min="5" max="60" step="1">
+          <span class="py-unit">mm</span>
+        </div>
+        <div class="py-field">
+          <label>每页行数</label>
+          <input type="number" data-set="linesPerPage" min="0" max="80" step="1">
+          <span class="py-unit">0 = 自动</span>
+        </div>
+        <div class="py-field">
+          <label>纸张底色</label>
+          <input type="color" data-set="bg">
+          <label class="py-check"><input type="checkbox" data-set="pageNum">显示页码</label>
+        </div>
+      </section>
+
+      <!-- 字与拼音 -->
+      <section class="card py-group">
+        <div class="py-group-head">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l6-16h1l6 16M6.5 14h8"/></svg>字与拼音</span>
+          <span class="py-note">字体、字号、颜色</span>
+        </div>
+        <div class="py-field">
+          <label>字体</label>
+          <select id="fontPick" data-set="font">
+            <option value='KaiTi, "楷体", "STKaiti", "AR PL UKai CN", "Noto Serif SC", serif'>楷体（默认）</option>
+            <option value='FangSong, "仿宋", "STFangsong", "Noto Serif SC", serif'>仿宋</option>
+            <option value='SimSun, "宋体", "Songti SC", "Noto Serif SC", serif'>宋体</option>
+            <option value='SimHei, "黑体", "PingFang SC", "Noto Sans SC", sans-serif'>黑体</option>
+            <option value='"Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif'>微软雅黑</option>
+            <option value='"PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif'>苹方 / 系统无衬线</option>
+          </select>
+        </div>
+        <div class="py-field">
+          <label>正文字号</label>
+          <input type="range" data-set="fontSize" min="12" max="48" step="1">
+          <span class="py-val" data-val="fontSize" data-unit=" px"></span>
+        </div>
+        <div class="py-field">
+          <label>拼音字号</label>
+          <input type="range" data-set="pinyinSize" min="6" max="20" step="0.5">
+          <span class="py-val" data-val="pinyinSize" data-unit=" px"></span>
+        </div>
+        <div class="py-field">
+          <label>拼音字体</label>
+          <div class="py-seg" id="segPinyinFont">
+            <button type="button" data-seg="pinyinFont" data-value="sans">无衬线</button>
+            <button type="button" data-seg="pinyinFont" data-value="serif">衬线</button>
+          </div>
+        </div>
+        <div class="py-field">
+          <label>拼音位置</label>
+          <div class="py-seg" id="segPinyinPos">
+            <button type="button" data-seg="pinyinPos" data-value="top">字上</button>
+            <button type="button" data-seg="pinyinPos" data-value="bottom">字下</button>
+          </div>
+          <label class="py-check"><input type="checkbox" data-set="showPinyin">显示拼音</label>
+        </div>
+        <div class="py-field">
+          <label>字面适配</label>
+          <div class="py-seg" id="segFit">
+            <button type="button" data-seg="fit" data-value="tight">贴格</button>
+            <button type="button" data-seg="fit" data-value="normal">居中</button>
+            <button type="button" data-seg="fit" data-value="none">不修正</button>
+          </div>
+        </div>
+        <div class="py-field">
+          <label>正文颜色</label>
+          <input type="color" data-set="ink">
+          <label>拼音颜色</label>
+          <input type="color" data-set="pinyinColor">
+          <label>强调色</label>
+          <input type="color" data-set="emColor">
+        </div>
+        <div class="py-hint">页面逐字用 Canvas 绘制。「贴格」按每个字的实际墨迹缩放到格子中央，印章体、书法体这类字面偏小或偏移的字体也能对齐；「居中」只对中不缩放；「不修正」完全按字体自身基线排。拼音取自新华字典，多音字默认取常用读音，不对时在字后写 <b>字{yin}</b>。打印时勾选「背景图形」才能保留底色和格线。</div>
+      </section>
+
+      <!-- 字格与间距 -->
+      <section class="card py-group">
+        <div class="py-group-head">
+          <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M12 3v18M3 12h18" stroke-dasharray="2 2"/></svg>字格与间距</span>
+          <span class="py-note">格线、字距、行距</span>
+        </div>
+        <div class="py-field">
+          <label>字格样式</label>
+          <div class="py-seg" id="segBox">
+            <button type="button" data-seg="box" data-value="none">无格</button>
+            <button type="button" data-seg="box" data-value="box">方框</button>
+            <button type="button" data-seg="box" data-value="tian">田字格</button>
+            <button type="button" data-seg="box" data-value="mi">米字格</button>
+          </div>
+        </div>
+        <div class="py-field">
+          <label>格线颜色</label>
+          <input type="color" data-set="boxColor">
+        </div>
+        <div class="py-field">
+          <label>字间距</label>
+          <input type="range" data-set="cellGap" min="0" max="30" step="1">
+          <span class="py-val" data-val="cellGap" data-unit=" px"></span>
+        </div>
+        <div class="py-field">
+          <label>行间距</label>
+          <input type="range" data-set="lineGap" min="0" max="60" step="1">
+          <span class="py-val" data-val="lineGap" data-unit=" px"></span>
+        </div>
+        <div class="py-field">
+          <label>标题放大</label>
+          <input type="range" data-set="titleScale" min="1" max="2" step="0.05">
+          <span class="py-val" data-val="titleScale" data-unit=" ×"></span>
+        </div>
+      </section>
+    </aside>
+
+    <!-- ============ 右侧：预览 ============ -->
+    <main class="py-main">
+      <div class="card py-toolbar">
+        <div class="py-stats" id="stats">正在排版…</div>
+        <div class="py-miss" id="miss" hidden></div>
+        <button class="btn" type="button" id="btnExport">导出 HTML</button>
+        <button class="btn is-primary" type="button" id="btnPrint">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="9" rx="2"/><path d="M6 14h12v7H6z"/></svg>
+          打印 / 存为 PDF
+        </button>
+      </div>
+      <div class="py-stage" id="stage">
+        <div class="py-pages" id="pages"></div>
+      </div>
+    </main>
+  </div>
+
+  <div class="footnote">拼音数据取自新华字典 · 配置只保存在本机浏览器 · 相关工具：<a href="./index.html">在线字库</a> · <a href="./copybook.html">字帖生成器</a> · <a href="./subset.html">字体子集生成</a></div>
+</div>
+<style id="printCss"></style>
+
+<script type="module" src="./src/js/pinyin/main.js?v=1"></script>
+</body>
+</html>
