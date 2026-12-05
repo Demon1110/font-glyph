@@ -22,6 +22,7 @@ import { installTtf } from './ttf.js';
 import { installSimilar } from './similar.js';
 import { installShare } from './share.js';
 import { installStrokes } from '../core/strokes.js';
+import { SITE_ROOT } from '../core/paths.js';
 
 class FontViewer {
   constructor(opts) {
@@ -65,7 +66,7 @@ class FontViewer {
     // 字典：按码点高字节分片，用到哪片拉哪片
     this.dictBoxEl = byId('dictBoxId');
     this.dictNoteEl = byId('dictNoteId');
-    this.dictUrl = opts.dictUrl || './data/dict/';
+    this.dictUrl = opts.dictUrl || `${SITE_ROOT}data/dict/`;
     this.dictVer = opts.dictVer || '1';   // 数据重新生成时改这个版本号，顶掉旧缓存
     this.dictStore = new DictStore({ url: this.dictUrl, ver: this.dictVer });
     this._dictToken = 0;
@@ -112,7 +113,7 @@ class FontViewer {
     this.libSelect = byId('libSelectId');
     this.libState = byId('libStateId');
     this.libHint = byId('libHintId');
-    this.libUrl = opts.libUrl || './fonts/fonts.json';
+    this.libUrl = opts.libUrl || `${SITE_ROOT}fonts/fonts.json`;
     // 本机字体（Local Font Access API）
     this.localFontBtn = byId('localFontBtnId');
     this.localFontModal = byId('localFontModalId');

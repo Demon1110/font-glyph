@@ -4,8 +4,10 @@
  * 查看器和字帖共用这一个实现，缓存策略只有一份。
  */
 
+import { SITE_ROOT } from './paths.js';
+
 export class DictStore {
-  constructor({ url = './data/dict/', ver = '1' } = {}) {
+  constructor({ url = `${SITE_ROOT}data/dict/`, ver = '1' } = {}) {
     this.url = url;
     this.ver = ver;
     this.shards = new Map();   // 分片号 -> Promise<条目表>

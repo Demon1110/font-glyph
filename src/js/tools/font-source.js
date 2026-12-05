@@ -4,6 +4,7 @@
  */
 
 import { unwrapTtc, readFontMeta } from '../core/fontkit.js';
+import { SITE_ROOT } from '../core/paths.js';
 
 export const OK_EXT = ['ttf', 'otf', 'woff', 'ttc', 'otc'];
 
@@ -21,7 +22,7 @@ export function fmtOf(buffer) {
 }
 
 export async function loadLibrary() {
-  const res = await fetch('./fonts/fonts.json');
+  const res = await fetch(`${SITE_ROOT}fonts/fonts.json`);
   if (!res.ok) throw new Error(String(res.status));
   return res.json();
 }

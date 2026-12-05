@@ -14,6 +14,7 @@ import { unwrapTtc, readFontMeta } from '../core/fontkit.js';
 import { DictStore } from '../core/dict.js';
 import { escHtml, safeName, size, toast, fallbackCopy } from '../core/dom.js';
 import { installPngExport, GRID_NAME } from './png.js';
+import { SITE_ROOT } from '../core/paths.js';
 
 /** 标点：CJK 与西文标点都算（～ 是符号类，单独补上） */
 const PUNCT_RE = /[\p{P}～]/u;
@@ -203,7 +204,7 @@ class CopybookMaker {
     this._pathCache = new Map();     // gid -> svg path data
     this.dict = new Map();           // cp -> { p, r, s }
     this._dictPending = new Set();   // 正在查的码点
-    this._dictUrl = './data/dict/';
+    this._dictUrl = `${SITE_ROOT}data/dict/`;
     this._dictVer = '2';
     this.dictStore = new DictStore({ url: this._dictUrl, ver: this._dictVer });
 
@@ -470,7 +471,7 @@ class CopybookMaker {
 
   async _loadLib() {
     try {
-      const res = await fetch('./fonts/fonts.json');
+      const res = await fetch(`${SITE_ROOT}fonts/fonts.json`);
       if (!res.ok) throw new Error(String(res.status));
       this.libData = await res.json();
     } catch (e) {

@@ -12,6 +12,7 @@
 import { FontDecoder } from '../core/font-decode.js';
 import { toast, esc, fmtNum, sizeText, OK_EXT } from './font-source.js';
 import { copyText, downloadBlob } from '../core/dom.js';
+import { SITE_ROOT } from '../core/paths.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -53,7 +54,7 @@ const el = {
   dlJsonBtn: $('dlJsonBtn')
 };
 
-const WORKER_URL = './src/js/core/font-decode-worker.js?v=1';
+const WORKER_URL = `${SITE_ROOT}src/js/core/font-decode-worker.js?v=1`;
 const PAGE = 200;        // 字典列表一屏渲染多少行
 
 const state = {

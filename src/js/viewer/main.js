@@ -4,6 +4,7 @@
 
 import { FontViewer } from './font-viewer.js';
 import { installScrollHints } from '../core/scroll-hint.js';
+import { SITE_ROOT } from '../core/paths.js';
 
 new FontViewer({
   dropZoneId: 'dropZone',
@@ -41,7 +42,7 @@ new FontViewer({
   localFontFiltersId: 'localFontFilters',
   tipsWrapId: 'tipsWrap',
   tipsBtnId: 'tipsBtn',
-  libUrl: './fonts/fonts.json',
+  libUrl: `${SITE_ROOT}fonts/fonts.json`,
   emptyStateId: 'emptyState',
   exportBtnId: 'exportBtn',
   resetBtnId: 'resetBtn',
@@ -73,7 +74,7 @@ new FontViewer({
   variantEmptyId: 'variantEmpty',
   dictBoxId: 'dictBox',
   dictNoteId: 'dictNote',
-  dictUrl: './data/dict/',
+  dictUrl: `${SITE_ROOT}data/dict/`,
   dictVer: '2',
   toastId: 'toast'
 });

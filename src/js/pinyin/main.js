@@ -7,6 +7,7 @@ import { DictStore } from '../core/dict.js';
 import { readJson, writeJson, readText, writeText } from '../core/storage.js';
 import { installScrollHints } from '../core/scroll-hint.js';
 import { listLocalFonts, saveLocalFont, removeLocalFont } from './local-fonts.js';
+import { SITE_ROOT } from '../core/paths.js';
 import {
   DEFAULTS, PRESETS, MM, parseLine, serializeLine, stripMarks,
   paginate, drawPage, lineAnchor, fontFamily,
@@ -319,7 +320,7 @@ class PinyinMaker {
 
   async loadLibFonts() {
     try {
-      const res = await fetch('./fonts/fonts.json');
+      const res = await fetch(`${SITE_ROOT}fonts/fonts.json`);
       if (!res.ok) return;
       const data = await res.json();
       this.lib = data.fonts || [];
@@ -484,7 +485,7 @@ class PinyinMaker {
         if (hit && !this.fontFaces.has(file)) {
           // 站内字库的 path 指向 CDN；CDN 挂了或没同步时退回仓库里那一份，
           // 免得网络一抖就静默掉回楷体。本地字体（blob URL）没有这个退路。
-          const sources = hit.local ? [hit.path] : [hit.path, `./fonts/${file}`];
+          const sources = hit.local ? [hit.path] : [hit.path, `${SITE_ROOT}fonts/${file}`];
           let lastErr = null;
           for (const src of sources) {
             try {
