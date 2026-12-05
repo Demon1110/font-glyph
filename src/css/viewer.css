@@ -790,6 +790,7 @@
 }
 
 .modal-glyph {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
@@ -798,6 +799,19 @@
   border: 1px solid #eff1f6;
   border-radius: 12px;
   background: #fbfbfe;
+}
+
+/* 字形右下角的变体角标：写法版本 / 空字形提示 */
+.preview-tag {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  color: #8b94a6;
+  background: #f2f4f8;
 }
 
 .modal-chars {

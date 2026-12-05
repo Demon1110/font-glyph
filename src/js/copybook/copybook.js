@@ -383,6 +383,13 @@ class CopybookMaker {
   }
 
   _bindEvents() {
+    // 同一个页面被初始化两次（热更新、二次挂载）时，元素级监听会跟着 DOM 一起消失，
+    // 但挂在 document / window 上的不会——所以整体只绑一次，卸载走 destroy()
+    if (this._eventsBound) return;
+    this._eventsBound = true;
+    this._lifecycle = new AbortController();
+    const { signal } = this._lifecycle;
+
     document.querySelectorAll('[data-set]').forEach((el) => {
       const key = el.dataset.set;
       const read = () => {
@@ -426,7 +433,7 @@ class CopybookMaker {
       if (t === 'dragover') { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); return; }
       const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (f) { e.preventDefault(); this.loadFile(f); }
-    }));
+    }, { signal }));
 
     this.libSelect.addEventListener('change', () => {
       const entry = this.libData && this.libData.fonts.find((f) => f.path === this.libSelect.value);
@@ -448,7 +455,7 @@ class CopybookMaker {
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !this.localFontModal.hidden) this.localFontModal.hidden = true;
-    });
+    }, { signal });
 
     this.printBtn.addEventListener('click', () => this.print());
     this.pngBtn.addEventListener('click', () => this.exportPng());
@@ -463,8 +470,15 @@ class CopybookMaker {
     this.resetBtn.addEventListener('click', () => this._reset());
     this.printTipClose.addEventListener('click', () => this._dismissPrintTip());
 
-    window.addEventListener('resize', () => this._fit());
+    window.addEventListener('resize', () => this._fit(), { signal });
     this.frame.addEventListener('load', () => this._fit());
+  }
+
+  /** 卸掉挂在 document / window 上的监听；页面重新初始化前调用，避免重复绑定 */
+  destroy() {
+    if (this._lifecycle) this._lifecycle.abort();
+    this._lifecycle = null;
+    this._eventsBound = false;
   }
 
   /* ================= 字体 ================= */

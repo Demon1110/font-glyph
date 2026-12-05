@@ -6,6 +6,7 @@
 import { unwrapTtc, readFontMeta } from '../core/fontkit.js';
 import { SITE_ROOT } from '../core/paths.js';
 import { toast as showToast, size } from '../core/dom.js';
+import { setScrollLock } from '../core/scroll-lock.js';
 
 export const OK_EXT = ['ttf', 'otf', 'woff', 'ttc', 'otc'];
 
@@ -186,7 +187,7 @@ export function openLocalFontPicker() {
         </div>
       </div>`;
     document.body.appendChild(modal);
-    document.body.style.overflow = 'hidden';
+    setScrollLock('lf-picker', true);
 
     const listEl = modal.querySelector('#lfList');
     const searchEl = modal.querySelector('#lfSearch');
@@ -196,7 +197,7 @@ export function openLocalFontPicker() {
 
     const close = (val) => {
       modal.remove();
-      document.body.style.overflow = '';
+      setScrollLock('lf-picker', false);
       pickerPromise = null;
       resolve(val || null);
     };

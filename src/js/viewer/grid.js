@@ -41,6 +41,26 @@ export function installGrid(FontViewer) {
   }
 
   /**
+   * 码点 → 列表下标。选中、键盘移动、详情关闭后回填指针都要用，
+   * 四万条上每次 findIndex 一遍太浪费，按当前列表懒建一份索引（列表换了就重建）。
+   */
+  _indexOfCp(cp) {
+    if (this._cpIndexOfList !== this._list) {
+      const map = new Map();
+      const list = this._list || [];
+      for (let i = 0; i < list.length; i++) {
+        const c = this._cpOfEntry(list[i]);
+        // 与 findIndex 语义一致：同一个码点出现多次取第一次
+        if (c !== null && c !== undefined && !map.has(c)) map.set(c, i);
+      }
+      this._cpIndex = map;
+      this._cpIndexOfList = list;
+    }
+    const idx = this._cpIndex.get(cp);
+    return idx === undefined ? -1 : idx;
+  }
+
+  /**
    * 渲染网格。
    * 不再把所有字格一次性塞进 DOM：先渲染第一块量出块高，其余块用等高占位撑开滚动条，
    * 滚动到附近时才真正建节点，离开视野就回收。这样哪怕 4 万个字形，DOM 里也只有几百个。
@@ -49,7 +69,7 @@ export function installGrid(FontViewer) {
     const list = this._filteredEntries();
     this._list = list;
     // 列表变了，键盘指针按码点重新定位（筛掉、换视图都不至于乱跳）
-    this.selIdx = this.selCp === null ? -1 : list.findIndex((en) => this._cpOfEntry(en) === this.selCp);
+    this.selIdx = this.selCp === null ? -1 : this._indexOfCp(this.selCp);
     this.gridCountEl.textContent = list.length;
     this.gridTitleEl.textContent = this.viewMode === 'glyph' ? '字形列表' : '字符列表';
     this.gridHintEl.textContent =
@@ -304,7 +324,7 @@ export function installGrid(FontViewer) {
         return;
       }
       this.selCp = cp;
-      this.selIdx = this._list.findIndex((en) => this._cpOfEntry(en) === cp);
+      this.selIdx = this._indexOfCp(cp);
       this._paintSel();
       this.openDetail(cp);
     });

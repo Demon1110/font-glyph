@@ -6,6 +6,7 @@
  */
 
 import { escHtml, hex } from '../core/dom.js';
+import { setScrollLock } from '../core/scroll-lock.js';
 import { mergeMethods } from './mixin.js';
 
 export function installDetail(FontViewer) {
@@ -112,7 +113,6 @@ export function installDetail(FontViewer) {
 
   _paintMain(gid, cp) {
     this.detailGlyphBox.innerHTML = '';
-    this.detailGlyphBox.style.position = 'relative';
 
     const dpr = this._dpr();
     const big = document.createElement('canvas');
@@ -127,7 +127,6 @@ export function installDetail(FontViewer) {
     const tag = document.createElement('div');
     tag.className = 'preview-tag';
     tag.textContent = this._variantLabel(this.glyphNames[gid]) + (blank ? ' · 空字形' : '');
-    tag.style.cssText = 'position:absolute;right:6px;bottom:4px;font-size:10px;font-family:ui-monospace,monospace;color:#8b94a6;background:#f2f4f8;padding:1px 5px;border-radius:5px';
 
     this.detailGlyphBox.appendChild(big);
     this.detailGlyphBox.appendChild(tag);
@@ -149,7 +148,7 @@ export function installDetail(FontViewer) {
     const open = (this.modal && !this.modal.hidden)
       || (this.similarModal && !this.similarModal.hidden)
       || (this.localFontModal && !this.localFontModal.hidden);
-    document.body.style.overflow = open ? 'hidden' : '';
+    setScrollLock('viewer', open);
   }
 
   closeDetail() {
