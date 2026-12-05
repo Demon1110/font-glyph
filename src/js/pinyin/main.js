@@ -26,7 +26,7 @@ const SAMPLE = `# 太上老君说常清静妙经
 
 class PinyinMaker {
   constructor() {
-    this.cfg = { ...DEFAULTS, ...readJson(KEY_CFG, {}) };
+    this.cfg = { ...DEFAULTS, ...readJson(KEY_CFG, {}), ...fromUrl() };
     this.dict = new DictStore();
     this.pyCache = new Map();
     this.lib = [];
@@ -68,7 +68,14 @@ class PinyinMaker {
       }
     });
 
-    const ro = new ResizeObserver(() => this.rescale());
+    // 只在预览台「宽度」变化时重算缩放。高度会随 zoom 一起变，也一起响应就会自激。
+    let lastW = 0;
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0].contentRect.width;
+      if (Math.abs(w - lastW) < 1) return;
+      lastW = w;
+      this.rescale();
+    });
     ro.observe(this.stage);
     installScrollHints(['.py-side']);
   }
@@ -331,15 +338,27 @@ class PinyinMaker {
     return this.cfg.linesPerPage > 0 ? `${this.cfg.linesPerPage} 行（手动）` : '自动';
   }
 
+  /**
+   * 预览缩放比例。
+   * 必须量 .py-stage（没有被 zoom 影响），不能量 pagesEl 自己：
+   * zoom 会改变它自身的布局宽度，读自己的 clientWidth 等于把上一次的缩放结果当输入，
+   * 每帧越算越小，页面持续重排重采样，看上去就是抖动加重影。
+   */
   computeScale() {
     if (!this._layout) return 1;
     const [w] = this._layout.pageMm;
-    const avail = this.pagesEl.clientWidth - 8;
-    return Math.min(1, Math.max(0.3, avail / (w * MM)));
+    const pad = 16 * 2; // .py-stage 左右内边距
+    const avail = this.stage.clientWidth - pad - 8;
+    const s = Math.min(1, Math.max(0.3, avail / (w * MM)));
+    return Math.round(s * 1000) / 1000; // 去掉无意义的尾数，避免反复触发重绘
   }
 
   rescale() {
-    this.pagesEl.style.zoom = this.computeScale();
+    const s = this.computeScale();
+    // 变化小于 0.2% 不动手：既省重采样，也断开残余的抖动回路
+    if (this._scale != null && Math.abs(s - this._scale) < 0.002) return;
+    this._scale = s;
+    this.pagesEl.style.zoom = s;
   }
 
   /** 用当前的 k 重画全部页面（打印前换到 300 dpi、打印后换回预览精度） */
@@ -413,6 +432,22 @@ function readValue(el) {
   if (el.type === 'checkbox') return el.checked;
   if (el.type === 'number' || el.type === 'range') return Number(el.value);
   return el.value;
+}
+
+/** URL 上的查询参数如果和某个配置项同名，就临时覆盖它（不写入本机存储），方便分享版式，如 ?font=@xxx.woff&box=mi */
+function fromUrl() {
+  const out = {};
+  const q = new URLSearchParams(location.search);
+  Object.entries(DEFAULTS).forEach(([key, def]) => {
+    if (!q.has(key)) return;
+    const raw = q.get(key);
+    if (typeof def === 'boolean') out[key] = raw === '1' || raw === 'true';
+    else if (typeof def === 'number') {
+      const n = Number(raw);
+      if (!Number.isNaN(n)) out[key] = n;
+    } else out[key] = raw;
+  });
+  return out;
 }
 
 window.pinyinMaker = new PinyinMaker();

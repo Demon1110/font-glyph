@@ -205,6 +205,17 @@
           <input type="color" data-set="boxColor">
         </div>
         <div class="py-field">
+          <label>铺格范围</label>
+          <div class="py-seg" id="segGridFill">
+            <button type="button" data-seg="gridFill" data-value="content">有字处</button>
+            <button type="button" data-seg="gridFill" data-value="line">整行铺满</button>
+            <button type="button" data-seg="gridFill" data-value="para">段末留白</button>
+          </div>
+        </div>
+        <div class="py-field">
+          <label class="py-check"><input type="checkbox" data-set="gridIndent">首行缩进处也画格</label>
+        </div>
+        <div class="py-field">
           <label>字间距</label>
           <input type="range" data-set="cellGap" min="0" max="30" step="1">
           <span class="py-val" data-val="cellGap" data-unit=" px"></span>

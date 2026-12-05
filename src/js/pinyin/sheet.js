@@ -47,6 +47,10 @@ export const DEFAULTS = {
   cellGap: 6,
   lineGap: 14,
   titleScale: 1.25,
+  // 字格铺排：content 只画有字处 | line 整行铺满到版心右界 | para 铺满但段落末行留白
+  gridFill: 'content',
+  // 首行缩进的两格是否也画出空格
+  gridIndent: false,
   // 字面：汉字按墨迹包围盒缩放进格，这是让印章体 / 书法体也能对齐格子的关键
   fit: 'tight', // tight | normal | none
 };
@@ -99,6 +103,8 @@ export const PRESETS = {
     pinyinSize: 10.5,
     cellGap: 6,
     lineGap: 16,
+    gridFill: 'line',
+    gridIndent: true,
     showPinyin: false,
     pinyinPos: 'top',
     paper: 'A4',
@@ -108,6 +114,12 @@ export const PRESETS = {
 const HAN = /\p{Script=Han}/u;
 const WORD = /[A-Za-z0-9'’\-]/;
 const SPACE = /\s/;
+
+/** 半角标点 → 全角字形，让它在格子里落到左下（而不是格子正中） */
+const PUNCT_FULL = {
+  ',': '，', '.': '。', ':': '：', ';': '；', '!': '！', '?': '？',
+  '(': '（', ')': '）', '[': '【', ']': '】',
+};
 
 /** 解析一行：拆出行首标记和正文 token。 */
 export function parseLine(raw) {
@@ -231,30 +243,78 @@ export function lineStyle(ln, cfg) {
 }
 
 function tokWidth(t, st, measure) {
-  if (t.t === 'han') return st.fs;
-  if (t.t === 'punct' || t.t === 'space') return st.fs / 2;
+  // 汉字、标点、空格一律占一个整格：田字格读本里标点也写在自己的格子里，
+  // 标点的字面（墨迹）由字体自身的全角字面决定，落在格子的左下角。
+  if (t.t === 'han' || t.t === 'punct' || t.t === 'space') return st.fs;
   return measure(t.ch, st);
 }
 
-/** 把一行 token 按可用宽度折成若干行，记下每个 token 的横向位置 */
-function wrapRow(tokens, st, avail, measure) {
+const NO_START = /[，。、；：？！）］｝」』】》〉”’…—～·,.;:!?)\]}%]/; // 不能出现在行首
+const NO_END = /[（［｛「『【《〈“‘(\[{]/; // 不能出现在行尾
+
+/**
+ * 把一行 token 按可用宽度折成若干行，记下每个 token 的横向位置。
+ *
+ * 位置一律按「列」算：一个格占一列，列宽 = 字宽 + 字距。
+ * 这样每一行的第 k 个格子都落在 k × 列宽 上，跨行、跨段、跨页都是同一套竖线，
+ * 不会因为某个字宽度的小数、或者行首对齐方式的差异而错位。
+ * 英文数字串按自身宽度向上取整成若干列。
+ */
+function wrapRow(tokens, st, avail, measure, firstAvail) {
+  const pitch = st.fs + st.gap;
+  const maxCols = Math.max(1, Math.floor((avail + st.gap) / pitch + 1e-6));
+  // 首行有缩进时可用宽度更小，续行回到满宽，否则缩进段的续行会白少排两格
+  const maxColsFirst = firstAvail != null
+    ? Math.max(1, Math.floor((firstAvail + st.gap) / pitch + 1e-6))
+    : maxCols;
+  const items = tokens.map((tok) => {
+    const w = tokWidth(tok, st, measure);
+    const cols = tok.t === 'word' ? Math.max(1, Math.ceil(w / pitch - 1e-6)) : 1;
+    return { tok, w, cols };
+  });
+
   const rows = [];
   let row = [];
-  let x = 0;
-  let limit = avail;
-  for (const t of tokens) {
-    const w = tokWidth(t, st, measure);
-    if (row.length && x + w > limit + 0.5) {
-      rows.push({ tokens: row, width: x - st.gap });
+  let col = 0;
+  for (const it of items) {
+    const limit = rows.length === 0 ? maxColsFirst : maxCols;
+    if (row.length && col + it.cols > limit) {
+      rows.push(row);
       row = [];
-      x = 0;
-      limit = avail;
+      col = 0;
     }
-    row.push({ tok: t, x, w });
-    x += w + st.gap;
+    row.push(it);
+    col += it.cols;
   }
-  if (row.length) rows.push({ tokens: row, width: x - st.gap });
-  return rows.length ? rows : [{ tokens: [], width: 0 }];
+  if (row.length) rows.push(row);
+
+  // 避头尾：收尾标点不落行首（把上一行末尾的字一起带下来），
+  // 起始括号不落行尾（把它一起推到下一行）。整格挪动，不影响列对齐。
+  for (let i = 1; i < rows.length; i++) {
+    for (let guard = 0; guard < 64; guard++) {
+      const cur = rows[i];
+      const prev = rows[i - 1];
+      if (!cur.length || prev.length < 2) break;
+      const head = cur[0].tok;
+      const tail = prev[prev.length - 1].tok;
+      const badHead = head.t === 'punct' && NO_START.test(head.ch);
+      const badTail = tail.t === 'punct' && NO_END.test(tail.ch);
+      if (!badHead && !badTail) break;
+      cur.unshift(prev.pop());
+    }
+  }
+
+  return rows.length
+    ? rows.map((r) => {
+        let c = 0;
+        const out = r.map((it) => {
+          const o = { tok: it.tok, x: c * pitch, w: it.w, cols: it.cols };
+          c += it.cols;
+          return o;
+        });
+        return { tokens: out, width: c * pitch - st.gap };
+      })
+    : [{ tokens: [], width: 0 }];
 }
 
 /**
@@ -291,8 +351,8 @@ export function paginate(lines, cfg, measure) {
     }
 
     const st = lineStyle(ln, cfg);
-    const indentPx = ln.indent ? st.fs * 2 : 0;
-    const rows = wrapRow(ln.tokens, st, contentW - indentPx, m);
+    const indentPx = ln.indent ? (st.fs + st.gap) * 2 : 0; // 缩进两格（含两格之间的字距），正好落在列栅格上
+    const rows = wrapRow(ln.tokens, st, contentW, m, contentW - indentPx);
     const h = rows.length * (st.pyRow + st.fs + (Number(cfg.lineGap) || 0));
 
     if (cur.length && (y + h > contentH || cur.length >= limit)) pushPage();
@@ -314,18 +374,26 @@ export function paginate(lines, cfg, measure) {
 
 const metricCache = new Map();
 
-/** 量一个字的墨迹包围盒：actualBoundingBox* 给的是相对基线原点的实际绘制范围 */
+/**
+ * 量一个字的墨迹包围盒。
+ * 注意 actualBoundingBox* 是相对「当前 textBaseline 对齐点」量的，不是相对字母基线，
+ * 所以量之前必须把对齐方式固定成 alphabetic，否则拼音画完留下的 middle 会让整个框对称错位。
+ */
 function inkBox(ctx, ch, font) {
   const key = font + '|' + ch;
   let m = metricCache.get(key);
   if (!m) {
+    ctx.save();
     ctx.font = font;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
     const t = ctx.measureText(ch);
     const left = t.actualBoundingBoxLeft || 0;
     const right = t.actualBoundingBoxRight || 0;
     const asc = t.actualBoundingBoxAscent || 0;
     const desc = t.actualBoundingBoxDescent || 0;
     m = { ok: left + right + asc + desc > 0, left, right, asc, desc };
+    ctx.restore();
     if (metricCache.size > 5000) metricCache.clear();
     metricCache.set(key, m);
   }
@@ -395,6 +463,22 @@ function drawHan(ctx, ch, cx, cy, size, font, mode) {
 }
 
 /**
+ * 一行的起排位置。缩进两格是 2 个列宽，居中和右对齐会把结果吸附到最近的列线上，
+ * 所以任何一行、任何一个格子都落在同一套竖线上。
+ */
+function rowStart(L, row, ri, contentW) {
+  const pitch = L.fs + L.gap;
+  const cols = Math.max(1, Math.round((row.width + L.gap) / pitch));
+  // 标题的字格比正文大，本来就不可能和正文同一套竖线，保持它的光学居中
+  if (L.ln.title) return Math.max(0, (contentW - row.width) / 2);
+  if (L.ln.align === 'left') return Math.max(0, ri === 0 ? L.indentPx : 0);
+  // 居中和右对齐都按「整版能放几列」来算，保证右侧和铺满的格子收在同一条线上
+  const maxCols = Math.max(cols, Math.floor((contentW + L.gap) / pitch + 1e-6));
+  if (L.ln.align === 'center') return Math.max(0, Math.round((maxCols - cols) / 2) * pitch);
+  return Math.max(0, (maxCols - cols) * pitch);
+}
+
+/**
  * 把一页画到 canvas 上。k = 每个排版像素（96dpi）用几个位图像素；
  * 屏幕预览 2 即可，打印用 300/96 ≈ 3.125。canvas 的 CSS 尺寸同步设成页面的 mm 尺寸。
  */
@@ -422,27 +506,71 @@ export function drawPage(canvas, page, layout, cfg, k, font) {
 
   for (const L of page.lines) {
     if (L.blank) continue;
-    const charTop = L.top + (pyBelow ? 0 : L.pyRow);
-    const pyMid = L.pyRow ? L.top + (pyBelow ? L.fs + L.pyRow / 2 : L.pyRow / 2) : 0;
-
+    const rowH = L.pyRow + L.fs + (Number(cfg.lineGap) || 0);
     L.rows.forEach((row, ri) => {
-      let start = ri === 0 ? L.indentPx : 0;
-      if (L.ln.align === 'center') start = (layout.contentW - row.width) / 2;
-      else if (L.ln.align === 'right') start = layout.contentW - row.width;
+      const top = L.top + ri * rowH;
+      const charTop = top + (pyBelow ? 0 : L.pyRow);
+      const pyMid = L.pyRow ? top + (pyBelow ? L.fs + L.pyRow / 2 : L.pyRow / 2) : 0;
+      let start = rowStart(L, row, ri, layout.contentW);
+
+      // 补格：把有字处以外的空位也画成空格，撑满整行；段落末行可留白
+      if (boxOn && cfg.gridFill && cfg.gridFill !== 'content') {
+        const lastRow = ri === L.rows.length - 1;
+        if (!(cfg.gridFill === 'para' && lastRow)) {
+          const pitch = L.fs + L.gap;
+          // 先跳过有字的那一段，再一路铺到版心右界
+          let fx = start;
+          while (fx + L.fs <= start + row.width + 0.5) fx += pitch;
+          for (; fx + L.fs <= layout.contentW + 0.5; fx += pitch) {
+            drawGrid(ctx, fx, charTop, L.fs, L.fs, cfg, true);
+          }
+          // 居中 / 右对齐的行，左边也补齐
+          if (L.ln.align !== 'left') {
+            for (let lx = start - pitch; lx > -0.5; lx -= pitch) {
+              drawGrid(ctx, lx, charTop, L.fs, L.fs, cfg, true);
+            }
+          }
+        }
+      }
+
+      // 首行缩进的两格也画出来（「只画缩进格」= 关掉铺满、只开这一项）
+      if (boxOn && cfg.gridIndent && ri === 0 && L.ln.align === 'left' && L.indentPx > 0) {
+        const pitch = L.fs + L.gap;
+        for (let ix = 0; ix + L.fs <= start + 0.5; ix += pitch) {
+          drawGrid(ctx, ix, charTop, L.fs, L.fs, cfg, true);
+        }
+      }
 
       for (const { tok, x, w } of row.tokens) {
-        if (tok.t === 'space') continue;
         const cx = start + x;
         const color = tok.em ? cfg.emColor : cfg.ink;
 
-        if (boxOn && tok.t !== 'word') drawGrid(ctx, cx, charTop, w, L.fs, cfg, tok.t === 'han');
+        // 汉字、标点、空格都画完整田字格（含十字虚线），空格格内留白
+        if (boxOn && tok.t !== 'word') drawGrid(ctx, cx, charTop, w, L.fs, cfg, true);
 
-        if (tok.t === 'word' || tok.t === 'punct') {
+        if (tok.t === 'word') {
           ctx.fillStyle = color;
-          ctx.font = `${L.weight} ${tok.t === 'punct' ? L.fs * 0.85 : L.fs}px ${font}`;
+          ctx.font = `${L.weight} ${L.fs}px ${font}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(tok.ch, cx + w / 2, charTop + L.fs / 2 + L.fs * 0.04);
+          continue;
+        }
+
+        if (tok.t === 'space') continue; // 只占格，不落墨
+
+        if (tok.t === 'punct') {
+          // 按字体自身的全角字面排：不缩字号、不挪位置，
+          // 「，。」自然落在格子左下，「“」落在上方，这才是标准的标点占格。
+          // 半角标点换成对应的全角字形，否则会浮在格子正中央。
+          const glyph = PUNCT_FULL[tok.ch] || tok.ch;
+          ctx.fillStyle = color;
+          ctx.font = `${L.weight} ${L.fs}px ${font}`;
+          ctx.textAlign = 'center';
+          // 按字母基线落笔：全角标点的墨迹贴在基线附近（，。在左下、：在左下、括号在左侧），
+          // 基线压到格底上方 12% 处，标点就不会越出下框线
+          ctx.textBaseline = 'alphabetic';
+          ctx.fillText(glyph, cx + w / 2, charTop + L.fs * 0.88);
           continue;
         }
 
@@ -487,9 +615,7 @@ export function drawPage(canvas, page, layout, cfg, k, font) {
 /** 一行在页面上的位置（CSS px，相对页面左上角），给行级悬浮按钮定位用 */
 export function lineAnchor(L, layout, cfg) {
   const row = L.rows[0];
-  let start = L.indentPx;
-  if (L.ln.align === 'center') start = (layout.contentW - row.width) / 2;
-  else if (L.ln.align === 'right') start = layout.contentW - row.width;
+  const start = rowStart(L, row, 0, layout.contentW);
   return {
     left: cfg.marginSide * MM + start + row.width,
     top: cfg.marginTop * MM + L.top + (cfg.pinyinPos === 'bottom' ? 0 : L.pyRow) + L.fs / 2,
