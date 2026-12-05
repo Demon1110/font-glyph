@@ -10,7 +10,7 @@
  * TTC 拆面、本机字体读中文名、字典分片都在 core/ 下，和查看器共用同一份实现。
  */
 
-import { unwrapTtc, readFontMeta } from '../core/fontkit.js';
+import { unwrapTtc, readFontMeta } from '../font/fontkit.js';
 import { DictStore } from '../core/dict.js';
 import { escHtml, safeName, size, toast, fallbackCopy } from '../core/dom.js';
 import { installPngExport, GRID_NAME } from './png.js';

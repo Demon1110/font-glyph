@@ -10,12 +10,13 @@
  */
 
 import {
-  loadLibrary, fetchBuffer, makeFont, readUpload, readLocalFont,
-  openLocalFontPicker, sizeText, esc, toast
-} from './font-source.js';
-import { fontDNA, dnaScore, dnaVerdict, SAMPLE_CHARS } from '../core/font-profile.js';
+  loadLibrary, fetchBuffer, makeFont, readUpload, readLocalFont, OK_EXT
+} from '../font/source.js';
+import { openLocalFontPicker } from '../ui/local-font-picker.js';
+import { fontDNA, dnaScore, dnaVerdict, SAMPLE_CHARS } from '../font/font-profile.js';
 import { SITE_ROOT } from '../core/paths.js';
-import { $ } from '../core/dom.js';
+import { $, escHtml as esc, size as sizeText } from '../core/dom.js';
+import { toast, bindFilePicker } from './page-kit.js';
 
 const state = {
   target: null,        // { font, label, sub }
@@ -268,21 +269,13 @@ function renderResults(results) {
 
 /* ---------- 事件 ---------- */
 
-el.fileBtn.addEventListener('click', () => el.fileInput.click());
-el.fileInput.addEventListener('change', () => {
-  const f = el.fileInput.files && el.fileInput.files[0];
-  el.fileInput.value = '';
-  if (f) takeFile(f);
-});
 el.localBtn.addEventListener('click', takeLocal);
-el.drop.addEventListener('click', () => el.fileInput.click());
-el.drop.addEventListener('dragover', (e) => { e.preventDefault(); el.drop.classList.add('is-over'); });
-el.drop.addEventListener('dragleave', () => el.drop.classList.remove('is-over'));
-el.drop.addEventListener('drop', async (e) => {
-  e.preventDefault();
-  el.drop.classList.remove('is-over');
-  const file = e.dataTransfer.files && e.dataTransfer.files[0];
-  if (file) takeFile(file);
+bindFilePicker({
+  input: el.fileInput,
+  buttons: [el.fileBtn],
+  dropZone: el.drop,
+  exts: OK_EXT,
+  onFile: takeFile
 });
 
 el.search.addEventListener('input', renderLib);

@@ -4,7 +4,7 @@
  * 多页竖着拼成一张长图，方便发微信或交给打印店。
  */
 
-import { mergeMethods } from '../viewer/mixin.js';
+import { mergeMethods } from '../core/mixin.js';
 
 /** canvas 里画字帖用的字体栈：正文与缺字兜底 */
 const PNG_FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';

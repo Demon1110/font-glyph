@@ -1,5 +1,17 @@
-/* 首页交互：分类折叠 + 滚动时高亮当前分类
-   都是纯 DOM 操作，没有外部依赖 */
+/* 首页交互：分类计数 + 折叠 + 滚动时高亮当前分类
+   计数从 DOM 数出来，加一个工具只需加一张卡，导航与横幅不用再手改 */
+
+const allTools = [...document.querySelectorAll('.tool')];
+
+const totalEl = document.querySelector('[data-tool-total]');
+if (totalEl) totalEl.textContent = allTools.length;
+
+document.querySelectorAll('.nav-sub a[data-spy]').forEach((a) => {
+  const sec = document.getElementById(a.dataset.spy);
+  const count = sec ? sec.querySelectorAll('.tool').length : 0;
+  const slot = a.querySelector('.nav-count');
+  if (slot) slot.textContent = count;
+});
 
 const group = document.getElementById('navGroup');
 const groupBtn = document.getElementById('navGroupBtn');

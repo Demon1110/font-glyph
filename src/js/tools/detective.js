@@ -10,7 +10,7 @@
  * 一个字 30 款字体一共 4 KB 左右，按字按需拉。
  */
 
-import { gridFromSource, GRID_OUT } from '../core/image-grid.js';
+import { gridFromSource, GRID_OUT } from '../font/grid.js';
 import { $, escHtml, toast } from '../core/dom.js';
 import { asset } from '../core/paths.js';
 

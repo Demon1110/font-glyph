@@ -6,7 +6,7 @@
  */
 
 import { downloadBlob, safeName } from '../core/dom.js';
-import { mergeMethods } from './mixin.js';
+import { mergeMethods } from '../core/mixin.js';
 
 export function installShare(FontViewer) {
   class ShareMethods {

@@ -5,7 +5,7 @@
  * 方法里一律通过 this 访问实例状态；装到 FontViewer.prototype 上之后和核心类没有区别。
  */
 
-import { mergeMethods } from './mixin.js';
+import { mergeMethods } from '../core/mixin.js';
 
 export function installGrid(FontViewer) {
   class GridMethods {

@@ -5,10 +5,10 @@
  * 全部在本机算，20k 字形的字体大约 1–2 秒。
  */
 
-import {
-  toast, fmtNum, sizeText, esc, fmtOf,
-  gb2312Chars, gb2312Symbols, createFontSource
-} from './font-source.js';
+import { escHtml as esc, size as sizeText } from '../core/dom.js';
+import { gb2312Chars, gb2312Symbols } from '../core/gb2312.js';
+import { fmtOf } from '../font/source.js';
+import { toast, fmtNum, createFontSource } from './page-kit.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -250,7 +250,7 @@ function buildText(r, label, meta) {
 
 /* ---------- 载入 ---------- */
 
-/** 字体来源（内置字库 / 本机字体 / 拖入文件）统一交给 font-source 装配 */
+/** 字体来源（内置字库 / 本机字体 / 拖入文件）统一交给 page-kit 装配 */
 const src = createFontSource({
   srcState: el.srcState,
   select: el.libSelect,

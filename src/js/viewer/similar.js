@@ -5,7 +5,7 @@
  * 方法里一律通过 this 访问实例状态；装到 FontViewer.prototype 上之后和核心类没有区别。
  */
 
-import { mergeMethods } from './mixin.js';
+import { mergeMethods } from '../core/mixin.js';
 
 /** 16 位汉明重量查表：整站只建一次，和字体无关 */
 let POP16_TABLE = null;

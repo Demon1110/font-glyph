@@ -7,9 +7,8 @@
  * 印面顺序按传统：从右到左、从上到下。
  */
 
-import {
-  toast, esc, fmtNum, download, safeName, createFontSource
-} from './font-source.js';
+import { downloadBlob as download, escHtml as esc, safeName } from '../core/dom.js';
+import { toast, fmtNum, createFontSource } from './page-kit.js';
 
 const $ = (id) => document.getElementById(id);
 

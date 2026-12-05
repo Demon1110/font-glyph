@@ -89,41 +89,48 @@ font-glyph/
 │   │   ├── copybook.css            # 字帖专用：侧栏分组、场景卡、预览舞台、打印提示
 │   │   └── tools.css               # 各工具页共用：两栏布局、字体来源、统计卡、体检报告、印面舞台、反混淆字典、雷达 / 图标网格 / 猜字
 │   └── js/
-│       ├── core/
+│       ├── core/                   # 基础层：不认字体、不认页面，谁都能用
 │       │   ├── paths.js            # 站点根目录（按模块位置推算），字体清单与字典路径都锚在这里
 │       │   ├── dom.js              # 转义、复制、下载、提示条、体积/码点格式化
 │       │   ├── storage.js          # localStorage 读写包装
-│       │   ├── fontkit.js          # TTC 拆面、name / OS/2 表读取
+│       │   ├── idb.js              # IndexedDB 建库/事务样板，各域自己定义 store
+│       │   ├── fp-store.js         # 字体指纹 / 候选索引缓存（认字体、截图查字共用）
+│       │   ├── mixin.js            # 把一组方法挂到原型上的小工具
 │       │   ├── dict.js             # 字典分片与别名解析（DictStore）
 │       │   ├── strokes.js          # 笔顺演示与笔画描红（hanzi-writer 笔画数据）
 │       │   ├── gb2312.js           # GB2312 一二级与符号区，用 TextDecoder('gbk') 现算
+│       │   ├── scroll-hint.js      # 滚动提示条：藏掉原生滚动条，滚动时才浮出滑块
+│       │   └── scroll-lock.js      # 弹窗滚动锁：按名字登记，多层弹窗不互相解错
+│       ├── font/                   # 字体域：解析、光栅化、识别，产出数据不碰 DOM 页面
+│       │   ├── fontkit.js          # TTC 拆面、name / OS/2 表读取
+│       │   ├── source.js           # 字体来源的纯逻辑：内置库清单、下载、上传、本机字体枚举
+│       │   ├── grid.js             # 取格唯一实现：32×32 墨迹框 + 面积平均，图片/轮廓/画布三路共用
+│       │   ├── rasterize.js        # 纯 JS 字形光栅化：轮廓展平 + 扫描线填充，替掉 canvas
+│       │   ├── ttf.js              # TrueType 写出（含三次曲线降阶），子集与查看器导出共用
 │       │   ├── font-decode.js      # 字体反混淆 SDK：解析、候选池、结果判定、文本还原、字典导出
 │       │   ├── font-decode-match.js# 比对核心（无 DOM）：字形栅格化、两档比对，主线程 / Worker / Node 共用
 │       │   ├── font-decode-worker.js# 比对线程：包一层 Worker，逻辑全在上面那个文件里
-│       │   ├── rasterize.js        # 纯 JS 字形光栅化：轮廓展平 + 扫描线填充，替掉 canvas
 │       │   ├── font-profile.js     # 字体画像：48 字骨架指纹（DNA）、六维风格指标、相似度分档
-│       │   ├── image-grid.js       # 图片 → 32×32 灰度格：算墨、裁 bbox、面积平均
-│       │   ├── glyph-ocr.js        # 单字反查：建候选索引、三档收窄比对
-│       │   ├── fp-store.js         # IndexedDB 包装：字体指纹 / 候选索引缓存
-│       │   └── scroll-hint.js      # 滚动提示条：藏掉原生滚动条，滚动时才浮出滑块
-│       ├── home.js                 # 首页：分类折叠与滚动高亮当前分类
+│       │   └── glyph-ocr.js        # 单字反查：建候选索引、三档收窄比对
+│       ├── ui/                     # 可复用部件：有 DOM 模板，但不知道自己是哪个页面的
+│       │   └── local-font-picker.js# 本机字体选择弹窗（五个页面共用）
+│       ├── home.js                 # 首页：分类计数、折叠与滚动高亮当前分类
 │       ├── viewer/
 │       │   ├── main.js             # 入口：DOM 取号 + 实例化
 │       │   ├── font-viewer.js      # 核心类：事件、键盘、加载、索引、筛选、列表
-│       │   ├── mixin.js            # 把一组方法挂到原型上的小工具
 │       │   ├── grid.js             # 字形网格（分块 + 窗口化渲染）
 │       │   ├── detail.js           # 详情弹窗与字典释义
 │       │   ├── export.js           # 导出 SVG / 子集字体
-│       │   ├── ttf.js              # TrueType 写出
 │       │   ├── similar.js          # 形近字检测
 │       │   └── share.js            # 选择导出、字帖跳转、分享图
-│       ├── tools/
-│       │   ├── font-source.js      # 字体来源：内置库 / 本机字体 / 文件，TTC 拆面后统一解析
-│       │   ├── subset-build.js     # 子集写出：借用查看器的 _toQuadratic / _buildTtf
+│       ├── tools/                  # 工具页控制器：只做「这一页」的交互
+│       │   ├── page-kit.js         # 页面骨架：文件选择/拖拽接线、内置字库下拉、字体来源装配、提示条
+│       │   ├── subset-build.js     # 子集写出：直接用 font/ttf.js 的写出器，不依赖查看器
 │       │   ├── subset.js           # 子集页：文案、字符集、缺字、@font-face、体积对比
 │       │   ├── audit.js            # 体检页：覆盖、空字形、字面一致性、name 表
 │       │   ├── seal.js             # 印稿页：异体挑选、白文朱文、排布、PNG / SVG
-│       │   ├── decode.js           # 反混淆页：选文件、进度、字典表、导出（识别逻辑在 core/font-decode.js）
+│       │   ├── decode.js           # 反混淆页：选文件、进度、字典表、导出（识别逻辑在 font/font-decode.js）
+│       │   ├── detective.js        # 字体侦探页：框选一个字，比字库里的书体
 │       │   ├── dna.js              # 认字体页：目标字体指纹、库条目勾选、排名结果
 │       │   ├── radar.js            # 风格雷达页：六维指标条、A/B 双雷达、差异项
 │       │   ├── lookup.js           # 截图查字页：取格预览、反色与阈值、Top12 候选、拼字
@@ -133,6 +140,10 @@ font-glyph/
 │       │   ├── main.js             # 入口：装配滚动提示
 │       │   ├── copybook.js         # 配置、排版、分页、预览与打印
 │       │   └── png.js              # 导出 PNG（canvas 重画）
+│       ├── pinyin/
+│       │   ├── main.js             # 拼音排版入口
+│       │   ├── sheet.js            # 注音排版与打印
+│       │   └── local-fonts.js      # 用户上传过的字体存 IndexedDB，下次还能用
 │       └── vendor/
 │           ├── opentype.min.js     # opentype.js 1.3.4，本地托管，挂在 window 上
 │           └── qrcode.js           # qrcode-generator 1.4.4，给字帖页脚二维码用
@@ -170,7 +181,35 @@ Pages 响应带 `Access-Control-Allow-Origin: *`，页面可以跨域 `fetch`；
 
 `viewer.html` 只负责 DOM 与引用，逻辑全在 `src/js/viewer/` 里：`font-viewer.js` 是核心类（构造函数接收一组元素 id，因此可以整体嵌到别的页面里复用），网格、详情、导出、TTF 写出、形近字、分享图各自一个模块，通过 `mixin.js` 挂到同一个原型上，所以拆文件不影响互相调用。
 
-两个页面共用 `src/js/core/`：`fontkit.js` 管 TTC 拆面与 name 表、`dict.js` 管字典分片与别名、`dom.js` 管复制/下载/提示条这些零碎、`scroll-hint.js` 管滚动提示。字帖页不再借用查看器的原型方法，直接 `import` 这几个模块。
+### 分层规则
+
+依赖只允许单向：上层可以 import 下层，反过来不行。核心依赖一旦倒挂（`core` 去 import `viewer` 的方法），任何一个小页面都会被拖进整个查看器。
+
+```
+core  ←  font  ←  ui  ←  tools / viewer / copybook / pinyin
+```
+
+| 层 | 该放什么 | 不该放什么 |
+| --- | --- | --- |
+| `core/` | 路径、DOM 小工具、存储、GB2312、滚动锁这类跟字体和页面都无关的东西 | 字体解析、任何 feature 模块 |
+| `font/` | 解析、光栅化、取格、比对、画像、TTF 写出；输入二进制或字符串，输出数据 | 读 `document.getElementById`、弹窗、进度文案 |
+| `ui/` | 有 DOM 模板但不知道自己被谁用的部件（本机字体弹窗） | 具体页面的状态机 |
+| `tools/` | 单页控制器 + `page-kit.js` | 别的页面的业务逻辑 |
+
+`scripts/check-layers.mjs` 把这张表写成白名单逐条检查，`npm run check:layers` 挂进 CI：解析不到的路径、跨层反向 import 都会直接报错。
+
+以前同一个功能有几份实现，现在只剩一份：
+
+- **32×32 取格**收敛到 `font/grid.js` 的 `resample32()`。轮廓光栅化（`font/rasterize.js`）、图片（截图查字、字体侦探）、画布（反混淆两条渲染路径）三种来源都走它，裁框也只留这一处。
+- **TrueType 写出**在 `font/ttf.js`，子集页用 `ttfWriter()` 拿一个没有查看器实例的写出器，不再反向依赖 `viewer/export.js`。
+- **本机字体弹窗**在 `ui/local-font-picker.js`，五个页面共用一份，滚动锁走 `core/scroll-lock.js` 的登记制。
+- **文件选择 / 拖拽 / 字库下拉 / 字体来源装配**在 `tools/page-kit.js`，每个工具页只写一行 `bindFilePicker({...})`。
+
+### 页头与缓存版本
+
+工具页页头固定 5 个链接：`工具首页` + 4 个高频入口。入口顺序与选择定死在规则里——按引用频次取 `字形查看器 → 反混淆 → 字体子集 → 字体体检 → 截图查字 → 篆刻印稿 → DNA 识别`，去掉当前页，取满 4 个。**新加页面不改页头**，它只在首页出现；要挤进页头就得先有引用量，改的是这张表而不是随手加链接。
+
+`?v=` 用同一个构建号（形如 `20261206`，即改动当天的日期）：共享 CSS、页面私有 CSS、入口 JS 全部同号。改样式或改脚本时统一更新这个号，不再出现同一份 `base.css` 有 v5 和 v9 并存、浏览器各缓存一份的情况。
 
 滚动条走的是「隐形」路线：原生滚动条由 `scroll-hint.js` 在 `<html>` 上挂 `has-scroll-hint` 后整体隐藏，改成一条固定定位的浮层滑块，滚动时浮现、停手 0.9 秒淡出，并且可以拖动。因为浮层挂在外层 body 上而不是塞进滚动容器（绝对定位的子元素在滚动容器内会跟着内容一起滚），所以窗口滚动、容器滚动、弹窗滚动要分别调用 `installScrollHints()` 注册。
 

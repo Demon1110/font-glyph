@@ -6,9 +6,10 @@
  */
 
 import {
-  toast, fmtNum, sizeText, esc, download, safeName,
-  gb2312Chars, gb2312Symbols, createFontSource
-} from './font-source.js';
+  downloadBlob as download, escHtml as esc, safeName, size as sizeText
+} from '../core/dom.js';
+import { gb2312Chars, gb2312Symbols } from '../core/gb2312.js';
+import { toast, fmtNum, createFontSource } from './page-kit.js';
 import { buildSubset } from './subset-build.js';
 
 const $ = (id) => document.getElementById(id);
@@ -132,7 +133,7 @@ function applyFont(f) {
 
 /* ---------- 载入字体 ---------- */
 
-/** 字体来源交给 font-source 装配；本页与查看器、字帖共用「上次用过的字体」 */
+/** 字体来源交给 page-kit 装配；本页与查看器、字帖共用「上次用过的字体」 */
 const src = createFontSource({
   srcState: el.srcState,
   select: el.libSelect,

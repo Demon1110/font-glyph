@@ -9,11 +9,14 @@
  */
 
 import {
-  loadLibrary, fillLibrary, findFont, fetchBuffer, makeFont, readUpload,
-  readLocalFont, openLocalFontPicker, sizeText, esc, toast
-} from './font-source.js';
+  loadLibrary, findFont, fetchBuffer, makeFont, readUpload, readLocalFont, OK_EXT
+} from '../font/source.js';
+import { openLocalFontPicker } from '../ui/local-font-picker.js';
 import { SITE_ROOT } from '../core/paths.js';
-import { $, copyText, downloadBlob, hex, safeName } from '../core/dom.js';
+import {
+  $, copyText, downloadBlob, hex, safeName, escHtml as esc, size as sizeText
+} from '../core/dom.js';
+import { fillLibrary, toast, bindFilePicker } from './page-kit.js';
 
 const PAGE = 240;
 
@@ -249,14 +252,16 @@ function setFont(res) {
 
 /* ---------- 事件 ---------- */
 
-el.fileBtn.addEventListener('click', () => el.fileInput.click());
-el.fileInput.addEventListener('change', async () => {
-  const f = el.fileInput.files && el.fileInput.files[0];
-  el.fileInput.value = '';
-  if (!f) return;
-  try { setFont(await readUpload(f)); } catch (e) {
-    el.srcState.classList.add('is-error');
-    el.srcState.textContent = e.message;
+bindFilePicker({
+  input: el.fileInput,
+  buttons: [el.fileBtn],
+  dropZone: el.drop,
+  exts: OK_EXT,
+  onFile: async (f) => {
+    try { setFont(await readUpload(f)); } catch (e) {
+      el.srcState.classList.add('is-error');
+      el.srcState.textContent = e.message;
+    }
   }
 });
 el.localBtn.addEventListener('click', async () => {
@@ -272,16 +277,6 @@ el.libSelect.addEventListener('change', async (e) => {
     el.srcState.classList.add('is-error');
     el.srcState.textContent = err.message;
   }
-});
-
-el.drop.addEventListener('click', () => el.fileBtn.click());
-el.drop.addEventListener('dragover', (e) => { e.preventDefault(); el.drop.classList.add('is-over'); });
-el.drop.addEventListener('dragleave', () => el.drop.classList.remove('is-over'));
-el.drop.addEventListener('drop', async (e) => {
-  e.preventDefault();
-  el.drop.classList.remove('is-over');
-  const file = e.dataTransfer.files && e.dataTransfer.files[0];
-  if (file) { try { setFont(await readUpload(file)); } catch (err) { el.srcState.textContent = err.message; } }
 });
 
 el.rangeSel.addEventListener('change', applyFilter);

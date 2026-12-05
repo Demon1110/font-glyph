@@ -10,12 +10,13 @@
  * 候选索引 6000+ 字建一次要两三秒，建完存 IndexedDB，换张图直接查。
  */
 
-import { gridFromSource, GRID_OUT } from '../core/image-grid.js';
-import { buildGlyphIndex, matchGlyphGrid } from '../core/glyph-ocr.js';
-import { createCanvasRenderer } from '../core/font-decode.js';
+import { gridFromSource, GRID_OUT } from '../font/grid.js';
+import { buildGlyphIndex, matchGlyphGrid } from '../font/glyph-ocr.js';
+import { createCanvasRenderer } from '../font/font-decode.js';
 import { gb2312Chars, gb2312Symbols } from '../core/gb2312.js';
 import { idbGet, idbSet } from '../core/fp-store.js';
-import { $, escHtml, copyText, toast } from '../core/dom.js';
+import { $, escHtml, copyText } from '../core/dom.js';
+import { toast, bindFilePicker } from './page-kit.js';
 
 const ASCII = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,;:!?()[]{}<>+-*/%&@#\'"\\|~';
 
@@ -201,11 +202,11 @@ async function refresh() {
 
 /* ---------- 事件 ---------- */
 
-el.pickBtn.addEventListener('click', () => el.imgInput.click());
-el.imgInput.addEventListener('change', () => {
-  const f = el.imgInput.files && el.imgInput.files[0];
-  el.imgInput.value = '';
-  if (f) setImage(f);
+bindFilePicker({
+  input: el.imgInput,
+  buttons: [el.pickBtn],
+  dropZone: el.drop,
+  onFile: setImage
 });
 el.pasteBtn.addEventListener('click', async () => {
   try {
@@ -218,16 +219,6 @@ el.pasteBtn.addEventListener('click', async () => {
   } catch (e) {
     toast('读剪贴板被拒了，直接按 Ctrl+V 试试', true);
   }
-});
-
-el.drop.addEventListener('click', () => el.pickBtn.click());
-el.drop.addEventListener('dragover', (e) => { e.preventDefault(); el.drop.classList.add('is-over'); });
-el.drop.addEventListener('dragleave', () => el.drop.classList.remove('is-over'));
-el.drop.addEventListener('drop', (e) => {
-  e.preventDefault();
-  el.drop.classList.remove('is-over');
-  const file = e.dataTransfer.files && e.dataTransfer.files[0];
-  if (file) setImage(file);
 });
 
 document.addEventListener('paste', (e) => {

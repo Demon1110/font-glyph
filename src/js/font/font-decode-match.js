@@ -15,8 +15,10 @@
  *   3. 这 KEEP 个再做 32×32 = 1024 维归一化相关性比对
  */
 
+import { GRID_OUT, gridFromCanvas } from './grid.js';
+
 export const GRID = 64;        // 字形绘制画布边长
-export const OUT = 32;         // 归一化后的格子数
+export const OUT = GRID_OUT;   // 归一化后的格子数
 export const DIM = OUT * OUT;  // 描述子维度
 export const FEAT = 8;         // 结构特征维度
 export const COARSE = 8;       // 粗描述子：8×8 分块
@@ -117,50 +119,14 @@ export function defaultCanvasFactory() {
   throw new Error('当前环境没有 canvas，请通过 makeCanvas 注入画布工厂');
 }
 
-/** 把一张画布上的墨迹裁到外接框、等比缩进 32×32，返回灰度格子 */
-export function gridFromCanvas(surface, tmp) {
-  const img = surface.read();
-  const R = GRID;
-  let x0 = R, y0 = R, x1 = -1, y1 = -1;
-  for (let y = 0; y < R; y++) {
-    for (let x = 0; x < R; x++) {
-      if (img[(y * R + x) * 4 + 3] > ALPHA) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-      }
-    }
-  }
-  if (x1 < 0) return null;
-
-  const w = x1 - x0 + 1;
-  const h = y1 - y0 + 1;
-  const s = OUT / Math.max(w, h);
-  const dw = Math.max(1, w * s);
-  const dh = Math.max(1, h * s);
-  const dctx = tmp.ctx;
-  dctx.clearRect(0, 0, OUT, OUT);
-  dctx.drawImage(surface.canvas, x0, y0, w, h, (OUT - dw) / 2, (OUT - dh) / 2, dw, dh);
-
-  const d = tmp.read();
-  const grid = new Uint8Array(DIM);
-  for (let i = 0; i < DIM; i++) grid[i] = d[i * 4 + 3];
-  return grid;
-}
-
 /**
- * 造一个字形栅格化器：复用两块画布，别每个字形都新建一次。
- * 8000 字形 × 两 canvas，新建的开销比比对本身还大（实测慢 4 倍）。
+ * 造一个字形栅格化器：复用一块画布，别每个字形都新建一次。
+ * 8000 字形 × 新建 canvas，开销比比对本身还大（实测慢 4 倍）。
  */
 export function createGlyphRasterizer(makeCanvas) {
   let src = null;
-  let tmp = null;
   return function rasterize(glyph, upm) {
-    if (!src) {
-      src = makeCanvas(GRID, GRID);
-      tmp = makeCanvas(OUT, OUT);
-    }
+    if (!src) src = makeCanvas(GRID, GRID);
     const ctx = src.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, GRID, GRID);
@@ -176,7 +142,7 @@ export function createGlyphRasterizer(makeCanvas) {
     } catch (e) {
       return null;
     }
-    return gridFromCanvas(src, tmp);
+    return gridFromCanvas(src, GRID, ALPHA);
   };
 }
 

@@ -5,7 +5,9 @@
   "description": "纯静态字体工具站。这里只声明 ESM，让 Node 侧的 api/ 能直接 import src/js/core 里的模块；浏览器端依旧零构建、不装任何依赖。",
   "scripts": {
     "api": "node api/server.mjs",
-    "ref": "python scripts/make_ref_font.py"
+    "ref": "python scripts/make_ref_font.py",
+    "check:layers": "node scripts/check-layers.mjs",
+    "check": "node scripts/check-layers.mjs"
   },
   "engines": {
     "node": ">=20"

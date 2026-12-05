@@ -12,7 +12,7 @@
  * 不用在页面里预先铺一堆标签。
  */
 
-import { mergeMethods } from '../viewer/mixin.js';
+import { mergeMethods } from './mixin.js';
 
 const DATA_BASE = 'https://cdn.jsdelivr.net/npm/hanzi-writer-data@2.0.1/';
 const VIEW = 1024;

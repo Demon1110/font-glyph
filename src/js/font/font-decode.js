@@ -23,12 +23,13 @@
  * 计算部分在 font-decode-match.js，本文件只负责解析、候选池、合并判定与文本还原。
  */
 
-import { hex } from './dom.js';
-import { gb2312Chars } from './gb2312.js';
+import { hex } from '../core/dom.js';
+import { gb2312Chars } from '../core/gb2312.js';
 import { unwrapTtc } from './fontkit.js';
 import {
-  DIM, defaultCanvasFactory, gridFromCanvas, GRID, OUT, matchAll
+  DIM, defaultCanvasFactory, GRID, OUT, matchAll
 } from './font-decode-match.js';
+import { gridFromCanvas } from './grid.js';
 import { createOutlineRasterizer } from './rasterize.js';
 
 export { matchAll, defaultCanvasFactory, GRID, OUT, DIM };
@@ -102,12 +103,8 @@ export function expandCodepoints(s, has = () => true, { hex = false } = {}) {
  */
 export function createCanvasRenderer({ family = 'sans-serif', makeCanvas = defaultCanvasFactory() } = {}) {
   let src = null;
-  let tmp = null;
   return function renderChar(ch) {
-    if (!src) {
-      src = makeCanvas(GRID, GRID);
-      tmp = makeCanvas(OUT, OUT);
-    }
+    if (!src) src = makeCanvas(GRID, GRID);
     const cx = src.ctx;
     cx.setTransform(1, 0, 0, 1, 0, 0);
     cx.clearRect(0, 0, GRID, GRID);
@@ -115,7 +112,7 @@ export function createCanvasRenderer({ family = 'sans-serif', makeCanvas = defau
     cx.textBaseline = 'alphabetic';
     cx.fillStyle = '#000';
     try { cx.fillText(ch, GRID * 0.1, GRID * 0.8); } catch (e) { return null; }
-    return gridFromCanvas(src, tmp);
+    return gridFromCanvas(src, GRID);
   };
 }
 

@@ -11,7 +11,9 @@
  * 速度：每行维护活动边表，8097 字形的篆书字体约 1.5 秒（同一台机器上 canvas 要 1.6 秒）。
  */
 
-const OUT = 32;
+const OUT = GRID_OUT;
+
+import { GRID_OUT, resample32 } from './grid.js';
 
 /** 贝塞尔展平：段数按控制多边形长度估，短段不浪费 */
 function flattenQuad(out, x0, y0, cx, cy, x, y, unit) {
@@ -209,20 +211,10 @@ export function rasterizeGlyph(glyph, upm, ss = 4) {
   if (!edges.length) return null;
 
   const cov = fillContours(edges, W, H);
-  const grid = new Uint8Array(OUT * OUT);
-  const px = ss * ss;
-  for (let y = 0; y < OUT; y++) {
-    for (let x = 0; x < OUT; x++) {
-      let sum = 0;
-      for (let dy = 0; dy < ss; dy++) {
-        const row = (y * ss + dy) * W + x * ss;
-        for (let dx = 0; dx < ss; dx++) sum += cov[row + dx];
-      }
-      const v = Math.round((sum / px) * 255);
-      grid[y * OUT + x] = v > 255 ? 255 : v;
-    }
-  }
-  return grid;
+  // 已经裁好并居中了，只做降采样：0–1 覆盖率换成 0–255 灰度，交给共用的取格实现
+  const gray = new Float32Array(W * H);
+  for (let i = 0; i < gray.length; i++) gray[i] = cov[i] * 255;
+  return resample32(gray, W, H, null);
 }
 
 /** 造一个复用的字形栅格化器，签名与 canvas 那条保持一致 */

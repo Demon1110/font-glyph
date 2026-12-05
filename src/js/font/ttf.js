@@ -5,7 +5,7 @@
  * 方法里一律通过 this 访问实例状态；装到 FontViewer.prototype 上之后和核心类没有区别。
  */
 
-import { mergeMethods } from './mixin.js';
+import { mergeMethods } from '../core/mixin.js';
 
 export function installTtf(FontViewer) {
   class TtfMethods {
@@ -407,7 +407,67 @@ export function installTtf(FontViewer) {
     return out.buffer;
   }
 
+  /**
+   * CFF 字体给的是三次贝塞尔，TrueType 只认二次曲线。
+   * 每段三次曲线先在中点拆成两段，再各用一条二次曲线逼近，长笔画也不会塌。
+   */
+  _toQuadratic(path) {
+    const out = new opentype.Path();
+    let cx = 0, cy = 0, sx = 0, sy = 0;
+    const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const addQuad = (p0, c1, c2, p3) => {
+      const qx = (3 * c1[0] + 3 * c2[0] - p0[0] - p3[0]) / 4;
+      const qy = (3 * c1[1] + 3 * c2[1] - p0[1] - p3[1]) / 4;
+      out.quadraticCurveTo(qx, qy, p3[0], p3[1]);
+    };
+
+    for (const cmd of path.commands) {
+      if (cmd.type === 'M') {
+        out.moveTo(cmd.x, cmd.y);
+        cx = sx = cmd.x; cy = sy = cmd.y;
+      } else if (cmd.type === 'L') {
+        out.lineTo(cmd.x, cmd.y);
+        cx = cmd.x; cy = cmd.y;
+      } else if (cmd.type === 'Q') {
+        out.quadraticCurveTo(cmd.x1, cmd.y1, cmd.x, cmd.y);
+        cx = cmd.x; cy = cmd.y;
+      } else if (cmd.type === 'C') {
+        const p0 = [cx, cy];
+        const c1 = [cmd.x1, cmd.y1];
+        const c2 = [cmd.x2, cmd.y2];
+        const p3 = [cmd.x, cmd.y];
+        const a1 = mid(p0, c1);
+        const a2 = mid(c1, c2);
+        const a3 = mid(c2, p3);
+        const b1 = mid(a1, a2);
+        const b2 = mid(a2, a3);
+        const m = mid(b1, b2);
+        addQuad(p0, a1, b1, m);
+        addQuad(m, b2, a3, p3);
+        cx = p3[0]; cy = p3[1];
+      } else if (cmd.type === 'Z') {
+        out.close();
+        cx = sx; cy = sy;
+      }
+    }
+    return out;
+  }
+
   }
 
   mergeMethods(TtfMethods, FontViewer);
+}
+
+/**
+ * 不装到查看器上的写法：子集生成这类没有 FontViewer 实例的地方，
+ * 拿一个空壳把 glyf 写出与曲线降阶装上直接用，避免第二份实现。
+ */
+let shell = null;
+export function ttfWriter() {
+  if (!shell) {
+    class Shell {}
+    installTtf(Shell);
+    shell = new Shell();
+  }
+  return shell;
 }

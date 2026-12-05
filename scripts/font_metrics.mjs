@@ -3,7 +3,7 @@
  *
  *   node scripts/font_metrics.mjs fonts/方正小篆体.woff api/ref/sans-sc.ttf
  *
- * 用途是校验 core/font-profile.js 里那些归一区间：改判据之前先看一批字体的实际分布。
+ * 用途是校验 font/font-profile.js 里那些归一区间：改判据之前先看一批字体的实际分布。
  */
 
 import { readFile } from 'node:fs/promises';
@@ -14,7 +14,7 @@ const root = resolve(import.meta.dirname, '..');
 globalThis.self = globalThis;
 const opentype = (await import(pathToFileURL(resolve(root, 'src/js/vendor/opentype.min.js')).href)).default
   || globalThis.opentype;
-const { fontDNA, dnaScore, styleMetrics } = await import(pathToFileURL(resolve(root, 'src/js/core/font-profile.js')).href);
+const { fontDNA, dnaScore, styleMetrics } = await import(pathToFileURL(resolve(root, 'src/js/font/font-profile.js')).href);
 
 const files = process.argv.slice(2);
 if (!files.length) {

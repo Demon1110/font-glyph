@@ -37,8 +37,8 @@ const REF_FONT = path.join(HERE, 'ref', 'sans-sc.ttf');
 globalThis.self = globalThis;
 await import(pathToFileURL(path.join(ROOT, 'src/js/vendor/opentype.min.js')).href);
 
-const { FontDecoder } = await import(pathToFileURL(path.join(ROOT, 'src/js/core/font-decode.js')).href);
-const { rasterizeGlyph } = await import(pathToFileURL(path.join(ROOT, 'src/js/core/rasterize.js')).href);
+const { FontDecoder } = await import(pathToFileURL(path.join(ROOT, 'src/js/font/font-decode.js')).href);
+const { rasterizeGlyph } = await import(pathToFileURL(path.join(ROOT, 'src/js/font/rasterize.js')).href);
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '0.0.0.0';

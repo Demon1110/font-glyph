@@ -7,7 +7,7 @@
 
 import { escHtml, hex } from '../core/dom.js';
 import { setScrollLock } from '../core/scroll-lock.js';
-import { mergeMethods } from './mixin.js';
+import { mergeMethods } from '../core/mixin.js';
 
 export function installDetail(FontViewer) {
   class DetailMethods {

@@ -12,13 +12,13 @@
  * 以 mixin 形式挂到同一个原型上。
  */
 
-import { unwrapTtc, faceNameFromBuffer, readFontMeta } from '../core/fontkit.js';
+import { unwrapTtc, faceNameFromBuffer, readFontMeta } from '../font/fontkit.js';
 import { DictStore } from '../core/dict.js';
 import { copyText, escHtml, hex, size, toast } from '../core/dom.js';
 import { installGrid } from './grid.js';
 import { installDetail } from './detail.js';
 import { installExport } from './export.js';
-import { installTtf } from './ttf.js';
+import { installTtf } from '../font/ttf.js';
 import { installSimilar } from './similar.js';
 import { installShare } from './share.js';
 import { installStrokes } from '../core/strokes.js';

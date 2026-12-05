@@ -9,9 +9,10 @@
  *   字形轮廓 —— 字形名被改掉、或整张表干脆没有名字（post 3.0）时，把字形画出来跟候选字符比对
  */
 
-import { FontDecoder } from '../core/font-decode.js';
-import { toast, esc, fmtNum, sizeText, OK_EXT } from './font-source.js';
-import { copyText, downloadBlob } from '../core/dom.js';
+import { FontDecoder } from '../font/font-decode.js';
+import { OK_EXT } from '../font/source.js';
+import { copyText, downloadBlob, escHtml as esc, size as sizeText } from '../core/dom.js';
+import { toast, fmtNum } from './page-kit.js';
 import { createStore } from '../core/idb.js';
 import { SITE_ROOT } from '../core/paths.js';
 
@@ -55,7 +56,7 @@ const el = {
   dlJsonBtn: $('dlJsonBtn')
 };
 
-const WORKER_URL = `${SITE_ROOT}src/js/core/font-decode-worker.js?v=2`;
+const WORKER_URL = `${SITE_ROOT}src/js/font/font-decode-worker.js?v=2`;
 const PAGE = 200;        // 字典列表一屏渲染多少行
 
 const state = {
