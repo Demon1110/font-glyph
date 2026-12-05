@@ -284,37 +284,5 @@ export function toast(msg, isError) {
   toastTimer = setTimeout(() => toastEl.classList.remove('is-show'), 2600);
 }
 
-/** GB2312 字符集：用浏览器自带的 gbk 解码表现取，不用额外数据文件 */
-export function gb2312Chars(level) {
-  let dec;
-  try { dec = new TextDecoder('gbk'); } catch (e) { return []; }
-  const ranges = level === 1 ? [[0xB0, 0xD7]] : level === 2 ? [[0xD8, 0xF7]] : [[0xB0, 0xF7]];
-  const out = [];
-  const buf = new Uint8Array(2);
-  for (const [from, to] of ranges) {
-    for (let hi = from; hi <= to; hi++) {
-      for (let lo = 0xA1; lo <= 0xFE; lo++) {
-        buf[0] = hi; buf[1] = lo;
-        const ch = dec.decode(buf);
-        if (ch && ch !== '\uFFFD' && /[\u4E00-\u9FFF]/.test(ch)) out.push(ch);
-      }
-    }
-  }
-  return out;
-}
-
-/** GB2312 里的符号区（全角标点、制表符等），A1A1–A9FE */
-export function gb2312Symbols() {
-  let dec;
-  try { dec = new TextDecoder('gbk'); } catch (e) { return []; }
-  const out = [];
-  const buf = new Uint8Array(2);
-  for (let hi = 0xA1; hi <= 0xA9; hi++) {
-    for (let lo = 0xA1; lo <= 0xFE; lo++) {
-      buf[0] = hi; buf[1] = lo;
-      const ch = dec.decode(buf);
-      if (ch && ch !== '\uFFFD' && !/[\u4E00-\u9FFF\uE000-\uF8FF]/.test(ch)) out.push(ch);
-    }
-  }
-  return [...new Set(out)];
-}
+/** GB2312 字符集搬到了 core/gb2312.js（反混淆的候选池也要用，不能依赖 UI 层）。这里转出去，老调用点不用改 */
+export { gb2312Chars, gb2312Symbols } from '../core/gb2312.js';

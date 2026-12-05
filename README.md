@@ -65,7 +65,8 @@ python -m http.server 8080
 
 ```
 font-glyph/
-├── index.html                      # 字形查看器入口：只有 DOM 与引用
+├── index.html                      # 工具首页：左侧分类栏 + 工具卡片墙，按分类跳转到各工具
+├── viewer.html                     # 字形查看器入口：只有 DOM 与引用
 ├── copybook.html                   # 字帖生成器入口：独立页面，与查看器页脚互链
 ├── subset.html                     # 字体子集生成器入口
 ├── audit.html                      # 字体体检报告入口
@@ -77,6 +78,7 @@ font-glyph/
 │   │   ├── base.css                # 设计变量、元素重置、页面容器（各页共用）
 │   │   ├── layout.css              # 页头、页脚这类整页级结构（各页共用）
 │   │   ├── components.css          # 徽标、按钮、卡片、下拉、弹窗、Toast、本机字体列表（各页共用）
+│   │   ├── home.css                # 首页专用：侧边分类栏、顶部横幅、工具卡片墙、响应式折叠
 │   │   ├── viewer.css              # 查看器专用：拖放区、工具栏、字形网格、内置字体库、详情弹窗、形近字
 │   │   ├── copybook.css            # 字帖专用：侧栏分组、场景卡、预览舞台、打印提示
 │   │   └── tools.css               # 四个工具页共用：两栏布局、字体来源、统计卡、体检报告、印面舞台、反混淆字典
@@ -87,6 +89,10 @@ font-glyph/
 │       │   ├── fontkit.js          # TTC 拆面、name / OS/2 表读取
 │       │   ├── dict.js             # 字典分片与别名解析（DictStore）
 │       │   ├── strokes.js          # 笔顺演示与笔画描红（hanzi-writer 笔画数据）
+│       │   ├── gb2312.js           # GB2312 一二级与符号区，用 TextDecoder('gbk') 现算
+│       │   ├── font-decode.js      # 字体反混淆 SDK：解析、候选池、结果判定、文本还原、字典导出
+│       │   ├── font-decode-match.js# 比对核心（无 DOM）：字形栅格化、两档比对，主线程 / Worker / Node 共用
+│       │   ├── font-decode-worker.js# 比对线程：包一层 Worker，逻辑全在上面那个文件里
 │       │   └── scroll-hint.js      # 滚动提示条：藏掉原生滚动条，滚动时才浮出滑块
 │       ├── viewer/
 │       │   ├── main.js             # 入口：DOM 取号 + 实例化
@@ -104,8 +110,7 @@ font-glyph/
 │       │   ├── subset.js           # 子集页：文案、字符集、缺字、@font-face、体积对比
 │       │   ├── audit.js            # 体检页：覆盖、空字形、字面一致性、name 表
 │       │   ├── seal.js             # 印稿页：异体挑选、白文朱文、排布、PNG / SVG
-│       │   ├── decode.js           # 反混淆页：候选池、字形名解析、文本还原、字典导出
-│       │   └── decode-worker.js    # 反混淆的比对线程：字形轮廓栅格化 + 两档比对
+│       │   └── decode.js           # 反混淆页：选文件、进度、字典表、导出（识别逻辑在 core/font-decode.js）
 │       ├── copybook/
 │       │   ├── main.js             # 入口：装配滚动提示
 │       │   ├── copybook.js         # 配置、排版、分页、预览与打印
@@ -405,7 +410,7 @@ TTF 子集不是拿 opentype.js 的 `font.toArrayBuffer()` 敷衍的——那个
 - 识别走两条路：**字形名**（多数混淆字体只打乱 cmap，`uniXXXX` / AGL 标准名还是真实字符）与**字形轮廓**（字形名被改掉时，把每个字形画到 canvas，与候选字符用系统字体渲染的结果做归一化相关性比对）
 - 候选池不是从字形名推的：字形名解析出的字符 ∪ **GB2312 一二级（6763 字）** ∪ ASCII，所以 `post` 表 3.0、压根没有字形名的网页字体也能靠轮廓认出来
 - 默认自动：字形名优先，没名字的字形才按轮廓识别；同时用轮廓校验字形名，两者明显不一致的标成「可疑」，可一键采用轮廓结果
-- 比对在 Web Worker 里跑，按「8×8 分块墨量初筛 → 32×32 归一化相关性精比」两档收窄，8097 码点的字体约 4 秒出全表，页面不卡
+- 比对在 Web Worker 里跑，按「8×8 分块墨量初筛 → 32×32 归一化相关性精比」两档收窄：143 码点的字体 0.4 秒出全表，8097 码点的篆书字体 5–10 秒（跟机器有关），页面全程不卡
 - 每个码点给出相似度与「领先第二名」的差值，差值太小会标 ⚠：认错时能看到，而不是一律显示成对的
 - 输入支持三种写法：直接粘乱码字符、HTML 源码里的 `&#x6A4B;` 实体与 `\u6a4b` 转义、带 `U+` 前缀的码点列表（无前缀的纯十六进制要显式勾选，免得把「2024」这种数字当码点）
 - 输入框下方会用这张字体原样渲染一遍，确认它就是网站上看起来的样子
@@ -419,6 +424,34 @@ TTF 子集不是拿 opentype.js 的 `font.toArrayBuffer()` 敷衍的——那个
 pip install fonttools pillow
 python scripts/decode_obfuscated_font.py 混淆字体.woff -o font_map.json
 ```
+
+#### 当模块用（SDK）
+
+识别逻辑抽在 `src/js/core/font-decode.js`，页面只是它的一层界面。任何网页只要先引 `opentype.min.js`，就能直接拿来用：
+
+```js
+import { FontDecoder } from './src/js/core/font-decode.js';
+
+const dec = await FontDecoder.load(await file.arrayBuffer());
+await dec.identify();                 // 建字典，默认 auto
+dec.dict();                           // { 27211: '和', 27227: '门' }  （键是码点数字）
+dec.decode('橛毥櫃');                  // { text: '和门重', hit: 3, total: 3, unmapped: [] }
+dec.json('uplus');                    // { "U+6A4B": "和", ... }
+```
+
+`identify(opts)` 主要参数：
+
+- `mode` —— `auto` / `name` / `outline`，默认 `auto`
+- `verify` —— 用轮廓校验字形名，默认 `true`
+- `extraCandidates` —— 追加候选字符（生僻字、专名）
+- `refFamily` —— 轮廓比对时的参考字体族
+- `worker` —— 传一个 `new Worker('./src/js/core/font-decode-worker.js', { type: 'module' })` 就把比对丢到线程里；不传则就地算（Node 用这个）
+- `poolCache` —— 候选灰度格子的复用对象，换字体时清掉
+- `onProgress({ phase, done, total })`、`isAborted()`
+
+`decode(text, { unescape, hex })` 的 `unescape` 默认开（解析 `&#x6A4B;` 与 `\u6a4b`），`hex` 控制要不要把整行不带前缀的十六进制当码点。
+
+比对核心 `font-decode-match.js` 里没有 `document`、没有 `OffscreenCanvas`，画布由 `makeCanvas` 注入，所以同一份代码能在浏览器、Worker、Node 里跑出一样的结果；Node 侧需要自己给 `makeCanvas`（node-canvas / skia-canvas）和 `renderChar`（用参考字体文件渲染候选字符）。
 
 
 ## 拼音排版工具（pinyin.html）

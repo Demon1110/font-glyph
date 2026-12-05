@@ -1044,7 +1044,7 @@ class CopybookMaker {
     if (!this.activeFontPath) return '';                 // 本机字体对方打不开，不做链接
     const cp = item.cp;
     if (this.cmap && this.cmap[cp] === undefined) return '';
-    const url = new URL('index.html', location.href);
+    const url = new URL('viewer.html', location.href);
     url.searchParams.set('font', this.activeFontPath);
     url.searchParams.set('char', String.fromCodePoint(cp));
     return url.href.replace(/&/g, '&amp;');
