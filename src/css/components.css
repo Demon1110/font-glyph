@@ -352,6 +352,8 @@
 
 .toast {
   position: fixed;
+  /* 弹窗里（字形详情 z-index 34、笔顺演示 140）也会弹提示，提示条必须压在它们之上 */
+  z-index: 200;
   left: 50%;
   bottom: 34px;
   transform: translate(-50%, 14px);
