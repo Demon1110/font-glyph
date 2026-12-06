@@ -20,6 +20,8 @@
  */
 
 import { $, escHtml, safeName, downloadBlob } from '../core/dom.js';
+import { createStore, localPersist } from '../core/signal.js';
+import { bindAll } from '../core/bind.js';
 import { toast, createFontSource } from './page-kit.js';
 import { findFont } from '../font/source.js';
 
@@ -30,25 +32,14 @@ const el = {
   text: $('hwText'),
   textState: $('textState'),
   textHint: $('textHint'),
-  styleChips: $('styleChips'),
   styleNow: $('styleNow'),
+  styleCustom: $('styleCustom'),
   rerollBtn: $('rerollBtn'),
-  sizeChips: $('sizeChips'), customSize: $('customSize'),
-  customW: $('customW'), customH: $('customH'),
-  ppiChips: $('ppiChips'),
-  sizeRange: $('sizeRange'), sizeVal: $('sizeVal'),
-  lhRange: $('lhRange'), lhVal: $('lhVal'),
-  trackRange: $('trackRange'), trackVal: $('trackVal'),
-  padRange: $('padRange'), padVal: $('padVal'),
-  paraRange: $('paraRange'), paraVal: $('paraVal'),
-  alignChips: $('alignChips'),
+  customSize: $('customSize'),
   indentChk: $('indentChk'),
   pageHint: $('pageHint'),
   libSelect: $('libSelect'), srcState: $('srcState'), fontHint: $('fontHint'), retryBtn: $('retryBtn'),
-  paperChips: $('paperChips'),
-  inkChips: $('inkChips'),
   inkPick: $('inkPick'), inkPickDot: $('inkPickDot'), inkPickLabel: $('inkPickLabel'),
-  inkColor: $('inkColor'),
   canvas: $('hwCanvas'),
   pngBtn: $('pngBtn'), fitWarn: $('fitWarn'),
   stageHint: $('stageHint'),
@@ -207,27 +198,55 @@ const TEXTURES = {
   note: { bg: '#fdf6c9', line: '#e8d88a' }
 };
 
+/**
+ * 配置项只有这一份：页面上的控件、渲染时读的数、落盘的内容都指向它。
+ * 以前是 state.params 存一份、DOM 存一份、syncParamInputs 负责对齐，改一项要动三处。
+ * 默认值就是页面打开时的样子，版本号留给以后加项时写 migrate。
+ */
+const cfg = createStore({
+  style: 'qingxiu',
+  rot: 1, scale: 3, dy: 1.8, gap: 1.6, alpha: 88, weight: 0,
+  size: 30, lh: 1.5, track: 3, pad: 15, paraGap: 0.4,
+  align: 'left', indent: false,
+  paperSize: 'long', customW: 120, customH: 170, ppi: 300,
+  texture: 'plain', ink: 'hei', inkCustom: CUSTOM_INK
+}, { persist: localPersist('handwrite:settings'), version: 1 });
+
+/**
+ * 运行态。下面一串 getter 是配置项的只读视图 —— 排版、绘制那些函数照旧读 state.size，
+ * 但它们不再持有值，写值一律走 cfg，省得两处各记一份、谁先谁后说不清。
+ */
 const state = {
   font: null,                           // 在线字库解析出来的 opentype 字体；null 表示用系统字体
   face: DEFAULT_FACE,                   // 系统字体兜底，在线字库没选或没下载完时用它
   text: '',
-  style: 'qingxiu',                     // 当前选中的预设；动过滑块就是 'custom'
-  params: { ...STYLES.qingxiu },
-  texture: 'plain',
-  ink: 'hei',
-  inkCustom: CUSTOM_INK,                // 自定义墨色，'hei' 之外的第五种选择
-  paperSize: 'long',
-  customW: 120,
-  customH: 170,
-  ppi: 300,
-  size: 30,                             // 字号，磅
-  lh: 1.9,
-  track: 3,                             // 字距，按字号的百分比
-  pad: 15,                              // 页边距，毫米
-  paraGap: 0.4,                         // 段间距，按字高（字）
-  align: 'left',
-  indent: true,
-  seed: 20261206
+  seed: 20261206,
+
+  get style() { return cfg.get('style'); },
+  get params() {
+    return {
+      rot: cfg.get('rot'),
+      scale: cfg.get('scale'),
+      dy: cfg.get('dy'),
+      gap: cfg.get('gap'),
+      alpha: cfg.get('alpha'),
+      weight: cfg.get('weight')
+    };
+  },
+  get texture() { return cfg.get('texture'); },
+  get ink() { return cfg.get('ink'); },
+  get inkCustom() { return cfg.get('inkCustom'); },
+  get paperSize() { return cfg.get('paperSize'); },
+  get customW() { return cfg.get('customW'); },
+  get customH() { return cfg.get('customH'); },
+  get ppi() { return cfg.get('ppi'); },
+  get size() { return cfg.get('size'); },
+  get lh() { return cfg.get('lh'); },
+  get track() { return cfg.get('track'); },
+  get pad() { return cfg.get('pad'); },
+  get paraGap() { return cfg.get('paraGap'); },
+  get align() { return cfg.get('align'); },
+  get indent() { return cfg.get('indent'); }
 };
 
 const pathCache = new Map();
@@ -699,54 +718,89 @@ el.libSelect.addEventListener('change', () => {
   if (v.startsWith('sys:')) applySystem(v.slice(4));
 });
 
-/* ---------- 笔迹参数 ---------- */
+/* ---------- 控件 ↔ 配置 ---------- */
 
 const STYLE_LABEL = { qingxiu: '清秀', gongzheng: '工整', lacao: '潦草', custom: '自定义' };
 
-const pFields = PARAMS.map((d) => {
-  const id = 'p' + d.key[0].toUpperCase() + d.key.slice(1);
-  return { d, input: $(id), val: $(id + 'Val') };
+/** 读数格式：六个笔迹参数的小数位和单位来自 PARAMS，排版五项各有各的写法 */
+const fmt = {};
+for (const d of PARAMS) fmt[d.key] = (v) => `${Number(v).toFixed(d.dec)}${d.unit}`;
+Object.assign(fmt, {
+  size: (v) => `${v} pt`,
+  lh: (v) => `${Number(v).toFixed(2)} 倍`,
+  track: (v) => `${v > 0 ? '+' : ''}${Number(v).toFixed(1)}%`,
+  pad: (v) => `${v} mm`,
+  paraGap: (v) => `${Number(v).toFixed(1)} 字`
 });
 
-function fmtParam(d, v) {
-  return `${Number(v).toFixed(d.dec)}${d.unit}`;
-}
+let presetApplying = false;
 
-function syncParamInputs() {
-  for (const { d, input, val } of pFields) {
-    input.value = state.params[d.key];
-    val.textContent = fmtParam(d, state.params[d.key]);
-  }
-}
-
-/** 选中哪一组：预设就把六个滑块拉过去，自定义就只亮标签 */
-function markStyle(key) {
-  state.style = key;
-  el.styleChips.querySelectorAll('.chip[data-style]').forEach((c) => {
-    c.classList.toggle('is-active', c.dataset.style === key);
-    if (c.dataset.style === 'custom') c.hidden = key !== 'custom';
-  });
-  el.styleNow.textContent = STYLE_LABEL[key] || '';
-}
-
-function applyStyle(key) {
+/** 换预设：六项一次改完，只回填一次也只落一次盘 */
+function applyPreset(key) {
   const preset = STYLES[key];
-  if (!preset) return;
-  state.params = { ...preset };
-  syncParamInputs();
-  markStyle(key);
-  scheduleRender();
+  if (!preset) return;             // 'custom' 没有预设值，只把标签点亮
+  presetApplying = true;
+  cfg.batch(() => cfg.patch(preset));
+  presetApplying = false;
 }
 
-pFields.forEach(({ d, input, val }) => {
-  input.addEventListener('input', () => {
-    const v = Number(input.value);
-    state.params[d.key] = v;
-    val.textContent = fmtParam(d, v);
-    if (state.style !== 'custom') markStyle('custom');
-    scheduleRender();
-  });
+/** 自定义墨色那一格：色块、文字、选中态都跟着当前墨色走 */
+function syncInkPick() {
+  const custom = cfg.get('ink') === 'custom';
+  const hex = String(cfg.get('inkCustom')).toUpperCase();
+  el.inkPickDot.style.background = hex;
+  el.inkPickLabel.textContent = custom ? hex : '自定义';
+  el.inkPick.classList.toggle('is-active', custom);
+  el.inkPick.setAttribute('aria-pressed', custom ? 'true' : 'false');
+  el.inkPick.title = `自定义墨色 ${hex}，点开可换个色`;
+}
+
+const binding = bindAll(document.body, cfg, {
+  format: fmt,
+  onChange: (key) => {
+    if (key === 'style') applyPreset(cfg.get('style'));
+    // 取色器一动就算选了自定义墨色（预设胶囊之外的那一档）
+    if (key === 'inkCustom') cfg.set('ink', 'custom');
+    // 自定义纸张的宽高夹在 40–500：越界的数直接按边界存，别让画布算出个零尺寸
+    if (key === 'customW' || key === 'customH') {
+      const v = Math.min(Math.max(Number(cfg.get(key)) || 40, 40), 500);
+      if (v !== cfg.get(key)) cfg.set(key, v);
+    }
+  }
 });
+
+/** 联动只声明「读了哪些键、要做什么」，控件本身的读写回填交给 bindAll */
+cfg.subscribe((keys) => {
+  // 动过任一滑块 → 当前的已经不再是预设了
+  if (!presetApplying && cfg.get('style') !== 'custom'
+    && PARAMS.some((d) => keys.includes(d.key))) {
+    cfg.set('style', 'custom');
+  }
+  if (keys.includes('style')) {
+    const key = cfg.get('style');
+    el.styleNow.textContent = STYLE_LABEL[key] || '';
+    el.styleCustom.hidden = key !== 'custom';
+  }
+  if (keys.includes('paperSize')) el.customSize.hidden = cfg.get('paperSize') !== 'custom';
+  if (keys.includes('align')) el.indentChk.disabled = cfg.get('align') === 'center';
+  if (keys.includes('ink') || keys.includes('inkCustom')) syncInkPick();
+  scheduleRender();
+});
+
+/* 数字框失焦或回车时按真实值回填：手输 1000 会被夹到 500，框里也要显示 500 */
+for (const input of document.querySelectorAll('input[data-bind="customW"], input[data-bind="customH"]')) {
+  input.addEventListener('blur', () => binding.sync());
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+  });
+}
+
+// 首次进入按配置摆好页面（控件值由 bindAll 自己回填，这里只处理非控件部分）
+syncInkPick();
+el.customSize.hidden = cfg.get('paperSize') !== 'custom';
+el.indentChk.disabled = cfg.get('align') === 'center';
+el.styleNow.textContent = STYLE_LABEL[cfg.get('style')] || '';
+el.styleCustom.hidden = cfg.get('style') !== 'custom';
 
 /* ---------- 事件 ---------- */
 
@@ -769,96 +823,11 @@ el.retryBtn.addEventListener('click', () => {
 
 el.text.addEventListener('input', readText);
 
-/** 一组胶囊按钮：点哪个哪个亮，再把值交出去 */
-function bindChips(container, key, onPick) {
-  container.addEventListener('click', (e) => {
-    const chip = e.target.closest('.chip');
-    if (!chip || !chip.dataset[key]) return;
-    container.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c === chip));
-    onPick(chip.dataset[key]);
-    scheduleRender();
-  });
-}
-
-el.styleChips.addEventListener('click', (e) => {
-  const chip = e.target.closest('.chip');
-  // 「换一次抖动」没有 data-style，走它自己的监听
-  if (!chip || !chip.dataset.style) return;
-  applyStyle(chip.dataset.style);
-});
-
-bindChips(el.sizeChips, 'size', (v) => {
-  state.paperSize = v;
-  el.customSize.hidden = v !== 'custom';
-});
-bindChips(el.ppiChips, 'ppi', (v) => { state.ppi = Number(v); });
-bindChips(el.paperChips, 'paper', (v) => { state.texture = v; });
-bindChips(el.inkChips, 'ink', (v) => { state.ink = v; });
-
-// 自定义墨色：原生取色器铺在胶囊里，边拖边说结果，胶囊文字换成色号
-el.inkColor.addEventListener('input', () => {
-  state.inkCustom = el.inkColor.value;
-  state.ink = 'custom';
-  el.inkPickDot.style.background = state.inkCustom;
-  el.inkPickLabel.textContent = state.inkCustom.toUpperCase();
-  el.inkPick.title = `自定义墨色 ${state.inkCustom.toUpperCase()}，再点可换个色`;
-  el.inkChips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c === el.inkPick));
-  scheduleRender();
-});
-bindChips(el.alignChips, 'align', (v) => {
-  state.align = v;
-  el.indentChk.disabled = v === 'center';
-});
-
-[el.customW, el.customH].forEach((input) => {
-  input.addEventListener('input', () => {
-    const v = Math.min(Math.max(Number(input.value) || 40, 40), 500);
-    if (input === el.customW) state.customW = v;
-    else state.customH = v;
-    scheduleRender();
-  });
-  // 输入框里的数被夹到 40–500 之后，失焦或回车时把框里的数字改回真实值
-  const sync = () => { input.value = input === el.customW ? state.customW : state.customH; };
-  input.addEventListener('blur', sync);
-  input.addEventListener('change', sync);
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { sync(); input.blur(); } });
-});
-
 // 只重掷种子：六项参数不动，同一套设置换一种落笔方式
 el.rerollBtn.addEventListener('click', () => {
   state.seed = (Math.random() * 1e9) | 0;
   scheduleRender();
   toast('换了一组落笔，参数没动');
-});
-
-/**
- * 排版五项：范围写在 HTML 的 input 上，这里的初值也从 DOM 读一次，
- * 免得改了页面上的默认值、JS 里还留着一个旧数，第一次渲染和滑杆对不上。
- */
-const layoutFields = [
-  { input: el.sizeRange, val: el.sizeVal, key: 'size', fmt: (v) => `${v} pt` },
-  { input: el.lhRange, val: el.lhVal, key: 'lh', fmt: (v) => `${v.toFixed(2)} 倍` },
-  { input: el.trackRange, val: el.trackVal, key: 'track', fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%` },
-  { input: el.padRange, val: el.padVal, key: 'pad', fmt: (v) => `${v} mm` },
-  { input: el.paraRange, val: el.paraVal, key: 'paraGap', fmt: (v) => `${v.toFixed(1)} 字` }
-];
-
-function syncLayout() {
-  for (const f of layoutFields) {
-    const v = Number(f.input.value);
-    state[f.key] = v;
-    f.val.textContent = f.fmt(v);
-  }
-}
-
-layoutFields.forEach((f) => {
-  f.input.addEventListener('input', syncLayout);
-  f.input.addEventListener('input', scheduleRender);
-});
-
-el.indentChk.addEventListener('change', () => {
-  state.indent = el.indentChk.checked;
-  scheduleRender();
 });
 
 el.pngBtn.addEventListener('click', () => {
@@ -891,7 +860,4 @@ el.pngBtn.addEventListener('click', () => {
 /* ---------- 起步 ---------- */
 
 state.text = el.text.value;
-state.indent = el.indentChk.checked;
-syncLayout();
-syncParamInputs();
 readText();

@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23b45309'/%3E%3Cpath d='M9 22c3-1 5-3 7-6s4-5 7-5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M8 24h16' stroke='%23fff' stroke-width='1.4' opacity='.55' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2200">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2200">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2200">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2200">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2312">
 </head>
 <body>
 <div class="app">
@@ -64,10 +64,10 @@
           <span class="hint" id="styleNow">清秀</span>
         </div>
         <div class="chip-row" id="styleChips">
-          <button class="chip is-active" type="button" data-style="qingxiu">清秀</button>
-          <button class="chip" type="button" data-style="gongzheng">工整</button>
-          <button class="chip" type="button" data-style="lacao">潦草</button>
-          <button class="chip" type="button" data-style="custom" hidden>自定义</button>
+          <button class="chip is-active" type="button" data-bind="style" data-bind-value="qingxiu">清秀</button>
+          <button class="chip" type="button" data-bind="style" data-bind-value="gongzheng">工整</button>
+          <button class="chip" type="button" data-bind="style" data-bind-value="lacao">潦草</button>
+          <button class="chip" type="button" data-bind="style" data-bind-value="custom" id="styleCustom" hidden>自定义</button>
           <button class="chip" type="button" id="rerollBtn" title="六项参数不动，只换一组随机种子：同样的设置，字的歪法不一样">换一次抖动</button>
         </div>
 
@@ -76,23 +76,23 @@
           <span class="hint">按字号换算 · 动一项转自定义</span>
         </div>
         <div class="hw-sliders hw-sliders-params">
-          <label class="switch"><span title="每个字随机歪多少度">倾斜 <b id="pRotVal">1.0°</b></span>
-            <input id="pRot" type="range" min="0" max="6" step="0.1" value="1">
+          <label class="switch"><span title="每个字随机歪多少度">倾斜 <b data-bind-label="rot">1.0°</b></span>
+            <input type="range" data-bind="rot" min="0" max="6" step="0.1" value="1">
           </label>
-          <label class="switch"><span title="字大字小的随机幅度，按字号百分比">大小起伏 <b id="pScaleVal">3.0%</b></span>
-            <input id="pScale" type="range" min="0" max="15" step="0.5" value="3">
+          <label class="switch"><span title="字大字小的随机幅度，按字号百分比">大小起伏 <b data-bind-label="scale">3.0%</b></span>
+            <input type="range" data-bind="scale" min="0" max="15" step="0.5" value="3">
           </label>
-          <label class="switch"><span title="上下浮动的幅度，按字号百分比">基线抖动 <b id="pDyVal">1.8%</b></span>
-            <input id="pDy" type="range" min="0" max="8" step="0.1" value="1.8">
+          <label class="switch"><span title="上下浮动的幅度，按字号百分比">基线抖动 <b data-bind-label="dy">1.8%</b></span>
+            <input type="range" data-bind="dy" min="0" max="8" step="0.1" value="1.8">
           </label>
-          <label class="switch"><span title="字与字之间松紧的随机幅度">字距松紧 <b id="pGapVal">1.6%</b></span>
-            <input id="pGap" type="range" min="0" max="10" step="0.1" value="1.6">
+          <label class="switch"><span title="字与字之间松紧的随机幅度">字距松紧 <b data-bind-label="gap">1.6%</b></span>
+            <input type="range" data-bind="gap" min="0" max="10" step="0.1" value="1.6">
           </label>
-          <label class="switch"><span title="最淡的那个字有多淡，越小墨色越花">墨色最淡 <b id="pAlphaVal">88%</b></span>
-            <input id="pAlpha" type="range" min="40" max="100" step="1" value="88">
+          <label class="switch"><span title="最淡的那个字有多淡，越小墨色越花">墨色最淡 <b data-bind-label="alpha">88%</b></span>
+            <input type="range" data-bind="alpha" min="40" max="100" step="1" value="88">
           </label>
-          <label class="switch"><span title="沿笔画描一道同色边，笔画变粗变毛，钢笔感">笔画加粗 <b id="pWeightVal">0%</b></span>
-            <input id="pWeight" type="range" min="0" max="3" step="0.1" value="0">
+          <label class="switch"><span title="沿笔画描一道同色边，笔画变粗变毛，钢笔感">笔画加粗 <b data-bind-label="weight">0%</b></span>
+            <input type="range" data-bind="weight" min="0" max="3" step="0.1" value="0">
           </label>
         </div>
       </section>
@@ -106,54 +106,54 @@
         <div class="hw-paper-row">
           <span class="hw-paper-label">纸张</span>
           <div class="chip-row" id="sizeChips">
-            <button class="chip is-active" type="button" data-size="long">长图</button>
-            <button class="chip" type="button" data-size="note">便签</button>
-            <button class="chip" type="button" data-size="a5">A5</button>
-            <button class="chip" type="button" data-size="a4">A4</button>
-            <button class="chip" type="button" data-size="a4l">A4 横</button>
-            <button class="chip" type="button" data-size="custom">自定义</button>
+            <button class="chip is-active" type="button" data-bind="paperSize" data-bind-value="long">长图</button>
+            <button class="chip" type="button" data-bind="paperSize" data-bind-value="note">便签</button>
+            <button class="chip" type="button" data-bind="paperSize" data-bind-value="a5">A5</button>
+            <button class="chip" type="button" data-bind="paperSize" data-bind-value="a4">A4</button>
+            <button class="chip" type="button" data-bind="paperSize" data-bind-value="a4l">A4 横</button>
+            <button class="chip" type="button" data-bind="paperSize" data-bind-value="custom">自定义</button>
           </div>
         </div>
         <div class="hw-size-inputs" id="customSize" hidden>
-          <label class="hw-num"><span>宽</span><input id="customW" type="number" min="40" max="500" step="1" value="120"><i>mm</i></label>
-          <label class="hw-num"><span>高</span><input id="customH" type="number" min="40" max="500" step="1" value="170"><i>mm</i></label>
+          <label class="hw-num"><span>宽</span><input type="number" data-bind="customW" min="40" max="500" step="1" value="120"><i>mm</i></label>
+          <label class="hw-num"><span>高</span><input type="number" data-bind="customH" min="40" max="500" step="1" value="170"><i>mm</i></label>
         </div>
 
         <div class="hw-paper-row">
           <span class="hw-paper-label" title="每英寸像素数：越高越清晰，文件也越大">分辨率</span>
           <div class="chip-row" id="ppiChips">
-            <button class="chip" type="button" data-ppi="150">150</button>
-            <button class="chip is-active" type="button" data-ppi="300">300</button>
-            <button class="chip" type="button" data-ppi="600">600</button>
+            <button class="chip" type="button" data-bind="ppi" data-bind-value="150">150</button>
+            <button class="chip is-active" type="button" data-bind="ppi" data-bind-value="300">300</button>
+            <button class="chip" type="button" data-bind="ppi" data-bind-value="600">600</button>
           </div>
           <span class="hint">ppi</span>
         </div>
 
         <div class="hw-sliders">
-          <label class="switch"><span title="字号按磅算，A4 上 30 磅一行约 17 个字">字号 <b id="sizeVal">30 pt</b></span>
-            <input id="sizeRange" type="range" min="8" max="80" step="1" value="30">
+          <label class="switch"><span title="字号按磅算，A4 上 30 磅一行约 17 个字">字号 <b data-bind-label="size">30 pt</b></span>
+            <input type="range" data-bind="size" min="8" max="80" step="1" value="30">
           </label>
-          <label class="switch"><span>行距 <b id="lhVal">1.50 倍</b></span>
-            <input id="lhRange" type="range" min="1" max="5" step="0.05" value="1.5">
+          <label class="switch"><span>行距 <b data-bind-label="lh">1.50 倍</b></span>
+            <input type="range" data-bind="lh" min="1" max="5" step="0.05" value="1.5">
           </label>
-          <label class="switch"><span title="字与字之间额外留多少，一般人写 3% 上下">字距 <b id="trackVal">+3.0%</b></span>
-            <input id="trackRange" type="range" min="-2" max="40" step="0.5" value="3">
+          <label class="switch"><span title="字与字之间额外留多少，一般人写 3% 上下">字距 <b data-bind-label="track">+3.0%</b></span>
+            <input type="range" data-bind="track" min="-2" max="40" step="0.5" value="3">
           </label>
-          <label class="switch"><span>页边距 <b id="padVal">15 mm</b></span>
-            <input id="padRange" type="range" min="5" max="60" step="1" value="15">
+          <label class="switch"><span>页边距 <b data-bind-label="pad">15 mm</b></span>
+            <input type="range" data-bind="pad" min="5" max="60" step="1" value="15">
           </label>
-          <label class="switch"><span title="每段之间多留的空，按字高算">段间距 <b id="paraVal">0.4 字</b></span>
-            <input id="paraRange" type="range" min="0" max="10" step="0.1" value="0.4">
+          <label class="switch"><span title="每段之间多留的空，按字高算">段间距 <b data-bind-label="paraGap">0.4 字</b></span>
+            <input type="range" data-bind="paraGap" min="0" max="10" step="0.1" value="0.4">
           </label>
         </div>
 
         <div class="hw-paper-row">
           <span class="hw-paper-label">对齐</span>
           <div class="chip-row" id="alignChips">
-            <button class="chip is-active" type="button" data-align="left">左对齐</button>
-            <button class="chip" type="button" data-align="center">居中</button>
+            <button class="chip is-active" type="button" data-bind="align" data-bind-value="left">左对齐</button>
+            <button class="chip" type="button" data-bind="align" data-bind-value="center">居中</button>
           </div>
-          <label class="switch hw-inline"><input type="checkbox" id="indentChk"> 首行缩进 2 字</label>
+          <label class="switch hw-inline"><input type="checkbox" id="indentChk" data-bind="indent"> 首行缩进 2 字</label>
         </div>
       </section>
     </div>
@@ -164,23 +164,23 @@
         <div class="hw-paper-row">
           <span class="hw-paper-label">纸纹</span>
           <div class="chip-row" id="paperChips">
-            <button class="chip is-active" type="button" data-paper="plain">白纸</button>
-            <button class="chip" type="button" data-paper="warm">米黄</button>
-            <button class="chip" type="button" data-paper="ruled">横线本</button>
-            <button class="chip" type="button" data-paper="grid">方格本</button>
-            <button class="chip" type="button" data-paper="note">便条纸</button>
+            <button class="chip is-active" type="button" data-bind="texture" data-bind-value="plain">白纸</button>
+            <button class="chip" type="button" data-bind="texture" data-bind-value="warm">米黄</button>
+            <button class="chip" type="button" data-bind="texture" data-bind-value="ruled">横线本</button>
+            <button class="chip" type="button" data-bind="texture" data-bind-value="grid">方格本</button>
+            <button class="chip" type="button" data-bind="texture" data-bind-value="note">便条纸</button>
           </div>
         </div>
         <div class="hw-paper-row">
           <span class="hw-paper-label">墨色</span>
           <div class="chip-row" id="inkChips">
-            <button class="chip is-active" type="button" data-ink="hei"><i class="hw-dot" style="background:#202430"></i>墨黑</button>
-            <button class="chip" type="button" data-ink="lanhei"><i class="hw-dot" style="background:#1a2e54"></i>蓝黑</button>
-            <button class="chip" type="button" data-ink="brown"><i class="hw-dot" style="background:#4a3224"></i>褐墨</button>
-            <button class="chip" type="button" data-ink="pencil"><i class="hw-dot" style="background:#5e626a"></i>铅笔</button>
+            <button class="chip is-active" type="button" data-bind="ink" data-bind-value="hei"><i class="hw-dot" style="background:#202430"></i>墨黑</button>
+            <button class="chip" type="button" data-bind="ink" data-bind-value="lanhei"><i class="hw-dot" style="background:#1a2e54"></i>蓝黑</button>
+            <button class="chip" type="button" data-bind="ink" data-bind-value="brown"><i class="hw-dot" style="background:#4a3224"></i>褐墨</button>
+            <button class="chip" type="button" data-bind="ink" data-bind-value="pencil"><i class="hw-dot" style="background:#5e626a"></i>铅笔</button>
             <label class="chip hw-ink-pick" id="inkPick" title="自定义墨色，点开取色器">
               <i class="hw-dot" id="inkPickDot" style="background:#202430"></i><span id="inkPickLabel">自定义</span>
-              <input type="color" id="inkColor" value="#202430" aria-label="自定义墨色">
+              <input type="color" data-bind="inkCustom" id="inkColor" value="#202430" aria-label="自定义墨色">
             </label>
           </div>
         </div>
@@ -211,6 +211,6 @@
 </div>
 
 <script src="../src/js/vendor/opentype.min.js"></script>
-<script type="module" src="../src/js/tools/handwrite.js?v=20261206-2200"></script>
+<script type="module" src="../src/js/tools/handwrite.js?v=20261206-2312"></script>
 </body>
 </html>
