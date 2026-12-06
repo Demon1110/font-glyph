@@ -7,7 +7,8 @@
     "api": "node api/server.mjs",
     "ref": "python scripts/make_ref_font.py",
     "check:layers": "node scripts/check-layers.mjs",
-    "check": "node scripts/check-layers.mjs"
+    "check": "node scripts/check-layers.mjs",
+    "test": "node tests/signal.test.mjs"
   },
   "engines": {
     "node": ">=20"
