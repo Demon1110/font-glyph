@@ -37,6 +37,8 @@ const S = {
   dst: null,       // 结果 ImageData
   colors: [],      // 背景色候选 [[r,g,b], ...]
   pw: 640, ph: 420,
+  ratio: 0.72,     // 预览区高宽比，跟着当前图片走
+  fit: null,       // 图片在预览区里的实际落点
   cmp: 0,
   picking: false
 };
@@ -133,44 +135,67 @@ function process() {
 
 /* ---------- 预览 ---------- */
 
+/** 把图按 contain 放进预览区，返回实际落点；图片比例和画布不一致时才留白，不拉伸 */
+function fitRect(iw, ih, bw, bh) {
+  const k = Math.min(bw / iw, bh / ih);
+  const w = iw * k;
+  const h = ih * k;
+  return { x: (bw - w) / 2, y: (bh - h) / 2, w, h };
+}
+
 function render() {
   const { pw, ph } = S;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, out.width, out.height);
 
-  // 透明的地方铺棋盘格，否则用户以为抠失败了
-  checker(ctx, out.width, out.height, 12);
+  if (!S.work) { S.fit = null; return; }
 
-  if (!S.work) return;
-  ctx.drawImage(S.work, 0, 0, pw, ph);
+  const r = fitRect(S.work.width, S.work.height, pw, ph);
+  S.fit = r;
+
+  // 透明的地方铺棋盘格，否则用户以为抠失败了；只铺在图片范围内
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.clip();
+  checker(ctx, pw, ph, 12);
+  ctx.restore();
+
+  ctx.drawImage(S.work, r.x, r.y, r.w, r.h);
 
   if (S.cmp > 0) {
-    const w = Math.round(pw * (S.cmp / 100));
+    const w = r.w * (S.cmp / 100);
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, 0, w, ph);
+    ctx.rect(r.x, r.y, w, r.h);
     ctx.clip();
     // 原图铺白底再画，避免原图自带透明时跟棋盘格混在一起
     ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, w, ph);
-    ctx.drawImage(S.base, 0, 0, pw, ph);
+    ctx.fillRect(r.x, r.y, w, r.h);
+    ctx.drawImage(S.base, r.x, r.y, r.w, r.h);
     ctx.restore();
 
     ctx.strokeStyle = 'rgba(27,31,39,.55)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(w, 0);
-    ctx.lineTo(w, ph);
+    ctx.moveTo(r.x + w, r.y);
+    ctx.lineTo(r.x + w, r.y + r.h);
     ctx.stroke();
   }
 }
 
-/** 舞台尺寸跟着容器走，图按 contain 放进 4:3 的区域 */
+/** 舞台尺寸跟着容器走；高度按当前图片的宽高比算，方图不会被压扁 */
 function layout() {
   const box = stage.getBoundingClientRect();
   // 减掉舞台自己的左右内边距，否则画布会比内容区宽，被 overflow 裁掉一条
-  const pw = Math.max(240, Math.round(box.width - 30));
-  const ph = Math.round(Math.min(560, Math.max(240, (box.width - 30) * 0.72)));
+  let pw = Math.max(240, Math.round(box.width - 30));
+  let ph = Math.round(pw * S.ratio);
+  const CAP = 620;
+  // 竖图 / 方图撞到高度上限时收窄宽度，让画布正好裹住图片，不留下两条空白
+  if (ph > CAP) {
+    ph = CAP;
+    pw = Math.max(240, Math.round(CAP / S.ratio));
+  }
   S.pw = pw;
   S.ph = ph;
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -212,6 +237,9 @@ async function load(file) {
     $('cmp').disabled = false;
     $('bgHint').textContent = `${file.name} · 原图 ${img.width}×${img.height}`;
 
+    // 预览区按图片比例重排，方图就方、长图就长
+    S.ratio = Math.min(2, Math.max(0.3, h / w));
+    layout();
     process();
   } catch (e) {
     $('bgHint').textContent = e.message || '读取失败';
@@ -269,10 +297,14 @@ $('pickBtn').addEventListener('click', () => {
 });
 
 out.addEventListener('click', (e) => {
-  if (!S.picking || !S.src) return;
+  if (!S.picking || !S.src || !S.fit) return;
   const r = out.getBoundingClientRect();
-  const x = Math.floor((e.clientX - r.left) * (S.src.width / r.width));
-  const y = Math.floor((e.clientY - r.top) * (S.src.height / r.height));
+  // 画布 CSS 尺寸和预览区一致（pw × ph），先换算到预览区坐标，再落进图片的实际落点
+  const px = (e.clientX - r.left) * (S.pw / r.width);
+  const py = (e.clientY - r.top) * (S.ph / r.height);
+  const f = S.fit;
+  const x = Math.floor((px - f.x) * (S.src.width / f.w));
+  const y = Math.floor((py - f.y) * (S.src.height / f.h));
   if (x < 0 || y < 0 || x >= S.src.width || y >= S.src.height) return;
   const i = (y * S.src.width + x) * 4;
   const hex = rgbHex([S.src.data[i], S.src.data[i + 1], S.src.data[i + 2]]);
@@ -301,6 +333,8 @@ $('resetBtn').addEventListener('click', () => {
   $('bgHint').textContent = '还没有图片';
   $('stSize').textContent = '—';
   $('stMs').textContent = '—';
+  S.ratio = 0.72;
+  layout();
   render();
 });
 
