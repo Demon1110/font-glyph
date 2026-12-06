@@ -17,6 +17,7 @@ import {
   $, copyText, downloadBlob, hex, safeName, escHtml as esc, size as sizeText
 } from '../core/dom.js';
 import { fillLibrary, toast, bindFilePicker } from './page-kit.js';
+import { makeZip } from '../core/zip.js';
 import { createStore, localPersist } from '../core/signal.js';
 import { bindAll } from '../core/bind.js';
 
@@ -218,16 +219,36 @@ el.dlSprite.addEventListener('click', () => {
   toast(`sprite 已导出，${state.picked.size} 个图标`);
 });
 
-el.dlSingle.addEventListener('click', () => {
+/**
+ * 逐个下载改成一个 zip。
+ * 原来是一个图标一次 downloadBlob，隔 120ms 点一下——选三十个，浏览器就问三十遍
+ * 「是否允许多个文件下载」，问烦了就静默拦掉；选几千个等于不可用。
+ * 现在本地打包一次下完，文件名保持 <id>.svg，解压即用。
+ */
+el.dlSingle.addEventListener('click', async () => {
   const items = pickedIcons();
   if (!items.length) return;
-  if (items.length > 24 && !window.confirm(`要下载 ${items.length} 个 SVG 文件，浏览器可能拦掉大半。\n建议先导 sprite，或者减少选择。继续？`)) return;
-  items.forEach((ic, i) => {
-    setTimeout(() => {
-      downloadBlob(new Blob([singleSvg(ic)], { type: 'image/svg+xml' }), `${safeName(ic.id)}.svg`);
-    }, i * 120);
-  });
-  toast(`开始下载 ${items.length} 个 SVG`);
+  el.dlSingle.disabled = true;
+  const label = `${safeName(state.label)}-svg.zip`;
+  try {
+    const zip = await makeZip(
+      items.map((ic) => ({ name: `${safeName(ic.id)}.svg`, data: singleSvg(ic) })),
+      {
+        onProgress: (done, total) => {
+          el.outHint.textContent = `正在打包 ${done} / ${total}…`;
+        }
+      }
+    );
+    downloadBlob(zip, label);
+    const kb = Math.round(zip.size / 1024);
+    el.outHint.textContent = `已打包 ${items.length} 个 SVG · ${label} · ${kb < 1024 ? `${kb} KB` : `${(kb / 1024).toFixed(1)} MB`}`;
+    toast(`已打包 ${items.length} 个 SVG`);
+  } catch (e) {
+    el.outHint.textContent = '';
+    toast(e.message || '打包失败', true);
+  } finally {
+    el.dlSingle.disabled = !state.picked.size;
+  }
 });
 
 el.copyCss.addEventListener('click', () => {
