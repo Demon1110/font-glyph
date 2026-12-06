@@ -1,258 +1,329 @@
 /**
- * 取字框
+ * 取字舞台
  *
  * 截图查字和字体侦探都吃「一个字的图」，但人手里的图片很少只有一个字：
- * 招牌、书页、海报，字挨着字。框选不收紧，32×32 的格子里就会混进邻字，
- * 墨迹外接框也偏，分数再准也没意义。
+ * 招牌、书页、海报，字挨着字。整张图直接取格，格子里就混进邻字，墨迹外接框也偏。
  *
- * 所以这里统一成一个**正方形**取字框：
- *   - 方框本身可以拖动、可以拖角改大小，正方形保证缩放不变形；
- *   - 框里按 N×N 打参考格（默认 3×3 九宫格），一眼能看出字有没有铺满、有没有压线；
- *   - 框外压暗，只有框里是正常亮度。
+ * 所以这里做成**框固定、图能动**：
+ *   - 舞台是一块固定高度的取景窗，中间压一个固定不动的正方形框（框里按 N×N 打参考格）；
+ *   - 滚轮在取景窗里缩放图片，按住拖动是平移图片，框本身不动；
+ *   - 取格时把框对应的那块**原图**像素裁出来，不是把画面上看到的缩略图再放大。
  *
- * 方框坐标直接用画布像素，和图上像素一一对应，取格时把这块原样裁出来就行。
+ * 真实像素始终从原图取，所以放大到方块只有几十像素时，识别用的仍是图的原始分辨率。
  */
 
-const MIN_SIDE = 16;      // 框最小边长（画布像素）
-const HANDLE_HIT = 20;    // 拖角的判定半径（CSS 像素）
+const MIN_ZOOM = 0.2;
+const MAX_ZOOM = 24;      // 图片相对原始像素的最大放大倍数
+const PAD = 10;           // 方框离取景窗边缘的留白（CSS 像素）
 
 /**
  * @param {object} opts
- * @param {HTMLCanvasElement} opts.overlay 覆盖层画布，尺寸必须和图片画布一致
- * @param {number} [opts.divide] 分格数，默认 3（九宫格）
+ * @param {HTMLCanvasElement} opts.canvas   图片画布
+ * @param {HTMLCanvasElement} opts.overlay  覆盖层画布（压暗框外、画框和参考格）
+ * @param {number} [opts.divide] 参考格数量，默认 3
  * @param {string} [opts.color] 框线颜色
- * @param {(rect:{x:number,y:number,w:number,h:number})=>void} [opts.onChange] 框变化后的回调
+ * @param {() => void} [opts.onChange] 视角变化后的回调
  */
-export function createCropBox(opts) {
-  const overlay = opts.overlay;
-  const ctx = overlay.getContext('2d');
+export function createCropStage(opts) {
+  const { canvas, overlay } = opts;
+  const ctx = canvas.getContext('2d');
+  const octx = overlay.getContext('2d');
   const color = opts.color || '#0f766e';
 
-  const state = {
-    w: 0,
+  const st = {
+    img: null,
+    iw: 0,
+    ih: 0,
+    w: 0,          // 取景窗 CSS 尺寸
     h: 0,
+    dpr: 1,
+    scale: 1,
+    ox: 0,
+    oy: 0,
+    frame: { x: 0, y: 0, w: 0 },
     divide: Math.min(8, Math.max(1, opts.divide || 3)),
-    rect: null,
-    drag: null
+    fitScale: 1
   };
 
-  const emit = () => {
-    if (opts.onChange && state.rect) opts.onChange({ ...state.rect });
-  };
+  const emit = () => { if (opts.onChange) opts.onChange(); };
 
-  /** 把框夹回图内，并且强制正方形 */
-  function clamp(r) {
-    if (!state.w || !state.h) return null;
-    const max = Math.min(state.w, state.h);
-    const side = Math.min(Math.max(MIN_SIDE, Math.round(r.w)), max);
-    const x = Math.min(Math.max(0, Math.round(r.x)), state.w - side);
-    const y = Math.min(Math.max(0, Math.round(r.y)), state.h - side);
-    return { x, y, w: side, h: side };
+  /* ---------- 尺寸 ---------- */
+
+  function measure() {
+    const rect = canvas.getBoundingClientRect();
+    st.w = Math.max(1, Math.round(rect.width));
+    st.h = Math.max(1, Math.round(rect.height));
+    st.dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (const cv of [canvas, overlay]) {
+      cv.width = Math.round(st.w * st.dpr);
+      cv.height = Math.round(st.h * st.dpr);
+    }
+    // 窄屏时取景窗本来就窄，缩放按钮只能压在框上。给底部让出一条，
+    // 框往上挪，按钮落在暗处，不挡取字的四个角。
+    const bar = st.w < 520 ? 44 : 0;
+    const side = Math.max(60, Math.min(st.w - PAD * 2, st.h - PAD * 2 - bar));
+    st.frame = { x: (st.w - side) / 2, y: (st.h - bar - side) / 2, w: side, h: side };
   }
 
-  /** 默认框：居中、边长占短边 80% */
-  function defaultRect() {
-    const max = Math.min(state.w, state.h);
-    const side = Math.max(MIN_SIDE, Math.round(max * 0.8));
-    return clamp({ x: (state.w - side) / 2, y: (state.h - side) / 2, w: side });
+  /** 让框里正好铺满图：取短边对齐方框，再居中 */
+  function fit() {
+    if (!st.img) return;
+    const k = st.frame.w / Math.min(st.iw, st.ih);
+    st.fitScale = k;
+    st.scale = k;
+    centerOn();
+  }
+
+  function centerOn(ix = st.iw / 2, iy = st.ih / 2) {
+    st.ox = st.frame.x + st.frame.w / 2 - ix * st.scale;
+    st.oy = st.frame.y + st.frame.h / 2 - iy * st.scale;
+    clamp();
+  }
+
+  /** 图比框大时不许拖出框外；比框小时固定居中 */
+  function clamp() {
+    const cell = st.frame;
+    const iw = st.iw * st.scale;
+    const ih = st.ih * st.scale;
+    if (iw <= cell.w) st.ox = cell.x + (cell.w - iw) / 2;
+    else st.ox = Math.min(cell.x, Math.max(cell.x + cell.w - iw, st.ox));
+    if (ih <= cell.h) st.oy = cell.y + (cell.h - ih) / 2;
+    else st.oy = Math.min(cell.y, Math.max(cell.y + cell.h - ih, st.oy));
+  }
+
+  function clampScale(k) {
+    const lo = Math.max(MIN_ZOOM * st.fitScale, 0.02);
+    const hi = Math.max(st.fitScale, MAX_ZOOM);
+    return Math.min(hi, Math.max(lo, k));
   }
 
   /* ---------- 绘制 ---------- */
 
-  function draw() {
-    if (!state.w || !state.h) return;
-    ctx.clearRect(0, 0, state.w, state.h);
-    const r = state.rect;
-    if (!r) return;
+  function render() {
+    if (!st.w) return;
+    ctx.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+    ctx.clearRect(0, 0, st.w, st.h);
+    if (st.img) {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(st.img, st.ox, st.oy, st.iw * st.scale, st.ih * st.scale);
+    }
+    drawFrame();
+  }
 
-    // 框外压暗，框里留白（clearRect 露出下面的图片）
-    ctx.fillStyle = 'rgba(15, 18, 25, 0.52)';
-    ctx.fillRect(0, 0, state.w, state.h);
-    ctx.clearRect(r.x, r.y, r.w, r.h);
+  function drawFrame() {
+    const f = st.frame;
+    octx.setTransform(st.dpr, 0, 0, st.dpr, 0, 0);
+    octx.clearRect(0, 0, st.w, st.h);
 
-    // 画布像素 / CSS 像素：线条和拖角按屏幕上的大小来，不随图分辨率变粗变细
-    const cssW = overlay.getBoundingClientRect().width || state.w;
-    const k = state.w / cssW;
-    const lw = Math.max(1, Math.round(1.6 * k));
-    const half = lw / 2;
+    // 框外压暗，框里透出图片
+    octx.fillStyle = 'rgba(15, 18, 25, 0.52)';
+    octx.fillRect(0, 0, st.w, st.h);
+    octx.clearRect(f.x, f.y, f.w, f.h);
 
-    // 框里的 N×N 参考格：先描一圈白、再压一圈深色，白底黑底都看得见
-    if (state.divide > 1) {
+    // 参考格：先白后深，白底黑底都看得见
+    if (st.divide > 1) {
       const path = new Path2D();
-      for (let i = 1; i < state.divide; i++) {
-        const gx = Math.round(r.x + (r.w * i) / state.divide) + 0.5;
-        const gy = Math.round(r.y + (r.h * i) / state.divide) + 0.5;
-        path.moveTo(gx, r.y);
-        path.lineTo(gx, r.y + r.h);
-        path.moveTo(r.x, gy);
-        path.lineTo(r.x + r.w, gy);
+      for (let i = 1; i < st.divide; i++) {
+        const gx = Math.round(f.x + (f.w * i) / st.divide) + 0.5;
+        const gy = Math.round(f.y + (f.h * i) / st.divide) + 0.5;
+        path.moveTo(gx, f.y);
+        path.lineTo(gx, f.y + f.h);
+        path.moveTo(f.x, gy);
+        path.lineTo(f.x + f.w, gy);
       }
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
-      ctx.lineWidth = Math.max(1.5, lw * 1.4);
-      ctx.stroke(path);
-      ctx.strokeStyle = 'rgba(20, 24, 33, 0.45)';
-      ctx.lineWidth = Math.max(1, lw * 0.8);
-      ctx.stroke(path);
+      octx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+      octx.lineWidth = 2.4;
+      octx.stroke(path);
+      octx.strokeStyle = 'rgba(20, 24, 33, 0.45)';
+      octx.lineWidth = 1.2;
+      octx.stroke(path);
     }
 
-    // 框线：先描一圈深色，再压一层亮色，深浅底图都看得清
-    ctx.strokeStyle = 'rgba(8, 12, 20, 0.55)';
-    ctx.lineWidth = lw + Math.max(2, Math.round(2 * k));
-    ctx.strokeRect(r.x - half, r.y - half, r.w + lw, r.h + lw);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lw;
-    ctx.strokeRect(r.x - half, r.y - half, r.w + lw, r.h + lw);
+    octx.strokeStyle = 'rgba(8, 12, 20, 0.5)';
+    octx.lineWidth = 4;
+    octx.strokeRect(f.x, f.y, f.w, f.h);
+    octx.strokeStyle = color;
+    octx.lineWidth = 2;
+    octx.strokeRect(f.x, f.y, f.w, f.h);
 
-    // 四个拖角：同样先深后白，浅底图上也不会看不见
-    const arm = Math.min(Math.max(14 * k, r.w * 0.18), r.w * 0.34);
-    const corners = [
-      [r.x, r.y, 1, 1],
-      [r.x + r.w, r.y, -1, 1],
-      [r.x, r.y + r.h, 1, -1],
-      [r.x + r.w, r.y + r.h, -1, -1]
-    ];
-    const grip = new Path2D();
-    for (const [cx, cy, sx, sy] of corners) {
-      grip.moveTo(cx + sx * arm, cy);
-      grip.lineTo(cx, cy);
-      grip.lineTo(cx, cy + sy * arm);
+    // 四角短角标，提示这里是取字区
+    const arm = Math.min(18, f.w * 0.16);
+    octx.strokeStyle = '#fff';
+    octx.lineWidth = 3;
+    octx.lineCap = 'square';
+    octx.beginPath();
+    for (const [cx, cy, sx, sy] of [
+      [f.x, f.y, 1, 1], [f.x + f.w, f.y, -1, 1],
+      [f.x, f.y + f.h, 1, -1], [f.x + f.w, f.y + f.h, -1, -1]
+    ]) {
+      octx.moveTo(cx + sx * arm, cy);
+      octx.lineTo(cx, cy);
+      octx.lineTo(cx, cy + sy * arm);
     }
-    ctx.lineCap = 'square';
-    ctx.strokeStyle = 'rgba(8, 12, 20, 0.55)';
-    ctx.lineWidth = Math.max(4, Math.round(5 * k));
-    ctx.stroke(grip);
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = Math.max(2, Math.round(2.5 * k));
-    ctx.stroke(grip);
-  }
-
-  /* ---------- 命中判定 ---------- */
-
-  function pointOf(e) {
-    const box = overlay.getBoundingClientRect();
-    const k = state.w / (box.width || state.w);
-    return {
-      x: (e.clientX - box.left) * k,
-      y: (e.clientY - box.top) * k,
-      k
-    };
-  }
-
-  function cornerAt(p) {
-    const r = state.rect;
-    if (!r) return '';
-    const hit = HANDLE_HIT * p.k;
-    const nearL = Math.abs(p.x - r.x) <= hit;
-    const nearR = Math.abs(p.x - (r.x + r.w)) <= hit;
-    const nearT = Math.abs(p.y - r.y) <= hit;
-    const nearB = Math.abs(p.y - (r.y + r.h)) <= hit;
-    if (nearL && nearT) return 'nw';
-    if (nearR && nearT) return 'ne';
-    if (nearL && nearB) return 'sw';
-    if (nearR && nearB) return 'se';
-    return '';
-  }
-
-  function inside(p) {
-    const r = state.rect;
-    return r && p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+    octx.stroke();
   }
 
   /* ---------- 交互 ---------- */
 
+  function pointOf(e) {
+    const r = overlay.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  let pan = null;
+
   overlay.addEventListener('pointerdown', (e) => {
-    if (!state.rect) return;
+    if (!st.img) return;
     e.preventDefault();
     try { overlay.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件没有真实指针，忽略 */ }
     const p = pointOf(e);
-    const corner = cornerAt(p);
-    if (corner) {
-      state.drag = { mode: corner, rect0: { ...state.rect } };
-      return;
-    }
-    if (!inside(p)) {
-      // 点在框外：把框挪到点的位置，省得先拖再挪
-      state.rect = clamp({
-        x: p.x - state.rect.w / 2,
-        y: p.y - state.rect.h / 2,
-        w: state.rect.w
-      });
-      draw();
-      emit();
-    }
-    state.drag = { mode: 'move', start: p, rect0: { ...state.rect } };
+    pan = { x: p.x, y: p.y, ox: st.ox, oy: st.oy };
+    overlay.style.cursor = 'grabbing';
   });
 
   overlay.addEventListener('pointermove', (e) => {
-    if (!state.drag) {
-      if (!state.rect) return;
-      const corner = cornerAt(pointOf(e));
-      overlay.style.cursor = corner ? `${corner}-resize` : inside(pointOf(e)) ? 'move' : 'crosshair';
-      return;
-    }
+    if (!pan) return;
     const p = pointOf(e);
-    const d = state.drag;
-    if (d.mode === 'move') {
-      state.rect = clamp({
-        x: d.rect0.x + (p.x - d.start.x),
-        y: d.rect0.y + (p.y - d.start.y),
-        w: d.rect0.w
-      });
-    } else {
-      // 拖角：对角的角是锚点，边长取横竖位移里大的那个，手感跟手
-      const r0 = d.rect0;
-      const anchorX = d.mode.includes('w') ? r0.x + r0.w : r0.x;
-      const anchorY = d.mode.includes('n') ? r0.y + r0.h : r0.y;
-      const side = Math.max(MIN_SIDE, Math.abs(p.x - anchorX), Math.abs(p.y - anchorY));
-      const x = d.mode.includes('w') ? anchorX - side : anchorX;
-      const y = d.mode.includes('n') ? anchorY - side : anchorY;
-      state.rect = clamp({ x, y, w: side });
-    }
-    draw();
-    emit();
+    st.ox = pan.ox + (p.x - pan.x);
+    st.oy = pan.oy + (p.y - pan.y);
+    clamp();
+    render();
   });
 
-  const endDrag = () => {
-    if (!state.drag) return;
-    state.drag = null;
-    draw();
+  const endPan = () => {
+    if (!pan) return;
+    pan = null;
+    overlay.style.cursor = 'grab';
     emit();
   };
-  overlay.addEventListener('pointerup', endDrag);
-  overlay.addEventListener('pointercancel', endDrag);
+  overlay.addEventListener('pointerup', endPan);
+  overlay.addEventListener('pointercancel', endPan);
+
+  // 滚轮缩放：以指针位置为中心，指着哪个字就放大哪个字。
+  // 绑在取景窗整体上，指针落在框外留白处也能缩，不用精确对准覆盖层。
+  const wheelHost = overlay.parentElement || overlay;
+  const onWheel = (e) => {
+    if (!st.img) return;
+    e.preventDefault();
+    const p = pointOf(e);
+    const f = Math.exp(-e.deltaY * 0.0016);
+    const next = clampScale(st.scale * f);
+    const k = next / st.scale;
+    st.ox = p.x - (p.x - st.ox) * k;
+    st.oy = p.y - (p.y - st.oy) * k;
+    st.scale = next;
+    clamp();
+    render();
+    clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(emit, 160);
+  };
+  wheelHost.addEventListener('wheel', onWheel, { passive: false });
+
+  let wheelTimer = 0;
+  let observer = null;
+
+  /* ---------- 对外 ---------- */
 
   return {
-    /** 换图片时调用：设画布尺寸并给一个默认框 */
-    setSize(w, h, rect) {
-      state.w = Math.max(1, Math.round(w));
-      state.h = Math.max(1, Math.round(h));
-      overlay.width = state.w;
-      overlay.height = state.h;
-      state.rect = clamp(rect || defaultRect());
-      draw();
-      return { ...state.rect };
+    /** 换图：记住原图，按短边铺满方框并居中 */
+    load(img) {
+      st.img = img;
+      st.iw = img.width || img.naturalWidth || 1;
+      st.ih = img.height || img.naturalHeight || 1;
+      measure();
+      fit();
+      render();
+      if (!observer && typeof ResizeObserver === 'function') {
+        observer = new ResizeObserver(() => {
+          const rect = canvas.getBoundingClientRect();
+          if (Math.round(rect.width) === st.w && Math.round(rect.height) === st.h) return;
+          const prev = st.scale / (st.fitScale || 1);
+          measure();
+          st.fitScale = st.frame.w / Math.min(st.iw, st.ih);
+          st.scale = clampScale(st.fitScale * prev);
+          clamp();
+          render();
+        });
+        observer.observe(canvas);
+      }
+      return this;
     },
-    get rect() {
-      return state.rect ? { ...state.rect } : null;
-    },
-    set rect(r) {
-      state.rect = clamp(r);
-      draw();
-    },
-    /** 整张图取用（正方形，取短边的中间一块） */
-    reset() {
-      state.rect = defaultRect();
-      draw();
+
+    /** 预置一个取景位置：rect 为原图像素坐标，把它摆到框中间 */
+    focus(rect) {
+      if (!st.img || !rect) return;
+      st.scale = clampScale(st.frame.w / Math.max(1, rect.w));
+      centerOn(rect.x + rect.w / 2, rect.y + rect.h / 2);
+      render();
       emit();
-      return { ...state.rect };
     },
-    get divide() {
-      return state.divide;
+
+    reset() {
+      fit();
+      render();
+      emit();
     },
+
+    zoom(factor) {
+      if (!st.img) return;
+      const next = clampScale(st.scale * factor);
+      const k = next / st.scale;
+      const cx = st.frame.x + st.frame.w / 2;
+      const cy = st.frame.y + st.frame.h / 2;
+      st.ox = cx - (cx - st.ox) * k;
+      st.oy = cy - (cy - st.oy) * k;
+      st.scale = next;
+      clamp();
+      render();
+      emit();
+    },
+
+    /** 框里那块对应的原图像素坐标（已夹到图内） */
+    get imageRect() {
+      if (!st.img) return null;
+      const f = st.frame;
+      const sx = (f.x - st.ox) / st.scale;
+      const sy = (f.y - st.oy) / st.scale;
+      const side = f.w / st.scale;
+      const x = Math.min(Math.max(0, sx), Math.max(0, st.iw - 1));
+      const y = Math.min(Math.max(0, sy), Math.max(0, st.ih - 1));
+      return {
+        x,
+        y,
+        w: Math.min(side, st.iw - x),
+        h: Math.min(side, st.ih - y)
+      };
+    },
+
+    get scale() { return st.scale; },
+    get divide() { return st.divide; },
     setDivide(n) {
-      state.divide = Math.min(8, Math.max(1, Math.round(n) || 1));
-      draw();
+      st.divide = Math.min(8, Math.max(1, Math.round(n) || 1));
+      drawFrame();
     },
-    redraw: draw
+    redraw: render
   };
+}
+
+/**
+ * 从原图裁一块出来（按原图像素裁，再等比缩到 maxSide 以内）。
+ * 两个页面都要拿这块像素去算 32×32 的墨迹格，所以放这里共用。
+ */
+export function cropCanvas(source, rect, maxSide = 640) {
+  const iw = source.width || source.naturalWidth || 1;
+  const ih = source.height || source.naturalHeight || 1;
+  const x = Math.max(0, Math.min(iw - 1, rect.x));
+  const y = Math.max(0, Math.min(ih - 1, rect.y));
+  const sw = Math.max(1, Math.min(iw - x, rect.w));
+  const sh = Math.max(1, Math.min(ih - y, rect.h));
+  const k = Math.min(1, maxSide / Math.max(sw, sh));
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(sw * k));
+  cv.height = Math.max(1, Math.round(sh * k));
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.imageSmoothingEnabled = true;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(source, x, y, sw, sh, 0, 0, cv.width, cv.height);
+  return cv;
 }

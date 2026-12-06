@@ -1,4 +1,4 @@
-/* 工具页公共层：子集生成 / 字体体检 / 印稿生成
+﻿/* 工具页公共层：子集生成 / 字体体检 / 印稿生成
    页头、卡片、按钮来自 base/layout/components，这里只放工具页自己的骨架 */
 
 .tool-layout {
@@ -881,19 +881,21 @@
   margin: auto;
 }
 
-/* 取字框：图片画布 + 覆盖层，两层同尺寸叠放，覆盖层吃指针 */
+/* 取字舞台：固定高度的取景窗，方框在画布里画死，图自己挪 */
 .crop-stage {
   position: relative;
   width: 100%;
-  max-width: 100%;
-  margin: 0 auto;
+  height: clamp(240px, 46vw, 380px);
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0f1219;
   line-height: 0;
 }
 
 .crop-stage canvas {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
 }
 
 .crop-stage .crop-overlay {
@@ -901,10 +903,45 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  cursor: crosshair;
+  cursor: grab;
   touch-action: none;
 }
 
+.crop-stage .crop-overlay:active { cursor: grabbing; }
+
+/* 缩放按钮压在右下角，给没有滚轮的触屏用 */
+.crop-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  gap: 6px;
+  line-height: normal;
+}
+
+.crop-zoom button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+  background: rgba(15, 18, 25, 0.62);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.crop-zoom button:hover { background: rgba(15, 18, 25, 0.85); }
+
+.crop-zoom button:last-child {
+  width: auto;
+  padding: 0 10px;
+  font-size: 12px;
+}
 .crop-divide {
   display: inline-flex;
   align-items: center;

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Ccircle cx='14' cy='14' r='6' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M18.5 18.5L25 25' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1153">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1153">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1153">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1153">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1206">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1206">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1206">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1206">
 </head>
 <body>
 <div class="app">
@@ -39,7 +39,7 @@
       <section class="card tool-card">
         <div class="tool-card-head">
           <span><span class="step">1</span>字图与取字框</span>
-          <span class="hint">把框拖到要查的那个字上，框内别留邻字</span>
+          <span class="hint">把要查的那个字摆进中间的方框，框里别留邻字</span>
         </div>
         <div class="font-source">
           <input id="imgInput" type="file" accept="image/*" hidden>
@@ -54,17 +54,22 @@
               <option value="6">6×6</option>
             </select>
           </label>
-          <button id="resetBox" class="btn btn-ghost" type="button" hidden>框回中心</button>
+          <button id="resetBox" class="btn btn-ghost" type="button" hidden>复位</button>
           <button id="clearBtn" class="btn btn-ghost" type="button" hidden>清空</button>
         </div>
         <div class="drop ocr-drop" id="dropZone">
-          <div class="ocr-empty" id="emptyHint">把截图拖进来，或直接 Ctrl+V 粘贴<br><span class="hint">整张图会缩到框里，拖框圈住一个字再比对，比整张图乱猜准得多</span></div>
+          <div class="ocr-empty" id="emptyHint">把截图拖进来，或直接 Ctrl+V 粘贴<br><span class="hint">中间方框固定不动，滚轮缩放、拖动平移图片，把要查的字摆进框里</span></div>
           <div class="crop-stage" id="stageWrap" hidden>
             <canvas id="stageCv"></canvas>
             <canvas id="cropCv" class="crop-overlay"></canvas>
+            <div class="crop-zoom">
+              <button id="zoomOut" type="button" title="缩小">−</button>
+              <button id="zoomIn" type="button" title="放大">＋</button>
+              <button id="zoomFit" type="button" title="复位">适应</button>
+            </div>
           </div>
         </div>
-        <div class="crop-tip">拖动框移动 · 拖四个角改大小 · 点框外把框挪过去 · 框是正方形，分格只是参考线，不参与计算</div>
+        <div class="crop-tip">框固定在中间 · 滚轮缩放图片 · 按住拖动平移 · 分格只是参考线，不参与计算</div>
       </section>
 
       <section class="card tool-card">
@@ -116,6 +121,6 @@
   </div>
 </div>
 
-<script type="module" src="../src/js/tools/lookup.js?v=20261206-1153"></script>
+<script type="module" src="../src/js/tools/lookup.js?v=20261206-1206"></script>
 </body>
 </html>

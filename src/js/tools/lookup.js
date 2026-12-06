@@ -17,13 +17,12 @@ import { gb2312Chars, gb2312Symbols } from '../core/gb2312.js';
 import { idbGet, idbSet } from '../core/fp-store.js';
 import { $, escHtml, copyText } from '../core/dom.js';
 import { toast, bindFilePicker } from './page-kit.js';
-import { createCropBox } from './crop-box.js';
+import { createCropStage, cropCanvas } from './crop-box.js';
 
 const ASCII = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,;:!?()[]{}<>+-*/%&@#\'"\\|~';
-const MAX_SIDE = 1600;   // 画布最长边，超大图先压到这个尺寸再算，省内存
 
 const state = {
-  img: null,          // ImageBitmap / HTMLImageElement
+  img: null,          // ImageBitmap / HTMLImageElement，原图
   grid: null,
   index: null,
   indexKey: '',
@@ -43,6 +42,9 @@ const el = {
   divideSec: $('divideSec'),
   divideSel: $('divideSel'),
   resetBox: $('resetBox'),
+  zoomIn: $('zoomIn'),
+  zoomOut: $('zoomOut'),
+  zoomFit: $('zoomFit'),
   invert: $('invert'),
   thr: $('thr'),
   thrVal: $('thrVal'),
@@ -57,17 +59,14 @@ const el = {
   paramHint: $('paramHint')
 };
 
-/** 取字框：正方形，框里按 N×N 打参考格 */
-const box = createCropBox({
+/** 取字舞台：框固定，滚轮缩放、拖动平移图片 */
+const stage = createCropStage({
+  canvas: el.stage,
   overlay: el.overlay,
   divide: 3,
   color: '#5b6cf9',
   onChange: () => { drawSource(); refresh(); }
 });
-
-/** 裁框用的临时画布，反复用同一张 */
-const cropCv = document.createElement('canvas');
-const cropCtx = cropCv.getContext('2d', { willReadFrequently: true });
 
 /* ---------- 图片 ---------- */
 
@@ -85,22 +84,11 @@ async function loadImageFromFile(file) {
 async function setImage(file) {
   try {
     const img = await loadImageFromFile(file);
-    state.img = img;
     const w = img.width || img.naturalWidth;
     const h = img.height || img.naturalHeight;
     if (!w || !h) throw new Error('图片尺寸读不出来');
 
-    // 超大图先压到 MAX_SIDE 以内：取字框按画布像素算，压过之后坐标统一，也不用担心内存
-    const s = Math.min(1, MAX_SIDE / Math.max(w, h));
-    const cw = Math.max(1, Math.round(w * s));
-    const ch = Math.max(1, Math.round(h * s));
-    el.stage.width = cw;
-    el.stage.height = ch;
-    const ctx = el.stage.getContext('2d', { willReadFrequently: true });
-    ctx.imageSmoothingQuality = 'high';
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.drawImage(img, 0, 0, cw, ch);
-
+    state.img = img;
     el.empty.hidden = true;
     el.stageWrap.hidden = false;
     el.drop.classList.add('has-img');
@@ -108,8 +96,7 @@ async function setImage(file) {
     el.divideSec.hidden = false;
     el.resetBox.hidden = false;
 
-    box.setSize(cw, ch);
-    fitStage();
+    stage.load(img);
     drawSource();
     await refresh();
   } catch (e) {
@@ -117,23 +104,12 @@ async function setImage(file) {
   }
 }
 
-/** 显示尺寸只改容器宽度：画布交给 CSS 撑满，太高的图不至于把整页顶下去 */
-function fitStage() {
-  if (!state.img || !el.stage.width) return;
-  const avail = el.drop.clientWidth || el.stage.width;
-  const k = Math.max(0.2, Math.min(avail / el.stage.width, 460 / el.stage.height, 3));
-  el.stageWrap.style.maxWidth = `${Math.round(el.stage.width * k)}px`;
-}
-
-/** 当前框里那一块 RGBA，取不到返回 null */
+/** 框里那块原图 */
 function cropPixels() {
-  const r = box.rect;
+  const r = stage.imageRect;
   if (!r || !state.img) return null;
-  cropCv.width = r.w;
-  cropCv.height = r.h;
-  cropCtx.clearRect(0, 0, r.w, r.h);
-  cropCtx.drawImage(el.stage, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
-  return cropCtx.getImageData(0, 0, r.w, r.h);
+  const cv = cropCanvas(state.img, r);
+  return cv.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, cv.width, cv.height);
 }
 
 function drawSource() {
@@ -141,13 +117,14 @@ function drawSource() {
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, cv.width, cv.height);
-  const r = box.rect;
+  const r = stage.imageRect;
   if (!r || !state.img) return;
-  const s = Math.min(cv.width / r.w, cv.height / r.h);
-  const dw = r.w * s;
-  const dh = r.h * s;
+  const crop = cropCanvas(state.img, r, 512);
+  const s = Math.min(cv.width / crop.width, cv.height / crop.height);
+  const dw = crop.width * s;
+  const dh = crop.height * s;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(el.stage, r.x, r.y, r.w, r.h, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+  ctx.drawImage(crop, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
 }
 
 function drawGrid() {
@@ -302,7 +279,6 @@ el.clearBtn.addEventListener('click', () => {
   state.img = null;
   state.grid = null;
   el.stageWrap.hidden = true;
-  el.stageWrap.style.maxWidth = '';
   el.empty.hidden = false;
   el.drop.classList.remove('has-img');
   el.clearBtn.hidden = true;
@@ -316,9 +292,13 @@ el.clearBtn.addEventListener('click', () => {
   s.clearRect(0, 0, el.srcCv.width, el.srcCv.height);
 });
 
-el.divideSel.addEventListener('change', () => box.setDivide(Number(el.divideSel.value)));
-el.resetBox.addEventListener('click', () => box.reset());
-window.addEventListener('resize', fitStage);
+/* 缩放按钮也在 dropZone 附近，点它别让页面去弹文件选择框 */
+const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
+el.divideSel.addEventListener('change', () => stage.setDivide(Number(el.divideSel.value)));
+el.resetBox.addEventListener('click', stop(() => stage.reset()));
+el.zoomIn.addEventListener('click', stop(() => stage.zoom(1.35)));
+el.zoomOut.addEventListener('click', stop(() => stage.zoom(1 / 1.35)));
+el.zoomFit.addEventListener('click', stop(() => stage.reset()));
 
 let thrTimer = 0;
 el.thr.addEventListener('input', () => {

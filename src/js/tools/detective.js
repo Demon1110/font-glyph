@@ -13,16 +13,14 @@
 import { gridFromSource, GRID_OUT } from '../font/grid.js';
 import { $, escHtml, toast } from '../core/dom.js';
 import { asset } from '../core/paths.js';
-import { createCropBox } from './crop-box.js';
+import { createCropStage, cropCanvas } from './crop-box.js';
 
 const GRID = 16;              // 指纹边长
 const CELL_BYTES = GRID * GRID / 2; // 4 bit 量化，128 字节
-const MAX_SIDE = 1600;        // 画布内部最长边，防止超大图占内存
 const TOP_N = 8;
 
 const state = {
   img: null,
-  sel: null,      // 选区，画布坐标 {x,y,w,h}；null 表示整张
   grid: null,     // 32×32 墨迹格
   char: '',
   autoThr: true,  // 阈值是否还在自动挡（用户拖过滑块就转手动）
@@ -49,6 +47,9 @@ const el = {
   divideSec: $('divideSec'),
   divideSel: $('divideSel'),
   resetBox: $('resetBox'),
+  zoomIn: $('zoomIn'),
+  zoomOut: $('zoomOut'),
+  zoomFit: $('zoomFit'),
   invert: $('invert'),
   thr: $('thr'),
   thrVal: $('thrVal'),
@@ -80,21 +81,10 @@ async function setImage(source) {
   try {
     const img = source instanceof Blob ? await loadImageFile(source) : source;
     state.img = img;
-    state.sel = null;
     state.autoThr = true;
     const w = img.width || img.naturalWidth;
     const h = img.height || img.naturalHeight;
     if (!w || !h) throw new Error('图片尺寸读不出来');
-    const s = Math.min(1, MAX_SIDE / Math.max(w, h));
-    const cw = Math.max(1, Math.round(w * s));
-    const chh = Math.max(1, Math.round(h * s));
-
-    el.stage.width = cw;
-    el.stage.height = chh;
-    const ctx = el.stage.getContext('2d', { willReadFrequently: true });
-    ctx.clearRect(0, 0, cw, chh);
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, 0, 0, cw, chh);
 
     el.emptyHint.hidden = true;
     el.stageWrap.hidden = false;
@@ -102,29 +92,16 @@ async function setImage(source) {
     el.clearBtn.hidden = false;
     el.divideSec.hidden = false;
     el.resetBox.hidden = false;
-    fitStage();
-    // 画布尺寸交给取字框一起设，覆盖层和图片永远同源同尺寸
-    state.sel = box.setSize(cw, chh);
+
+    stage.load(img);
     computeGrid();
   } catch (e) {
     toast(e.message, true);
   }
 }
 
-/**
- * 显示尺寸只改外层容器的最大宽度：画布交给 CSS 撑满，
- * 又高又长的图不至于把整页顶下去。
- */
-function fitStage() {
-  if (!state.img || !el.stage.width) return;
-  const avail = el.drop.clientWidth || el.stage.width;
-  const k = Math.max(0.2, Math.min(avail / el.stage.width, 420 / el.stage.height, 3));
-  el.stageWrap.style.maxWidth = `${Math.round(el.stage.width * k)}px`;
-}
-
 function resetImage() {
   state.img = null;
-  state.sel = null;
   state.grid = null;
   state.autoThr = true;
   state.token++;
@@ -135,9 +112,6 @@ function resetImage() {
   el.clearBtn.hidden = true;
   el.divideSec.hidden = true;
   el.resetBox.hidden = true;
-  el.stage.width = el.stage.height = 1;
-  el.overlay.width = el.overlay.height = 1;
-  el.stageWrap.style.maxWidth = '';
   clearCanvas(el.srcCv);
   clearCanvas(el.gridCv);
   el.gridHint.textContent = '';
@@ -149,20 +123,19 @@ function resetImage() {
   el.list.innerHTML = '<div class="dict-empty">先给一张图，再填上这个字</div>';
 }
 
-/* ---------- 取字框 ---------- */
+/* ---------- 取字舞台 ---------- */
 
 /**
- * 以前是在整张图上自由框一个矩形，框成扁的、宽的都会把字压扁，
- * 32×32 的格子和字体指纹就对不上。现在统一用 tools/crop-box.js 的正方形框：
- * 怎么拖都不变形，框里还能按 N×N 打参考格，方便判断字有没有铺满。
+ * 框固定在中间不动，动的是图片：滚轮缩放、按住拖动平移。
+ * 取格时按框的坐标回原图裁一块，画面怎么缩都不影响识别用的像素。
  */
-const box = createCropBox({
+const stage = createCropStage({
+  canvas: el.stage,
   overlay: el.overlay,
   divide: 3,
   color: '#0f766e',
-  onChange: (rect) => {
-    state.sel = rect;
-    state.autoThr = true;   // 换了区域，原来的阈值不作数，重新自动估
+  onChange: () => {
+    state.autoThr = true;   // 换了取景位置，原来的阈值不作数，重新自动估
     computeGrid();
   }
 });
@@ -176,12 +149,15 @@ function clearCanvas(cv) {
 
 function computeGrid() {
   if (!state.img) return;
-  const s = state.sel || { x: 0, y: 0, w: el.stage.width, h: el.stage.height };
-  if (s.w < 2 || s.h < 2) return;
-  const ctx = el.stage.getContext('2d', { willReadFrequently: true });
+  const rect = stage.imageRect;
+  if (!rect || rect.w < 2 || rect.h < 2) return;
+
+  // 从原图裁框里那块，不是从画面上已经缩过的图再截一遍
   let data;
+  let crop;
   try {
-    data = ctx.getImageData(Math.round(s.x), Math.round(s.y), Math.round(s.w), Math.round(s.h));
+    crop = cropCanvas(state.img, rect);
+    data = crop.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, crop.width, crop.height);
   } catch (e) {
     toast('这张图取不出来像素，换一张试试', true);
     return;
@@ -206,7 +182,7 @@ function computeGrid() {
   }
 
   const thr = Number(el.thr.value);
-  const id = ctx.createImageData(data.width, data.height);
+  const id = new ImageData(data.width, data.height);
   for (let i = 0, p = 0; i < norm.length; i++, p += 4) {
     const v = Math.round(norm[i] * 255);
     id.data[p] = v;
@@ -219,7 +195,7 @@ function computeGrid() {
     invert: true,
     threshold: thr
   });
-  drawSrcPreview(s);
+  drawSrcPreview(crop);
   drawGridPreview();
 
   let hint = '';
@@ -290,16 +266,17 @@ function otsu(ink) {
   return best / 255;
 }
 
-function drawSrcPreview(s) {
+function drawSrcPreview(crop) {
   const cv = el.srcCv;
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, cv.width, cv.height);
-  const k = Math.min(cv.width / s.w, cv.height / s.h);
-  const dw = s.w * k;
-  const dh = s.h * k;
+  if (!crop) return;
+  const k = Math.min(cv.width / crop.width, cv.height / crop.height);
+  const dw = crop.width * k;
+  const dh = crop.height * k;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(el.stage, s.x, s.y, s.w, s.h, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+  ctx.drawImage(crop, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
 }
 
 function drawGridPreview() {
@@ -680,10 +657,9 @@ el.invert.addEventListener('change', () => {
   computeGrid();
 });
 
-el.divideSel.addEventListener('change', () => box.setDivide(Number(el.divideSel.value)));
-el.resetBox.addEventListener('click', (e) => {
-  e.stopPropagation();
-  state.sel = box.reset();
-});
-
-window.addEventListener('resize', fitStage);
+el.divideSel.addEventListener('change', () => stage.setDivide(Number(el.divideSel.value)));
+const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
+el.resetBox.addEventListener('click', stop(() => stage.reset()));
+el.zoomIn.addEventListener('click', stop(() => stage.zoom(1.35)));
+el.zoomOut.addEventListener('click', stop(() => stage.zoom(1 / 1.35)));
+el.zoomFit.addEventListener('click', stop(() => stage.reset()));
