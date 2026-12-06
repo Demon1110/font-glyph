@@ -86,7 +86,13 @@ export function bindFilePicker({ input, buttons = [], dropZone, exts, onFile, on
   };
 
   buttons.forEach((b) => b && b.addEventListener('click', open));
-  if (dropZone) dropZone.addEventListener('click', open);
+  if (dropZone) {
+    // 图已经摆进拖拽区时，点画布是在挪取字框，不该再弹选择文件
+    dropZone.addEventListener('click', (e) => {
+      if (e.target.closest('canvas')) return;
+      open();
+    });
+  }
 
   if (input) {
     input.addEventListener('change', () => {

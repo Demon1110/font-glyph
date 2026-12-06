@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Ccircle cx='14' cy='14' r='6' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M18.5 18.5L25 25' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M11 14h6M14 11v6' stroke='%23fff' stroke-width='1.2' opacity='.75'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1137">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1137">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1137">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1137">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1153">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1153">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1153">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1153">
 </head>
 <body>
 <div class="app">
@@ -38,23 +38,34 @@
 
       <section class="card tool-card">
         <div class="tool-card-head">
-          <span><span class="step">1</span>字图</span>
-          <span class="hint">拖动框出一个字最准；不框就整张比对</span>
+          <span><span class="step">1</span>字图与取字框</span>
+          <span class="hint">把框拖到要查的字上，一个框只装一个字</span>
         </div>
         <div class="font-source">
           <input id="imgInput" type="file" accept="image/*" hidden>
           <button id="pickBtn" class="btn btn-ghost" type="button">选图片</button>
           <button id="pasteBtn" class="btn btn-ghost" type="button">从剪贴板粘</button>
           <button id="demoBtn" class="btn btn-ghost" type="button">试试示例</button>
+          <label class="crop-divide" id="divideSec" hidden>分格
+            <select id="divideSel">
+              <option value="1">1×1</option>
+              <option value="2">2×2</option>
+              <option value="3" selected>3×3</option>
+              <option value="4">4×4</option>
+              <option value="6">6×6</option>
+            </select>
+          </label>
+          <button id="resetBox" class="btn btn-ghost" type="button" hidden>框回中心</button>
           <button id="clearBtn" class="btn btn-ghost" type="button" hidden>清空</button>
         </div>
         <div class="drop ocr-drop det-drop" id="dropZone">
-          <div class="ocr-empty" id="emptyHint">把截图拖进来，或直接 Ctrl+V 粘贴<br><span class="hint">招牌、海报、旧书封面都行，一张图里只取一个字</span></div>
-          <div class="det-stage-wrap" id="stageWrap" hidden>
+          <div class="ocr-empty" id="emptyHint">把截图拖进来，或直接 Ctrl+V 粘贴<br><span class="hint">招牌、海报、旧书封面都行，拖框圈住其中一个字</span></div>
+          <div class="crop-stage" id="stageWrap" hidden>
             <canvas id="stageCv"></canvas>
-            <canvas id="selCv" class="det-sel"></canvas>
+            <canvas id="selCv" class="crop-overlay"></canvas>
           </div>
         </div>
+        <div class="crop-tip">拖动框移动 · 拖四个角改大小 · 点框外把框挪过去 · 框是正方形，分格只是参考线</div>
       </section>
 
       <section class="card tool-card">
@@ -111,6 +122,6 @@
   </div>
 </div>
 
-<script type="module" src="../src/js/tools/detective.js?v=20261206-1137"></script>
+<script type="module" src="../src/js/tools/detective.js?v=20261206-1153"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@
 import { gridFromSource, GRID_OUT } from '../font/grid.js';
 import { $, escHtml, toast } from '../core/dom.js';
 import { asset } from '../core/paths.js';
+import { createCropBox } from './crop-box.js';
 
 const GRID = 16;              // 指纹边长
 const CELL_BYTES = GRID * GRID / 2; // 4 bit 量化，128 字节
@@ -33,7 +34,6 @@ let libPromise = null;
 let fontsMeta = new Map();   // 字体名 → fonts.json 里那一条（拿体积，好让「看真字」前有个预期）
 let fontsMetaPromise = null;
 let matchTimer = 0;
-let drag = null;
 
 const el = {
   imgInput: $('imgInput'),
@@ -46,6 +46,9 @@ const el = {
   stageWrap: $('stageWrap'),
   stage: $('stageCv'),
   overlay: $('selCv'),
+  divideSec: $('divideSec'),
+  divideSel: $('divideSel'),
+  resetBox: $('resetBox'),
   invert: $('invert'),
   thr: $('thr'),
   thrVal: $('thrVal'),
@@ -88,8 +91,6 @@ async function setImage(source) {
 
     el.stage.width = cw;
     el.stage.height = chh;
-    el.overlay.width = cw;
-    el.overlay.height = chh;
     const ctx = el.stage.getContext('2d', { willReadFrequently: true });
     ctx.clearRect(0, 0, cw, chh);
     ctx.imageSmoothingQuality = 'high';
@@ -99,12 +100,26 @@ async function setImage(source) {
     el.stageWrap.hidden = false;
     el.drop.classList.add('has-img');
     el.clearBtn.hidden = false;
+    el.divideSec.hidden = false;
+    el.resetBox.hidden = false;
     fitStage();
-    drawOverlay();
+    // 画布尺寸交给取字框一起设，覆盖层和图片永远同源同尺寸
+    state.sel = box.setSize(cw, chh);
     computeGrid();
   } catch (e) {
     toast(e.message, true);
   }
+}
+
+/**
+ * 显示尺寸只改外层容器的最大宽度：画布交给 CSS 撑满，
+ * 又高又长的图不至于把整页顶下去。
+ */
+function fitStage() {
+  if (!state.img || !el.stage.width) return;
+  const avail = el.drop.clientWidth || el.stage.width;
+  const k = Math.max(0.2, Math.min(avail / el.stage.width, 420 / el.stage.height, 3));
+  el.stageWrap.style.maxWidth = `${Math.round(el.stage.width * k)}px`;
 }
 
 function resetImage() {
@@ -118,9 +133,11 @@ function resetImage() {
   el.emptyHint.hidden = false;
   el.drop.classList.remove('has-img');
   el.clearBtn.hidden = true;
+  el.divideSec.hidden = true;
+  el.resetBox.hidden = true;
   el.stage.width = el.stage.height = 1;
   el.overlay.width = el.overlay.height = 1;
-  el.stageWrap.style.width = '';
+  el.stageWrap.style.maxWidth = '';
   clearCanvas(el.srcCv);
   clearCanvas(el.gridCv);
   el.gridHint.textContent = '';
@@ -132,78 +149,23 @@ function resetImage() {
   el.list.innerHTML = '<div class="dict-empty">先给一张图，再填上这个字</div>';
 }
 
-/* ---------- 选区 ---------- */
+/* ---------- 取字框 ---------- */
 
 /**
- * 按容器宽度和最大高度算显示尺寸，只改外层容器的宽度：
- * 画布本身交给 CSS 撑满，覆盖层就能和画布严丝合缝对齐。
+ * 以前是在整张图上自由框一个矩形，框成扁的、宽的都会把字压扁，
+ * 32×32 的格子和字体指纹就对不上。现在统一用 tools/crop-box.js 的正方形框：
+ * 怎么拖都不变形，框里还能按 N×N 打参考格，方便判断字有没有铺满。
  */
-function fitStage() {
-  if (!state.img || !el.stage.width) return;
-  const avail = el.drop.clientWidth || el.stage.width;
-  const k = Math.max(0.2, Math.min(avail / el.stage.width, 380 / el.stage.height, 3));
-  el.stageWrap.style.width = `${Math.round(el.stage.width * k)}px`;
-}
-
-function pointOf(e) {
-  const r = el.overlay.getBoundingClientRect();
-  return {
-    x: (e.clientX - r.left) * (el.overlay.width / r.width),
-    y: (e.clientY - r.top) * (el.overlay.height / r.height)
-  };
-}
-
-function rectOf(a, b) {
-  const x = Math.max(0, Math.min(a.x, b.x));
-  const y = Math.max(0, Math.min(a.y, b.y));
-  const x2 = Math.min(el.overlay.width, Math.max(a.x, b.x));
-  const y2 = Math.min(el.overlay.height, Math.max(a.y, b.y));
-  return { x, y, w: x2 - x, h: y2 - y };
-}
-
-function drawOverlay() {
-  const ctx = el.overlay.getContext('2d');
-  ctx.clearRect(0, 0, el.overlay.width, el.overlay.height);
-  const s = state.sel;
-  if (!s) return;
-  ctx.fillStyle = 'rgba(15,18,25,0.45)';
-  ctx.fillRect(0, 0, el.overlay.width, el.overlay.height);
-  ctx.clearRect(s.x, s.y, s.w, s.h);
-  ctx.strokeStyle = '#0f766e';
-  ctx.lineWidth = Math.max(2, el.overlay.width / 400);
-  ctx.strokeRect(s.x, s.y, s.w, s.h);
-}
-
-el.overlay.addEventListener('pointerdown', (e) => {
-  if (!state.img) return;
-  try { el.overlay.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件没有真实指针，忽略 */ }
-  const p = pointOf(e);
-  drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+const box = createCropBox({
+  overlay: el.overlay,
+  divide: 3,
+  color: '#0f766e',
+  onChange: (rect) => {
+    state.sel = rect;
+    state.autoThr = true;   // 换了区域，原来的阈值不作数，重新自动估
+    computeGrid();
+  }
 });
-
-el.overlay.addEventListener('pointermove', (e) => {
-  if (!drag) return;
-  const p = pointOf(e);
-  drag.x1 = p.x;
-  drag.y1 = p.y;
-  state.sel = rectOf({ x: drag.x0, y: drag.y0 }, { x: drag.x1, y: drag.y1 });
-  drawOverlay();
-});
-
-function endDrag(e) {
-  if (!drag) return;
-  const p = pointOf(e);
-  const r = rectOf({ x: drag.x0, y: drag.y0 }, { x: p.x, y: p.y });
-  drag = null;
-  // 只是点了一下（没拖动）就当没发生，别把已经框好的选区清掉
-  if (r.w < 6 || r.h < 6) { drawOverlay(); return; }
-  state.sel = r;
-  state.autoThr = true;
-  drawOverlay();
-  computeGrid();
-}
-el.overlay.addEventListener('pointerup', endDrag);
-el.overlay.addEventListener('pointercancel', () => { drag = null; drawOverlay(); });
 
 /* ---------- 取格 ---------- */
 
@@ -716,6 +678,12 @@ el.thr.addEventListener('input', () => {
 el.invert.addEventListener('change', () => {
   state.autoThr = true;
   computeGrid();
+});
+
+el.divideSel.addEventListener('change', () => box.setDivide(Number(el.divideSel.value)));
+el.resetBox.addEventListener('click', (e) => {
+  e.stopPropagation();
+  state.sel = box.reset();
 });
 
 window.addEventListener('resize', fitStage);

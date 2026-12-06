@@ -881,6 +881,56 @@
   margin: auto;
 }
 
+/* 取字框：图片画布 + 覆盖层，两层同尺寸叠放，覆盖层吃指针 */
+.crop-stage {
+  position: relative;
+  width: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  line-height: 0;
+}
+
+.crop-stage canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.crop-stage .crop-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.crop-divide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.crop-divide[hidden] { display: none; }
+
+.crop-divide select {
+  font: inherit;
+  padding: 5px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+}
+
+.crop-tip {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--text-mute);
+}
+
 .ocr-params {
   display: flex;
   flex-direction: column;
@@ -1066,27 +1116,6 @@
 /* ---------- 字体侦探 ---------- */
 
 .det-drop { min-height: 150px; }
-
-.det-stage-wrap {
-  position: relative;
-  width: 100%;
-  line-height: 0;
-}
-
-.det-stage-wrap canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.det-stage-wrap .det-sel {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  cursor: crosshair;
-  touch-action: none;
-}
 
 .det-char-row {
   display: flex;
@@ -1318,4 +1347,11 @@
   }
   .tool-side.is-sticky { position: static; }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 620px) {
+  /* 手机上卡片标题和右边的说明挤在一行会各自断字，说明单独占一行 */
+  .tool-card-head { flex-wrap: wrap; }
+  .tool-card-head > span:first-child { white-space: nowrap; }
+  .tool-card-head .hint { flex: 1 1 100%; }
 }

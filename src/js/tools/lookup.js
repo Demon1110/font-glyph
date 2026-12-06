@@ -10,15 +10,17 @@
  * 候选索引 6000+ 字建一次要两三秒，建完存 IndexedDB，换张图直接查。
  */
 
-import { gridFromSource, GRID_OUT } from '../font/grid.js';
+import { gridFromImageData, GRID_OUT } from '../font/grid.js';
 import { buildGlyphIndex, matchGlyphGrid } from '../font/glyph-ocr.js';
 import { createCanvasRenderer } from '../font/font-decode.js';
 import { gb2312Chars, gb2312Symbols } from '../core/gb2312.js';
 import { idbGet, idbSet } from '../core/fp-store.js';
 import { $, escHtml, copyText } from '../core/dom.js';
 import { toast, bindFilePicker } from './page-kit.js';
+import { createCropBox } from './crop-box.js';
 
 const ASCII = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,;:!?()[]{}<>+-*/%&@#\'"\\|~';
+const MAX_SIDE = 1600;   // 画布最长边，超大图先压到这个尺寸再算，省内存
 
 const state = {
   img: null,          // ImageBitmap / HTMLImageElement
@@ -34,7 +36,13 @@ const el = {
   pasteBtn: $('pasteBtn'),
   clearBtn: $('clearBtn'),
   drop: $('dropZone'),
-  preview: $('preview'),
+  empty: $('emptyHint'),
+  stageWrap: $('stageWrap'),
+  stage: $('stageCv'),
+  overlay: $('cropCv'),
+  divideSec: $('divideSec'),
+  divideSel: $('divideSel'),
+  resetBox: $('resetBox'),
   invert: $('invert'),
   thr: $('thr'),
   thrVal: $('thrVal'),
@@ -48,6 +56,18 @@ const el = {
   poolHint: $('poolHint'),
   paramHint: $('paramHint')
 };
+
+/** 取字框：正方形，框里按 N×N 打参考格 */
+const box = createCropBox({
+  overlay: el.overlay,
+  divide: 3,
+  color: '#5b6cf9',
+  onChange: () => { drawSource(); refresh(); }
+});
+
+/** 裁框用的临时画布，反复用同一张 */
+const cropCv = document.createElement('canvas');
+const cropCtx = cropCv.getContext('2d', { willReadFrequently: true });
 
 /* ---------- 图片 ---------- */
 
@@ -64,12 +84,32 @@ async function loadImageFromFile(file) {
 
 async function setImage(file) {
   try {
-    state.img = await loadImageFromFile(file);
-    const url = URL.createObjectURL(file);
-    el.preview.src = url;
-    el.preview.hidden = false;
+    const img = await loadImageFromFile(file);
+    state.img = img;
+    const w = img.width || img.naturalWidth;
+    const h = img.height || img.naturalHeight;
+    if (!w || !h) throw new Error('图片尺寸读不出来');
+
+    // 超大图先压到 MAX_SIDE 以内：取字框按画布像素算，压过之后坐标统一，也不用担心内存
+    const s = Math.min(1, MAX_SIDE / Math.max(w, h));
+    const cw = Math.max(1, Math.round(w * s));
+    const ch = Math.max(1, Math.round(h * s));
+    el.stage.width = cw;
+    el.stage.height = ch;
+    const ctx = el.stage.getContext('2d', { willReadFrequently: true });
+    ctx.imageSmoothingQuality = 'high';
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.drawImage(img, 0, 0, cw, ch);
+
+    el.empty.hidden = true;
+    el.stageWrap.hidden = false;
     el.drop.classList.add('has-img');
     el.clearBtn.hidden = false;
+    el.divideSec.hidden = false;
+    el.resetBox.hidden = false;
+
+    box.setSize(cw, ch);
+    fitStage();
     drawSource();
     await refresh();
   } catch (e) {
@@ -77,17 +117,37 @@ async function setImage(file) {
   }
 }
 
+/** 显示尺寸只改容器宽度：画布交给 CSS 撑满，太高的图不至于把整页顶下去 */
+function fitStage() {
+  if (!state.img || !el.stage.width) return;
+  const avail = el.drop.clientWidth || el.stage.width;
+  const k = Math.max(0.2, Math.min(avail / el.stage.width, 460 / el.stage.height, 3));
+  el.stageWrap.style.maxWidth = `${Math.round(el.stage.width * k)}px`;
+}
+
+/** 当前框里那一块 RGBA，取不到返回 null */
+function cropPixels() {
+  const r = box.rect;
+  if (!r || !state.img) return null;
+  cropCv.width = r.w;
+  cropCv.height = r.h;
+  cropCtx.clearRect(0, 0, r.w, r.h);
+  cropCtx.drawImage(el.stage, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+  return cropCtx.getImageData(0, 0, r.w, r.h);
+}
+
 function drawSource() {
   const cv = el.srcCv;
   const ctx = cv.getContext('2d');
-  const w = state.img.width || state.img.naturalWidth;
-  const h = state.img.height || state.img.naturalHeight;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, cv.width, cv.height);
-  const s = Math.min(cv.width / w, cv.height / h);
-  const dw = w * s;
-  const dh = h * s;
-  ctx.drawImage(state.img, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
+  const r = box.rect;
+  if (!r || !state.img) return;
+  const s = Math.min(cv.width / r.w, cv.height / r.h);
+  const dw = r.w * s;
+  const dh = r.h * s;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(el.stage, r.x, r.y, r.w, r.h, (cv.width - dw) / 2, (cv.height - dh) / 2, dw, dh);
 }
 
 function drawGrid() {
@@ -162,10 +222,16 @@ async function refresh() {
   if (!state.img) return;
   const token = ++queryToken;
   const thr = Number(el.thr.value);
-  state.grid = gridFromSource(state.img, { invert: el.invert.checked, threshold: thr });
+
+  // 只取框里那块。框是正方形，缩放不会把字压扁，格子里也就不会混进邻字
+  const px = cropPixels();
+  state.grid = px ? gridFromImageData(px.data, px.width, px.height, {
+    invert: el.invert.checked,
+    threshold: thr
+  }) : null;
   drawGrid();
   if (!state.grid) {
-    el.candList.innerHTML = '<div class="dict-empty">图里没找到墨迹，调一下阈值或勾上反色</div>';
+    el.candList.innerHTML = '<div class="dict-empty">框里没找到墨迹：把框挪到字上，或调一下阈值</div>';
     el.candHint.textContent = '—';
     return;
   }
@@ -235,10 +301,13 @@ document.addEventListener('paste', (e) => {
 el.clearBtn.addEventListener('click', () => {
   state.img = null;
   state.grid = null;
-  el.preview.hidden = true;
-  el.preview.removeAttribute('src');
+  el.stageWrap.hidden = true;
+  el.stageWrap.style.maxWidth = '';
+  el.empty.hidden = false;
   el.drop.classList.remove('has-img');
   el.clearBtn.hidden = true;
+  el.divideSec.hidden = true;
+  el.resetBox.hidden = true;
   el.candList.innerHTML = '<div class="dict-empty">先给一张字图</div>';
   el.candHint.textContent = '—';
   const g = el.gridCv.getContext('2d');
@@ -246,6 +315,10 @@ el.clearBtn.addEventListener('click', () => {
   const s = el.srcCv.getContext('2d');
   s.clearRect(0, 0, el.srcCv.width, el.srcCv.height);
 });
+
+el.divideSel.addEventListener('change', () => box.setDivide(Number(el.divideSel.value)));
+el.resetBox.addEventListener('click', () => box.reset());
+window.addEventListener('resize', fitStage);
 
 let thrTimer = 0;
 el.thr.addEventListener('input', () => {
