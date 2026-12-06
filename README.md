@@ -566,7 +566,7 @@ dec.json('uplus');                    // { "U+6A4B": "和", ... }
 
 icon font 在网页里好用，但要进设计稿、要改颜色、要按需加载就不方便了。把字体拖进来，每个字形直接 `getPath().toPathData()` 拆成 path，导四种产物：
 
-- **sprite**：一个 `sprite.svg`，每个图标一个 `<symbol>`，页面里 `<use href="sprite.svg#id">` 直接引
+- **sprite**：一个 `sprite.svg`，每个图标一个 `<symbol>`，页面里 `<use href="sprite.svg#id">` 直接引。文件本身也是能看的：根节点上另有一组 `<use>` 预览格（8 列，灰底圆角），双击打开就能核对导出了哪些图标——之前根节点挂着 `display:none`，当 sprite 用没问题，但直接打开是一片白。预览那段包在 `<g id="preview">` 里，真引 sprite 时不渲染，嫌文件大可以整段删掉
 - **单个 SVG**：按字形名或码点命名，超过 24 个会提示浏览器可能拦下载
 - **用法 CSS**：`.icon` 那套基础样式 + 示例标签
 - **path JSON**：`{ id: { codepoint, viewBox, path } }`，喂给别的构建流程

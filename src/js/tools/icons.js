@@ -162,12 +162,42 @@ function pickedIcons() {
   return state.icons.filter((ic) => state.picked.has(ic.cp));
 }
 
+const TILE = 44;      // 预览格边长
+const GAP = 6;
+const COLS = 8;       // 预览最多排 8 列
+const INSET = 8;      // 格内留白，图形实际画 28×28
+
+/**
+ * 导出的 sprite 既是能用的 sprite，也是能直接打开看的预览图。
+ * 老版本在根节点上写了 display:none，用 <use href="sprite.svg#id"> 没问题，
+ * 但文件本身点开是一片空白——没人能确认里面到底有没有东西。
+ * 所以把 <symbol> 留在根上（symbol 从不直接渲染，不影响当 sprite 用），
+ * 另加一组纯展示用的 <use> 预览格；只想当 sprite 的话，整段 <g id="preview"> 可以删掉。
+ */
 function spriteText() {
   const items = pickedIcons();
-  const body = items.map((ic) => `  <symbol id="${ic.id}" viewBox="${ic.vb}"><path d="${ic.d}"/></symbol>`).join('\n');
-  return `<!-- 图标字体拆出的 sprite：${esc(state.label)}，共 ${items.length} 个
-     用法：<svg class="icon"><use href="sprite.svg#${items[0] ? items[0].id : 'i-e600'}"></use></svg> -->
-<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  const n = items.length;
+  const cols = Math.min(COLS, Math.max(n, 1));
+  const rows = Math.ceil(n / cols);
+  const w = cols * TILE + (cols + 1) * GAP;
+  const h = rows * TILE + (rows + 1) * GAP;
+
+  const tiles = items.map((ic, i) => {
+    const x = GAP + (i % cols) * (TILE + GAP);
+    const y = GAP + Math.floor(i / cols) * (TILE + GAP);
+    return `    <rect x="${x}" y="${y}" width="${TILE}" height="${TILE}" rx="6" fill="#f1f3f7"/>
+    <use href="#${ic.id}" x="${x + INSET}" y="${y + INSET}" width="${TILE - INSET * 2}" height="${TILE - INSET * 2}" fill="#20242c"/>`;
+  }).join('\n');
+
+  const body = items.map((ic) => `  <symbol id="${ic.id}" viewBox="${ic.vb}"><title>${ic.id} · U+${hex(ic.cp)}</title><path d="${ic.d}"/></symbol>`).join('\n');
+
+  return `<!-- 图标字体拆出的 sprite：${esc(state.label)}，共 ${n} 个
+     用法：<svg class="icon"><use href="sprite.svg#${items[0] ? items[0].id : 'i-e600'}"></use></svg>
+     下面 <g id="preview"> 只是给「直接打开这个文件」用的预览格，当 sprite 引入时不会渲染，嫌大可整段删掉。 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+  <g id="preview" fill="currentColor">
+${tiles}
+  </g>
 ${body}
 </svg>`;
 }
