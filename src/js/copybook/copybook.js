@@ -13,6 +13,8 @@
 import { unwrapTtc, readFontMeta } from '../font/fontkit.js';
 import { DictStore } from '../core/dict.js';
 import { escHtml, safeName, size, toast, fallbackCopy } from '../core/dom.js';
+import { createStore, localPersist } from '../core/signal.js';
+import { bindAll } from '../core/bind.js';
 import { installPngExport, GRID_NAME } from './png.js';
 import { SITE_ROOT } from '../core/paths.js';
 
@@ -193,7 +195,15 @@ class CopybookMaker {
       footer: true,
       pageNo: true
     };
-    this.s = { ...this.DEFAULTS };
+    // 设置统一收进 store：控件绑定、落盘、联动重绘都从这一个地方派发。
+    // 存储格式从「裸对象」升到 { v, d }，老数据靠 migrate 平滑读进来。
+    this.store = createStore(this.DEFAULTS, {
+      persist: localPersist('copybook:settings'),
+      version: 1,
+      migrate: (data) => data,
+    });
+    // 保留 this.s 的引用（渲染代码里到处用），peek() 返回的就是 store 内部那个对象
+    this.s = this.store.peek();
 
     this.font = null;
     this.fontLabel = '';
@@ -215,7 +225,27 @@ class CopybookMaker {
     this._toastTimer = 0;
 
     this._bindEvents();
-    this._wireA11y();
+    // 控件 ↔ state：分段按钮高亮、滑块读数、label/aria 关联都在 bindAll 里做
+    this.binding = bindAll(document, this.store, {
+      format: {
+        cols: (v) => `${v} 格`,
+        margin: (v) => `${v} mm`,
+        model: (v) => `${v} 个`,
+        trace: (v) => `${v} 个`,
+        // 空白格数是算出来的：范字 + 描红之外的格子才叫空白
+        blank: () => `${this._split(this.s.model, this.s.trace, this.s.blank).b} 个`,
+        traceAlpha: (v) => `${v} %`,
+        rows: (v) => `${v} 行`,
+        blankRows: (v) => `${v} 行`,
+      },
+    });
+    // 任何一项变了：配色预设要先摊成三个颜色，然后刷新派生文案、排一次版
+    this.store.subscribe((keys) => {
+      if (keys.includes('theme')) this._applyTheme(this.store.get('theme'));
+      this._syncInputs();
+      this._scheduleRender();
+    });
+    this.charsInput.setAttribute('aria-label', '要练习的字');
     this._initPrintTip();
     this._restore();
     this._syncInputs();
@@ -229,45 +259,30 @@ class CopybookMaker {
 
   get SET_KEY() { return 'copybook:settings'; }
 
-  _save() {
-    try {
-      localStorage.setItem(this.SET_KEY, JSON.stringify({ ...this.s, chars: this.charsInput.value }));
-    } catch (e) { /* 隐私模式禁用存储时忽略 */ }
-  }
-
   _restore() {
     const q = new URLSearchParams(location.search);
-    let saved = {};
-    try { saved = JSON.parse(localStorage.getItem(this.SET_KEY) || '{}') || {}; } catch (e) { /* ignore */ }
 
+    // 分享链接里的设置优先，其次才是本地存的那份（store 构造时已经读进来了）
     if (q.get('s')) {
       try {
         const json = new TextDecoder().decode(Uint8Array.from(atob(q.get('s')), (c) => c.charCodeAt(0)));
-        Object.assign(this.s, JSON.parse(json));
+        this.store.patch(JSON.parse(json));
       } catch (e) { /* 链接里的设置坏了就用本地的 */ }
-    } else {
-      Object.assign(this.s, saved);
     }
-    const chars = q.get('chars') || saved.chars || this.DEFAULTS.chars;
+    const chars = q.get('chars') || this.store.get('chars') || this.DEFAULTS.chars;
+    this.store.set('chars', chars);
     this.charsInput.value = chars;
-    this.s.chars = chars;
     this._linkFont = q.get('font') || '';
   }
 
   _set(key, val) {
-    this.s[key] = val;
-    if (key === 'theme') this._applyTheme(val);
-    this._syncInputs();
-    this._save();
-    this._scheduleRender();
+    this.store.set(key, val);
   }
 
   /** 套用配色预设：三处颜色一起换，纸面底色交给 _buildSheet */
   _applyTheme(name) {
     const p = this.PALETTES[name] || this.PALETTES.plain;
-    this.s.lineColor = p.line;
-    this.s.traceColor = p.trace;
-    this.s.modelColor = p.model;
+    this.store.patch({ lineColor: p.line, traceColor: p.trace, modelColor: p.model });
   }
 
   /** 当前这份字帖的分享地址：文字 + 字体 + 全部版式设置 */
@@ -281,29 +296,10 @@ class CopybookMaker {
     return `${location.origin}${location.pathname}?${q.toString()}`;
   }
 
-  /** 把所有控件刷成当前设置：分段按钮的高亮、颜色框、滑块读数 */
+  /** 把所有控件刷成当前设置：控件状态交给 bindAll，这里只管派生文案 */
   _syncInputs() {
+    this.binding.sync();
     const s = this.s;
-    document.querySelectorAll('[data-set]').forEach((el) => {
-      const key = el.dataset.set;
-      if (el.tagName === 'BUTTON') {
-        const on = s[key] === el.dataset.val;
-        el.classList.toggle('is-active', on);
-        el.setAttribute('aria-pressed', on ? 'true' : 'false');
-      } else if (el.type === 'checkbox') {
-        el.checked = !!s[key];
-      } else if (el.type === 'range' || el.type === 'color' || el.type === 'text') {
-        if (document.activeElement !== el || el.type !== 'text') el.value = s[key];
-      } else if (el.tagName === 'SELECT') {
-        el.value = s[key];
-      }
-    });
-    const label = (k) => ({ cols: `${s.cols} 格`, margin: `${s.margin} mm`, model: `${s.model} 个`, trace: `${s.trace} 个`,
-      blank: `${this._split(s.model, s.trace, s.blank).b} 个`, traceAlpha: `${s.traceAlpha} %`, rows: `${s.rows} 行`, blankRows: `${s.blankRows} 行` }[k]);
-    document.querySelectorAll('[data-val-for]').forEach((el) => {
-      const t = label(el.dataset.valFor);
-      if (t) el.textContent = t;
-    });
     const sp = this._split(s.model, s.trace, s.blank);
     // 竖排是按列走的，文案跟着换成「列」，免得看了对不上
     const per = s.dir === 'v' ? '每列' : '每行';
@@ -321,14 +317,12 @@ class CopybookMaker {
     if (!sc) return;
     // 场景先回到「横排 · 单联 · 逐字」，再由场景自己的设置覆盖，
     // 否则上一套版式（竖排、联版）会残留下来，看着像没生效
-    Object.assign(this.s, { dir: 'h', impose: 1, unit: 'char', trad: false }, sc.s);
+    this.store.patch({ dir: 'h', impose: 1, unit: 'char', trad: false, ...sc.s });
     if (sc.chars) {
       this.charsInput.value = sc.chars;
-      this.s.chars = sc.chars;
+      this.store.set('chars', sc.chars);
     }
-    this._syncInputs();
     this._countChars();
-    this._save();
     this._render();
     if (btn) {
       btn.classList.add('is-flash');
@@ -340,35 +334,13 @@ class CopybookMaker {
   /** 退回默认设置，练习的文字保留 */
   _reset() {
     const keepChars = this.charsInput.value;
-    this.s = { ...this.DEFAULTS, chars: keepChars };
-    try { localStorage.removeItem(this.SET_KEY); } catch (e) { /* ignore */ }
+    // reset 会把所有键写回默认值并落盘；this.s 是 store 内部那个对象，引用不用换
+    this.store.reset();
+    this.store.set('chars', keepChars);
     this.charsInput.value = keepChars;
-    this._syncInputs();
     this._countChars();
-    this._save();
     this._render();
     this.toast('已恢复默认设置，练习的文字保留');
-  }
-
-  /** label 与控件关联、滑块补无障碍名称 —— 读屏和键盘 Tab 才说得清这一项是什么 */
-  _wireA11y() {
-    document.querySelectorAll('[data-set]').forEach((el) => {
-      const key = el.dataset.set;
-      if (!el.id) el.id = `cb-set-${key}`;
-      const prev = el.previousElementSibling;
-      if (prev && prev.tagName === 'LABEL' && !prev.hasAttribute('for')) prev.setAttribute('for', el.id);
-      if (!el.hasAttribute('aria-label') && el.title) el.setAttribute('aria-label', el.title);
-    });
-    document.querySelectorAll('input[type="range"][data-set]').forEach((el) => {
-      if (el.hasAttribute('aria-label')) return;
-      const prev = el.previousElementSibling;
-      const name = prev ? (prev.textContent || '').trim() : '';
-      if (name) el.setAttribute('aria-label', name);
-    });
-    document.querySelectorAll('.cb-seg').forEach((g) => {
-      if (!g.getAttribute('role')) g.setAttribute('role', 'group');
-    });
-    this.charsInput.setAttribute('aria-label', '要练习的字');
   }
 
   _initPrintTip() {
@@ -390,25 +362,8 @@ class CopybookMaker {
     this._lifecycle = new AbortController();
     const { signal } = this._lifecycle;
 
-    document.querySelectorAll('[data-set]').forEach((el) => {
-      const key = el.dataset.set;
-      const read = () => {
-        if (el.type === 'checkbox') return el.checked;
-        if (el.type === 'range') return Number(el.value);
-        return el.value;
-      };
-      const ev = el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input';
-      if (el.tagName === 'BUTTON') {
-        el.addEventListener('click', () => this._set(key, el.dataset.val));
-        return;
-      }
-      el.addEventListener(ev, () => {
-        if (el.type === 'range') { this._set(key, Number(el.value)); return; }
-        this._set(key, read());
-      });
-    });
-
     this.charsInput.addEventListener('input', () => {
+      this.store.set('chars', this.charsInput.value);
       this._countChars();
       this._scheduleRender();
     });
@@ -416,8 +371,8 @@ class CopybookMaker {
       const b = e.target.closest('[data-preset]');
       if (!b) return;
       this.charsInput.value = this.PRESETS[b.dataset.preset];
+      this.store.set('chars', this.charsInput.value);
       this._countChars();
-      this._save();
       this._scheduleRender();
     });
 

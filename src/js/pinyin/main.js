@@ -5,6 +5,8 @@
 
 import { DictStore } from '../core/dict.js';
 import { readJson, writeJson, readText, writeText } from '../core/storage.js';
+import { createStore } from '../core/signal.js';
+import { bindAll } from '../core/bind.js';
 import { installScrollHints } from '../core/scroll-hint.js';
 import { listLocalFonts, saveLocalFont, removeLocalFont } from './local-fonts.js';
 import { SITE_ROOT } from '../core/paths.js';
@@ -107,7 +109,19 @@ const SAMPLE = `# 太上老君说常清静妙经
 
 class PinyinMaker {
   constructor() {
-    this.cfg = { ...DEFAULTS, ...readJson(KEY_CFG, {}), ...fromUrl() };
+    // 配置收进 store：落盘、控件回填、联动重排都走同一套通知。
+    // 存储沿用原来的 key，老数据是裸对象，restore 会按「无版本」读进来。
+    this.store = createStore(DEFAULTS, {
+      persist: {
+        get: () => readJson(KEY_CFG, null),
+        set: (payload) => writeJson(KEY_CFG, payload),
+      },
+      version: 1,
+      migrate: (data) => data,
+    });
+    this.cfg = this.store.peek();
+    // URL 参数只是临时覆盖，不落盘：分享链接进来先按链接里的版式排
+    this.store.patch(fromUrl());
     this.dict = new DictStore();
     this.pyCache = new Map();
     this.lib = [];
@@ -142,6 +156,14 @@ class PinyinMaker {
 
   async init() {
     this.textEl.value = readText(KEY_TEXT) || SAMPLE;
+    this.binding = bindAll(document, this.store, {
+      activeClass: 'is-active',
+    });
+    // 任何一项配置变了：字体行显隐要跟着变，排版要重来一遍
+    this.store.subscribe(() => {
+      this.refreshLocalFontRow();
+      this.schedule();
+    });
     this.bindControls();
     this.bindText();
     await this.loadLibFonts();
@@ -177,33 +199,10 @@ class PinyinMaker {
   /* ---------- 配置项 ---------- */
 
   bindControls() {
-    document.querySelectorAll('[data-set]').forEach((el) => {
-      const key = el.dataset.set;
-      el.addEventListener('input', () => {
-        this.cfg[key] = readValue(el);
-        this.save();
-        this.updateValueLabels();
-        this.schedule();
-      });
-    });
-
+    // 控件与 state 的双向绑定由 bindAll 接管：data-set / data-seg / data-val 都是它认识的写法
     document.querySelectorAll('[data-preset]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.cfg = { ...this.cfg, ...PRESETS[btn.dataset.preset] };
-        this.save();
-        this.refreshControls();
-        this.schedule();
-      });
-    });
-
-    // 分段开关：一组按钮共用 data-seg，data-value 是选中后写入的值
-    document.querySelectorAll('.py-seg').forEach((seg) => {
-      seg.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-seg]');
-        if (!btn) return;
-        this.cfg[btn.dataset.seg] = btn.dataset.value;
-        this.save();
-        this.refreshControls();
+        this.store.patch(PRESETS[btn.dataset.preset]);
         this.schedule();
       });
     });
@@ -219,9 +218,7 @@ class PinyinMaker {
       this.schedule();
     });
     document.getElementById('btnReset').addEventListener('click', () => {
-      this.cfg = { ...DEFAULTS };
-      this.save();
-      this.refreshControls();
+      this.store.reset();
       this.schedule();
     });
     document.getElementById('btnPrint').addEventListener('click', () => this.print());
@@ -272,21 +269,14 @@ class PinyinMaker {
   }
 
   refreshControls() {
-    document.querySelectorAll('[data-set]').forEach((el) => {
-      const v = this.cfg[el.dataset.set];
-      if (el.type === 'checkbox') el.checked = !!v;
-      else el.value = v;
-      // 选项对不上就说明这个字体已经没了（本地字体被清掉之类），退回默认，别留个空白下拉框
-      if (el.id === 'fontPick' && el.value !== String(v)) {
-        this.cfg.font = DEFAULTS.font;
-        el.value = this.cfg.font;
-      }
-    });
+    this.binding.sync();
+    // 选项对不上就说明这个字体已经没了（本地字体被清掉之类），退回默认，别留个空白下拉框
+    const pick = document.getElementById('fontPick');
+    if (pick && pick.selectedIndex >= 0 && pick.value !== String(this.cfg.font)) {
+      this.store.set('font', DEFAULTS.font);
+      this.binding.sync();
+    }
     this.refreshLocalFontRow();
-    document.querySelectorAll('[data-seg]').forEach((btn) => {
-      btn.classList.toggle('is-active', this.cfg[btn.dataset.seg] === btn.dataset.value);
-    });
-    this.updateValueLabels();
   }
 
   /** 「当前使用本地字体 + 移除」这一行只在选中本地字体时出现 */
@@ -297,18 +287,6 @@ class PinyinMaker {
     if (!isLocal) return;
     const hit = this.localfonts.find((f) => f.file === cur.slice(1));
     this.fontLocalName.textContent = hit ? `当前：${hit.name}` : '当前：本地字体';
-  }
-
-  updateValueLabels() {
-    document.querySelectorAll('[data-val]').forEach((span) => {
-      const key = span.dataset.val;
-      const unit = span.dataset.unit || '';
-      span.textContent = this.cfg[key] + unit;
-    });
-  }
-
-  save() {
-    writeJson(KEY_CFG, this.cfg);
   }
 
   saveText() {
@@ -439,11 +417,10 @@ class PinyinMaker {
       document.fonts.add(face);
       this.fontFaces.add(f);
       this.localGroup().append(new Option(name, '@' + f));
-      this.cfg.font = '@' + f;
+      this.store.set('font', '@' + f);
       // 存进 IndexedDB，刷新后还在；存不进去（隐私模式）也不影响这次使用
       await saveLocalFont({ id, name, blob }).catch(() => {});
-      this.save();
-      this.refreshControls();
+      this.binding.sync();
       this.schedule();
       this.setFontState(fixed ? `已载入：${name}（修正了字体版本号）` : `已载入：${name}`);
     } catch (e) {
@@ -471,9 +448,8 @@ class PinyinMaker {
     [...this.fontSel.options].forEach((o) => {
       if (o.value === '@' + file) o.remove();
     });
-    this.cfg.font = DEFAULTS.font;
-    this.save();
-    this.refreshControls();
+    this.store.set('font', DEFAULTS.font);
+    this.binding.sync();
     this.schedule();
     this.setFontState('已移除本地字体，回到系统字体');
   }
@@ -732,13 +708,6 @@ html,body{margin:0;background:#fff;-webkit-print-color-adjust:exact;print-color-
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
-}
-
-function readValue(el) {
-  if (el.type === 'checkbox') return el.checked;
-  if (el.dataset.num != null) return Number(el.value);
-  if (el.type === 'number' || el.type === 'range') return Number(el.value);
-  return el.value;
 }
 
 /** URL 上的查询参数如果和某个配置项同名，就临时覆盖它（不写入本机存储），方便分享版式，如 ?font=@xxx.woff&box=mi */
