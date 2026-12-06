@@ -1226,6 +1226,77 @@
 
 .det-tip { margin-top: 8px; }
 
+/* ---------- 手写体生成器 ---------- */
+
+.hw-layout {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.hw-controls,
+.hw-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.hw-text {
+  width: 100%;
+  min-height: 116px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fffdf8;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.9;
+  resize: vertical;
+}
+
+.hw-text:focus {
+  outline: none;
+  border-color: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, .14);
+}
+
+.hw-sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+  margin-top: 12px;
+}
+
+.hw-sliders .switch {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.hw-sliders .switch b { margin-left: 4px; color: var(--text); font-weight: 600; }
+.hw-sliders input[type="range"] { width: 100%; }
+
+.hw-opt {
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+
+.hw-stage {
+  margin-top: 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.hw-stage canvas { display: block; width: 100%; height: auto; }
+
 .det-note {
   margin-top: 12px;
   padding-top: 10px;
@@ -1241,7 +1312,8 @@
 
 @media (max-width: 900px) {
   .tool-layout,
-  .seal-layout {
+  .seal-layout,
+  .hw-layout {
     grid-template-columns: minmax(0, 1fr);
   }
   .tool-side.is-sticky { position: static; }
