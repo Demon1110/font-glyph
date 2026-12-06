@@ -1,6 +1,6 @@
 ﻿# 字体工具集 · Font Glyph
 
-14 款纯前端的字体工具，全部在浏览器本地运行，文件不上传、不落盘、断网可用。
+15 款纯前端的字体工具，全部在浏览器本地运行，文件不上传、不落盘、断网可用。
 
 **在线演示：<https://github.cary.fun/>**
 
@@ -53,6 +53,7 @@
 | 工具 | 做什么 |
 | --- | --- |
 | [字体子集生成](tools/subset.html) | 网页只用到几十个字，就别下 8 MB 字体：重新打包成能直接安装的 TrueType 子集 |
+| [字体转 WOFF](tools/woff.html) | ttf / otf 逐表 zlib 压成 WOFF，重算校验和，体积通常掉三到五成 |
 | [篆刻印稿生成](tools/seal.html) | 两三个字翻出全部异体，白文朱文、印面排布，600 dpi 导出 PNG / SVG |
 | [图标字体拆 SVG](tools/icons.html) | 把 icon font 里的每个图标拆成 path，导 sprite / zip / CSS / JSON |
 

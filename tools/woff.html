@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>字体转 WOFF · 把 ttf / otf 压成网页用的 woff</title>
+  <meta name="description" content="在浏览器里把 ttf / otf 转成 WOFF：每张表单独 zlib 压缩，体积通常掉一半，字形、cmap、字形名一个不少。重算校验和，产物可直接被浏览器与字体软件读取，文件不上传。">
+  <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
+  <link rel="dns-prefetch" href="https://assets.cary.fun">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Cpath d='M11 9h10M16 9v14M12 23h8' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/woff.css?v=20261206-2312">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">W</div>
+      <div>
+        <h1>字体转 WOFF</h1>
+        <p class="sub">ttf / otf 逐表 zlib 压缩成 woff，重算校验和，浏览器直接能读</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="../index.html">工具首页</a>
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./decode.html">反混淆</a>
+      <a class="btn btn-ghost" href="./subset.html">字体子集</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">1</span>选字体文件</span>
+          <span class="hint">.ttf / .otf，也可以丢 .ttc</span>
+        </div>
+        <div class="font-source">
+          <button id="fileBtn" class="btn btn-ghost" type="button">打开字体文件</button>
+          <input id="fileInput" type="file" accept=".ttf,.otf,.ttc,.otc" hidden>
+        </div>
+        <div class="src-state" id="srcState">还没选字体</div>
+        <div class="drop" id="dropZone">把字体文件拖到这里，或点一下选文件</div>
+      </section>
+
+      <section class="card tool-card" id="tableCard" hidden>
+        <div class="tool-card-head">
+          <span>表清单</span>
+          <span class="hint" id="tableHint"></span>
+        </div>
+        <div class="woff-tables" id="tableBox"></div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>它做了什么</span></div>
+        <div class="kv">
+          <dt>容器</dt>
+          <dd>WOFF 1.0：44 字节头 + 每张表一条目录（20 字节）+ 4 字节对齐的数据区，表内容原样搬进去</dd>
+          <dt>压缩</dt>
+          <dd>每张表单独 zlib（RFC 1950），用浏览器自带的 <code>CompressionStream('deflate')</code>；压不小的表按原样存，读端靠 <code>compLength === origLength</code> 分辨</dd>
+          <dt>顺序</dt>
+          <dd>目录必须按 tag 升序，所以表序会重排；<code>head.checkSumAdjustment</code> 因此要按新布局重算，否则 Windows 装字体和 FontTools 会判坏</dd>
+          <dt>不会发生的事</dt>
+          <dd>不重排字形、不动 cmap、不合并表——它只是个压缩容器，字体内容逐字节保留</dd>
+        </div>
+      </section>
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head"><span><span class="step">2</span>转换结果</span></div>
+        <div class="stat-grid">
+          <div class="stat"><div class="k">原体积</div><div class="v" id="stSrc">—</div></div>
+          <div class="stat"><div class="k">WOFF 体积</div><div class="v" id="stOut">—</div></div>
+          <div class="stat is-accent"><div class="k">减少</div><div class="v" id="stCut">—</div></div>
+          <div class="stat"><div class="k">表数</div><div class="v" id="stTables">—</div></div>
+          <div class="stat"><div class="k">字体版本</div><div class="v" id="stKind" style="font-size:14px">—</div></div>
+          <div class="stat"><div class="k">耗时</div><div class="v" id="stMs">—</div></div>
+        </div>
+        <button id="dlBtn" class="btn-primary" type="button" disabled>下载 .woff</button>
+        <div class="result-actions" id="cssActions" hidden>
+          <button id="copyCssBtn" class="btn btn-ghost" type="button">复制 @font-face</button>
+        </div>
+        <pre class="code-box" id="cssText" hidden></pre>
+        <div class="hint" id="buildHint" style="font-size:12px;color:var(--text-mute)"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    WOFF 1.0 容器 · 压缩走浏览器自带 CompressionStream · 字体只在你的浏览器里处理，不会上传 ·
+    <a href="../index.html">工具首页</a> ·
+    <a href="./viewer.html">字形查看器</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/woff.js?v=20261206-2312"></script>
+</body>
+</html>

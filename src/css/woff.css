@@ -1,0 +1,57 @@
+/* 字体转 WOFF 页专用：表清单的条状图。其余布局走 tools.css 的通用两栏卡片 */
+
+.woff-tables {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 420px;
+  overflow: auto;
+}
+
+.wt-row {
+  display: grid;
+  grid-template-columns: 58px 1fr 172px;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.wt-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--text-mute);
+  letter-spacing: 0.02em;
+}
+
+.wt-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #eef0f6;
+  overflow: hidden;
+}
+
+.wt-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7b8bfa, #4c5cf5);
+  transition: width 0.25s ease;
+}
+
+.wt-row.is-raw .wt-bar i {
+  background: #d5dae6;
+}
+
+.wt-num {
+  text-align: right;
+  color: var(--text-mute);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 720px) {
+  .wt-row {
+    grid-template-columns: 50px 1fr 148px;
+    font-size: 12px;
+  }
+}
