@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+﻿﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -8,11 +8,11 @@
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%239e2b25'/%3E%3Crect x='8' y='8' width='16' height='16' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='%23fff' stroke-width='1' opacity='.55'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1405">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1405">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1405">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1405">
-  <link rel="stylesheet" href="../src/css/x-field.css?v=20261206-1405">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2355">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2355">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2355">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2355">
+  <link rel="stylesheet" href="../src/css/x-field.css?v=20261206-2355">
 </head>
 <body>
 <div class="app">
@@ -59,19 +59,19 @@
 
       <section class="card tool-card">
         <div class="tool-card-head"><span><span class="step">4</span>印面</span></div>
-        <div class="chip-row" id="styleChips">
-          <button class="chip is-active" type="button" data-style="bai">白文（红底白字）</button>
-          <button class="chip" type="button" data-style="zhu">朱文（白底红字）</button>
+        <div class="chip-row" id="styleChips" role="group" aria-label="印面形式">
+          <button class="chip is-active" type="button" data-seg="style" data-value="bai">白文（红底白字）</button>
+          <button class="chip" type="button" data-seg="style" data-value="zhu">朱文（白底红字）</button>
         </div>
-        <div class="chip-row" id="layoutChips">
-          <button class="chip is-active" type="button" data-layout="auto">自动排布</button>
-          <button class="chip" type="button" data-layout="col">竖排一列</button>
-          <button class="chip" type="button" data-layout="row">横排一行</button>
-          <button class="chip" type="button" data-layout="tian">田字 2×2</button>
+        <div class="chip-row" id="layoutChips" role="group" aria-label="排布方式">
+          <button class="chip is-active" type="button" data-seg="layout" data-value="auto">自动排布</button>
+          <button class="chip" type="button" data-seg="layout" data-value="col">竖排一列</button>
+          <button class="chip" type="button" data-seg="layout" data-value="row">横排一行</button>
+          <button class="chip" type="button" data-seg="layout" data-value="tian">田字 2×2</button>
         </div>
-        <div class="chip-row" id="dirChips">
-          <button class="chip is-active" type="button" data-dir="normal">正刻（可读）</button>
-          <button class="chip" type="button" data-dir="mirror">镜像（刻版反字）</button>
+        <div class="chip-row" id="dirChips" role="group" aria-label="刻法方向">
+          <button class="chip is-active" type="button" data-seg="dir" data-value="normal">正刻（可读）</button>
+          <button class="chip" type="button" data-seg="dir" data-value="mirror">镜像（刻版反字）</button>
         </div>
         <!-- 印面参数由 seal.js 的 SCHEMA 声明、core/x-field.js 渲染 -->
         <div class="xf-stack" id="cfgFields"></div>
@@ -99,6 +99,6 @@
 </div>
 
 <script src="../src/js/vendor/opentype.min.js"></script>
-<script type="module" src="../src/js/tools/seal.js?v=20261206-1405"></script>
+<script type="module" src="../src/js/tools/seal.js?v=20261206-2355"></script>
 </body>
 </html>

@@ -8,7 +8,8 @@
  */
 
 import { downloadBlob as download, escHtml as esc, safeName } from '../core/dom.js';
-import { createStore } from '../core/signal.js';
+import { createStore, localPersist } from '../core/signal.js';
+import { bindAll } from '../core/bind.js';
 import { renderFields } from '../core/x-field.js';
 import { toast, fmtNum, createFontSource } from './page-kit.js';
 
@@ -30,7 +31,7 @@ const DPI = 600;
 const cfg = createStore({
   style: 'bai', layout: 'auto', dir: 'normal',
   border: 6, pad: 7, size: 30, ink: '#9e2b25',
-});
+}, { persist: localPersist('seal:settings'), version: 1 });
 
 const SCHEMA = [
   { key: 'border', label: '边栏粗细', type: 'range', min: 0, max: 14, step: 1, unit: '%',
@@ -424,39 +425,19 @@ const src = createFontSource({
 
 /* ---------- 印面参数：控件由 SCHEMA 渲染，值变化统一从 store 通知 ---------- */
 
+// 三组 chip（style / layout / dir）也是配置项，一并交给 bindAll 管选中态。
+// 先绑 chip 再渲染 x-field，避免同一批控件被绑两遍。
+bindAll(el.styleChips.parentElement, cfg);
+
 renderFields(SCHEMA, el.cfgFields, cfg);
 
-// 任何一项变了（含 chip 改的 style/layout/dir）：先把 chip 选中态对齐，再重画
-cfg.subscribe(() => { syncChips(); render(); });
+// 任何一项变了都重画（chip 改的 style/layout/dir 也走这里）
+cfg.subscribe(() => render());
 
 el.text.addEventListener('input', () => {
   state.text = el.text.value;
   refreshText();
 });
-
-/** chip 的选中态由 store 的值决定，不再靠点击时逐个 toggle */
-function syncChips() {
-  const rows = [[el.styleChips, 'style'], [el.layoutChips, 'layout'], [el.dirChips, 'dir']];
-  for (const [box, key] of rows) {
-    for (const chip of box.querySelectorAll('.chip')) {
-      const on = chip.dataset[key] === String(cfg.get(key));
-      chip.classList.toggle('is-active', on);
-      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
-  }
-}
-
-function bindChips(container, key) {
-  container.addEventListener('click', (e) => {
-    const chip = e.target.closest('.chip');
-    if (!chip) return;
-    cfg.set(key, chip.dataset[key]);
-  });
-}
-
-bindChips(el.styleChips, 'style');
-bindChips(el.layoutChips, 'layout');
-bindChips(el.dirChips, 'dir');
 
 el.pngBtn.addEventListener('click', () => {
   el.canvas.toBlob((blob) => {
@@ -473,6 +454,5 @@ el.svgBtn.addEventListener('click', () => {
   toast('已导出 SVG，路径可在 AI / Inkscape 里继续改');
 });
 
-syncChips();
 render();
 src.loadLibraryList();
