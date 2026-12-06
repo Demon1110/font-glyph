@@ -217,6 +217,11 @@ body.home {
   font-weight: 400;
 }
 
+/* 窄屏用的分类简称，宽屏隐藏（手机上四个全称塞不下） */
+.nav-sub .n-short {
+  display: none;
+}
+
 .side-foot {
   margin-top: auto;
   padding: 16px 10px 4px;
@@ -497,54 +502,108 @@ body.home {
     z-index: 10;
     flex-direction: row;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
     height: auto;
-    padding: 10px 14px;
+    padding: 8px 10px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
     overflow-x: auto;
     overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .side::-webkit-scrollbar,
+  .side-nav::-webkit-scrollbar {
+    display: none;
   }
   .side-brand {
-    padding: 0 10px 0 0;
+    flex: none;
+    padding: 0 6px 0 0;
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+  }
+  .brand-name {
+    font-size: 13px;
   }
   .brand-tag,
   .side-foot,
-  .nav-item .nav-chevron,
   .nav-count {
     display: none;
   }
+  /* 手机上「分类」这一层折叠没有意义：它展开的就是旁边这四个链接，
+     按钮本身还要多占一次点击，直接滑掉；「首页」也不用占位，左上角图标就是回首页 */
+  #navGroupBtn,
+  .side-nav > .nav-item[data-spy='top'] {
+    display: none;
+  }
   .side-nav {
+    flex: 1 1 auto;
     flex-direction: row;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     min-width: 0;
     overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    /* 右边留一道淡出，提示这一排还能往左滑 */
+    mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
   }
   .nav-item {
     width: auto;
-    padding: 7px 10px;
+    padding: 8px 11px;
+    font-size: 13px;
     white-space: nowrap;
   }
   .nav-group {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 4px;
+    display: contents;
   }
   .nav-sub {
+    flex: 1 1 auto;
     flex-direction: row;
+    justify-content: space-between;
     margin: 0;
     padding: 0;
-    overflow-x: auto;
+    gap: 2px;
+    overflow: visible;
   }
   .nav-sub a {
     white-space: nowrap;
-    padding: 7px 10px;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+  .nav-sub a::before {
+    display: none;
   }
   .group {
-    scroll-margin-top: 64px;
+    scroll-margin-top: 60px;
+  }
+}
+
+@media (max-width: 420px) {
+  /* 只留图标：390 宽时把省下的 90px 让给四个分类链接 */
+  .side-brand .brand-name {
+    display: none;
+  }
+  .nav-sub .n-long {
+    display: none;
+  }
+  .nav-sub .n-short {
+    display: inline;
+  }
+  .side {
+    padding: 8px 8px;
+  }
+  .nav-item,
+  .nav-sub a {
+    padding: 8px 9px;
+    font-size: 12.5px;
+  }
+  .main {
+    padding: 16px 14px 48px;
   }
 }
 
