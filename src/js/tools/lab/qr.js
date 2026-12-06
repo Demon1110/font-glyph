@@ -19,15 +19,131 @@ if (window.qrcode && qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs['UTF
 }
 
 const store = createStore(
-  { ec: 'M', size: 512, margin: 4, fg: '#1b1f27', bg: '#ffffff' },
-  { persist: localPersist('lab:qr:v1'), version: 1 }
+  { ec: 'M', size: 512, margin: 4, fg: '#1b1f27', bg: '#ffffff', kind: 'text', dot: 'square', logoScale: 0.2 },
+  { persist: localPersist('lab:qr:v1'), version: 2 }
 );
 
 const canvas = $('qrCanvas');
 const ctx = canvas.getContext('2d');
 let qr = null;
+let logoImg = null;      // 画布上用的位图
+let logoUrl = '';        // SVG 里内嵌的 data URL
+
+/* ---------- 内容模板 ---------- */
+
+/** Wi-Fi 的载荷格式里 \ ; , : " 都要转义，否则密码里带分号就会截断 */
+function escWifi(s) {
+  return String(s || '').replace(/([\\;,:"])/g, '\\$1');
+}
+
+function val(id) {
+  const el = $(id);
+  return el ? el.value.trim() : '';
+}
+
+/** 按当前内容类型拼出二维码要装的那串字符 */
+function composeText() {
+  const kind = store.get('kind');
+  if (kind === 'wifi') {
+    const ssid = val('wifiSsid');
+    if (!ssid) return '';
+    const enc = $('wifiEnc').value;
+    if (enc === 'nopass') return `WIFI:T:nopass;S:${escWifi(ssid)};;`;
+    return `WIFI:T:${enc};S:${escWifi(ssid)};P:${escWifi(val('wifiPass'))};;`;
+  }
+  if (kind === 'vcard') {
+    const name = val('vName');
+    const tel = val('vTel');
+    const org = val('vOrg');
+    const mail = val('vMail');
+    if (!name && !tel && !org && !mail) return '';
+    const rows = ['BEGIN:VCARD', 'VERSION:3.0'];
+    if (name) rows.push(`N:${name}`, `FN:${name}`);
+    if (org) rows.push(`ORG:${org}`);
+    if (tel) rows.push(`TEL;TYPE=CELL:${tel}`);
+    if (mail) rows.push(`EMAIL:${mail}`);
+    rows.push('END:VCARD');
+    return rows.join('\n');
+  }
+  if (kind === 'tel') {
+    const num = val('telNum');
+    return num ? `tel:${num.replace(/\s+/g, '')}` : '';
+  }
+  if (kind === 'sms') {
+    const num = val('smsNum');
+    if (!num) return '';
+    return `SMSTO:${num}:${val('smsMsg')}`;
+  }
+  if (kind === 'geo') {
+    const lat = Number(val('geoLat'));
+    const lng = Number(val('geoLng'));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (!val('geoLat') && !val('geoLng'))) return '';
+    return `geo:${lat},${lng}`;
+  }
+  return $('qrText').value;
+}
+
+/** 模板类内容由表单拼出来，文本类直接读输入框 */
+function syncText() {
+  const kind = store.get('kind');
+  const ta = $('qrText');
+  ta.readOnly = kind !== 'text';
+  ta.classList.toggle('is-readonly', kind !== 'text');
+  if (kind !== 'text') ta.value = composeText();
+}
+
+function showPanels() {
+  const kind = store.get('kind');
+  document.querySelectorAll('.lab-qr-panel').forEach((box) => {
+    box.hidden = box.dataset.kind !== kind;
+  });
+  // 非文本类型时输入框变成只读的载荷预览，内容由上面的字段拼出来
+  syncText();
+}
 
 /* ---------- 生成 ---------- */
+
+function roundRect(x, y, w, h, r) {
+  if (typeof ctx.roundRect === 'function') {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+function drawLogo(px) {
+  if (!logoImg) return;
+  const size = px * store.get('logoScale');
+  const pad = Math.max(2, size * 0.14);
+  const x = (px - size) / 2;
+  const y = (px - size) / 2;
+  ctx.beginPath();
+  roundRect(x - pad, y - pad, size + pad * 2, size + pad * 2, size * 0.16);
+  ctx.fillStyle = store.get('bg');
+  ctx.fill();
+  const k = Math.min(size / logoImg.width, size / logoImg.height);
+  const w = logoImg.width * k;
+  const h = logoImg.height * k;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(logoImg, x + (size - w) / 2, y + (size - h) / 2, w, h);
+  ctx.imageSmoothingEnabled = false;
+}
+
+/**
+ * 三个角上的定位图案必须保持方块：扫码器先靠它找码，
+ * 一旦变成圆点，连自家的 jsQR 都定位不到。所以圆点 / 圆角只作用在数据区。
+ */
+function inFinder(r, c, n) {
+  return (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+}
 
 function drawQr() {
   if (!qr) return;
@@ -37,6 +153,7 @@ function drawQr() {
   // 每个码点取整数像素，避免缩放插值把边缘糊掉
   const cell = Math.max(1, Math.floor(store.get('size') / total));
   const px = cell * total;
+  const shape = store.get('dot');
 
   canvas.width = px;
   canvas.height = px;
@@ -46,9 +163,22 @@ function drawQr() {
   ctx.fillStyle = store.get('fg');
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
-      if (qr.isDark(r, c)) ctx.fillRect((c + margin) * cell, (r + margin) * cell, cell, cell);
+      if (!qr.isDark(r, c)) continue;
+      const x = (c + margin) * cell;
+      const y = (r + margin) * cell;
+      if (shape === 'dot' && !inFinder(r, c, n)) {
+        ctx.beginPath();
+        ctx.arc(x + cell / 2, y + cell / 2, cell * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (shape === 'round' && !inFinder(r, c, n)) {
+        roundRect(x, y, cell, cell, cell * 0.32);
+        ctx.fill();
+      } else {
+        ctx.fillRect(x, y, cell, cell);
+      }
     }
   }
+  drawLogo(px);
   $('qrNote').textContent = `${n} × ${n} 模块 · 实际输出 ${px} × ${px} px`;
 }
 
@@ -59,7 +189,7 @@ function build() {
     canvas.width = canvas.height = 256;
     ctx.fillStyle = '#f4f5f7';
     ctx.fillRect(0, 0, 256, 256);
-    $('qrHint').textContent = '还没有内容';
+    $('qrHint').textContent = store.get('kind') === 'text' ? '还没有内容' : '填完上面的字段就出图';
     $('qrNote').textContent = '';
     return;
   }
@@ -90,19 +220,91 @@ $('svgBtn').addEventListener('click', () => {
   const n = qr.getModuleCount();
   const m = store.get('margin');
   const total = n + m * 2;
-  // 所有码点合成一条 path：文件小，而且任意放大都不糊
-  let d = '';
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
-      if (qr.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+  const shape = store.get('dot');
+
+  let markup = '';
+  if (shape === 'dot' || shape === 'round') {
+    // 圆点和圆角没法用一条矩形 path 表达，逐个画；三个定位角保持方块
+    const cells = [];
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (!qr.isDark(r, c)) continue;
+        if (inFinder(r, c, n)) {
+          cells.push(`<rect x="${c + m}" y="${r + m}" width="1" height="1"/>`);
+        } else if (shape === 'dot') {
+          cells.push(`<circle cx="${c + m + 0.5}" cy="${r + m + 0.5}" r="0.48"/>`);
+        } else {
+          cells.push(`<rect x="${c + m}" y="${r + m}" width="1" height="1" rx="0.32"/>`);
+        }
+      }
     }
+    markup = `<g fill="${store.get('fg')}">${cells.join('')}</g>`;
+  } else {
+    // 方块全部合成一条 path：文件小，而且任意放大都不糊
+    let d = '';
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (qr.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+      }
+    }
+    markup = `<path d="${d}" fill="${store.get('fg')}"/>`;
   }
+
+  let logo = '';
+  if (logoImg && logoUrl) {
+    const size = total * store.get('logoScale');
+    const pad = size * 0.14;
+    const x = (total - size) / 2;
+    const y = (total - size) / 2;
+    const k = Math.min(size / logoImg.width, size / logoImg.height);
+    const w = logoImg.width * k;
+    const h = logoImg.height * k;
+    logo =
+      `<rect x="${x - pad}" y="${y - pad}" width="${size + pad * 2}" height="${size + pad * 2}" rx="${size * 0.16}" fill="${store.get('bg')}"/>` +
+      `<image href="${logoUrl}" x="${x + (size - w) / 2}" y="${y + (size - h) / 2}" width="${w}" height="${h}"/>`;
+  }
+
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" ` +
     `shape-rendering="crispEdges" width="${total * 8}" height="${total * 8}">` +
     `<rect width="${total}" height="${total}" fill="${store.get('bg')}"/>` +
-    `<path d="${d}" fill="${store.get('fg')}"/></svg>`;
+    markup + logo + '</svg>';
   downloadBlob(new Blob([svg], { type: 'image/svg+xml' }), 'qrcode.svg');
+});
+
+/* ---------- 中心 Logo ---------- */
+
+$('logoBtn').addEventListener('click', () => $('logoInput').click());
+
+$('logoInput').addEventListener('change', () => {
+  const file = $('logoInput').files && $('logoInput').files[0];
+  $('logoInput').value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    logoUrl = String(reader.result || '');
+    const img = new Image();
+    img.onload = () => {
+      logoImg = img;
+      // 贴了 Logo 就得靠纠错把遮挡补回来，没到 H 直接提上去
+      if (store.get('ec') !== 'H') {
+        store.set('ec', 'H');
+        toast('已把容错提到 H，Logo 才不会把码点遮坏');
+      }
+      $('logoClear').hidden = false;
+      build();
+    };
+    img.onerror = () => toast('这张图片读不出来，换一张试试', true);
+    img.src = logoUrl;
+  };
+  reader.readAsDataURL(file);
+});
+
+$('logoClear').addEventListener('click', () => {
+  logoImg = null;
+  logoUrl = '';
+  $('logoClear').hidden = true;
+  if (qr) drawQr();
 });
 
 /* ---------- 识别 ---------- */
@@ -120,7 +322,12 @@ function decodeCanvas(c) {
 function showResult(text) {
   const box = $('scanResult');
   box.hidden = false;
-  box.innerHTML = `<div class="lab-result-k">识别结果</div><div class="lab-result-v">${escapeText(text)}</div>`;
+  const trimmed = String(text).trim();
+  const isUrl = /^(https?:\/\/|www\.)\S+$/i.test(trimmed);
+  const body = isUrl
+    ? `<a class="lab-result-link" href="${escapeText(trimmed.replace(/^www\./i, 'https://www.'))}" target="_blank" rel="noopener noreferrer">${escapeText(trimmed)}</a>`
+    : escapeText(trimmed);
+  box.innerHTML = `<div class="lab-result-k">识别结果</div><div class="lab-result-v">${body}</div>`;
   $('scanHint').textContent = `认出 ${text.length} 个字符`;
   $('copyBtn').disabled = false;
   $('copyBtn').onclick = () => copyText(text, () => toast('已复制'));
@@ -136,9 +343,13 @@ async function scanFile(file) {
   try {
     const img = await decodeImage(file);
     const cap = 1600;
-    const k = Math.min(1, cap / Math.max(img.width, img.height));
+    const maxSide = Math.max(img.width, img.height);
+    let k = Math.min(1, cap / maxSide);
+    // 小图先放大再解：几十像素的码点直接喂给 jsQR 基本认不出来
+    if (maxSide < 320) k = Math.min(3, 320 / maxSide);
     scanCanvas.width = Math.max(1, Math.round(img.width * k));
     scanCanvas.height = Math.max(1, Math.round(img.height * k));
+    scanCtx.imageSmoothingEnabled = k !== 1;
     scanCtx.fillStyle = '#fff';
     scanCtx.fillRect(0, 0, scanCanvas.width, scanCanvas.height);
     scanCtx.drawImage(img, 0, 0, scanCanvas.width, scanCanvas.height);
@@ -242,16 +453,36 @@ window.addEventListener('pagehide', stopCamera);
 
 let timer = 0;
 $('qrText').addEventListener('input', () => {
+  if (store.get('kind') !== 'text') return;
   clearTimeout(timer);
   timer = setTimeout(build, 220);
 });
 
+// 模板里的字段改动 → 重新拼内容 → 重新出图
+document.querySelectorAll('.lab-qr-panel input, .lab-qr-panel select').forEach((el) => {
+  el.addEventListener('input', () => {
+    syncText();
+    clearTimeout(timer);
+    timer = setTimeout(build, 120);
+  });
+  el.addEventListener('change', () => {
+    syncText();
+    build();
+  });
+});
+
 bindAll(document, store, {
   onChange(key) {
+    if (key === 'kind') {
+      showPanels();
+      build();
+      return;
+    }
     // 容错等级会改变整个模块矩阵，得重新编码；其余只是重画
     if (key === 'ec') build();
     else if (qr) drawQr();
   }
 });
 
+showPanels();
 build();

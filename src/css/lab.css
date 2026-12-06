@@ -280,6 +280,66 @@
   gap: 10px;
 }
 
+/* 内容模板：Wi-Fi / vCard / 电话 / 短信 / 坐标 */
+.lab-qr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafbfc;
+}
+
+.lab-qr-panel[hidden] {
+  display: none;
+}
+
+.lab-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.lab-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.lab-field.wide {
+  grid-column: 1 / -1;
+}
+
+.lab-field .tool-input {
+  min-width: 0;
+}
+
+/* 非文本类型时，文本框只当载荷预览用 */
+.tool-textarea.is-readonly {
+  color: var(--text-dim);
+  background: #fafbfc;
+}
+
+.lab-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lab-logo-scale {
+  width: 110px;
+}
+
+.lab-result-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .lab-qr-preview {
   display: flex;
   flex-direction: column;

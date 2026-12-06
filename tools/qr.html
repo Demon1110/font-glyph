@@ -6,11 +6,11 @@
   <title>二维码生成与识别 · 本地生成 / 图片扫码 / 摄像头扫码</title>
   <meta name="description" content="输入文字或链接生成自定义颜色与容错的二维码，导出 PNG / SVG；也可以拖一张带二维码的图片进来识别，或用摄像头直接扫。全部在本地完成。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b1f27'/%3E%3Cpath d='M8 8h6v6H8zM18 8h6v6h-6zM8 18h6v6H8zM18 18h3v3h-3zM23 23h1v1h-1z' fill='%23fff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2340">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2340">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2340">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2340">
-  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2450">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2450">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2450">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2450">
+  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2450">
   <script src="../src/js/vendor/qrcode.js"></script>
   <script src="../src/js/vendor/jsqr.js"></script>
 </head>
@@ -44,8 +44,87 @@
         </div>
         <div class="lab-qr-grid">
           <div class="lab-qr-form">
-            <textarea id="qrText" class="tool-textarea" rows="4"
+            <div class="field-row">
+              <label for="qrKind">内容类型</label>
+              <select id="qrKind" class="tool-input" data-bind="kind">
+                <option value="text">文本 / 链接</option>
+                <option value="wifi">Wi-Fi 密码</option>
+                <option value="vcard">名片 vCard</option>
+                <option value="tel">电话</option>
+                <option value="sms">短信</option>
+                <option value="geo">地理坐标</option>
+              </select>
+            </div>
+
+            <div class="lab-qr-panel" data-kind="wifi" hidden>
+              <div class="lab-fields">
+                <label class="lab-field"><span>网络名称</span>
+                  <input id="wifiSsid" class="tool-input" placeholder="SSID" autocomplete="off">
+                </label>
+                <label class="lab-field"><span>密码</span>
+                  <input id="wifiPass" class="tool-input" placeholder="不加密可留空" autocomplete="off">
+                </label>
+              </div>
+              <div class="field-row">
+                <label for="wifiEnc">加密</label>
+                <select id="wifiEnc" class="tool-input">
+                  <option value="WPA">WPA / WPA2</option>
+                  <option value="WEP">WEP</option>
+                  <option value="nopass">不加密</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="lab-qr-panel" data-kind="vcard" hidden>
+              <div class="lab-fields">
+                <label class="lab-field"><span>姓名</span>
+                  <input id="vName" class="tool-input" placeholder="张三" autocomplete="off">
+                </label>
+                <label class="lab-field"><span>电话</span>
+                  <input id="vTel" class="tool-input" placeholder="13800000000" autocomplete="off">
+                </label>
+                <label class="lab-field"><span>公司</span>
+                  <input id="vOrg" class="tool-input" placeholder="选填" autocomplete="off">
+                </label>
+                <label class="lab-field"><span>邮箱</span>
+                  <input id="vMail" class="tool-input" placeholder="选填" autocomplete="off">
+                </label>
+              </div>
+            </div>
+
+            <div class="lab-qr-panel" data-kind="tel" hidden>
+              <div class="lab-fields">
+                <label class="lab-field wide"><span>号码</span>
+                  <input id="telNum" class="tool-input" placeholder="+86 138 0000 0000" autocomplete="off">
+                </label>
+              </div>
+            </div>
+
+            <div class="lab-qr-panel" data-kind="sms" hidden>
+              <div class="lab-fields">
+                <label class="lab-field"><span>号码</span>
+                  <input id="smsNum" class="tool-input" placeholder="10086" autocomplete="off">
+                </label>
+                <label class="lab-field"><span>内容</span>
+                  <input id="smsMsg" class="tool-input" placeholder="选填" autocomplete="off">
+                </label>
+              </div>
+            </div>
+
+            <div class="lab-qr-panel" data-kind="geo" hidden>
+              <div class="lab-fields">
+                <label class="lab-field"><span>纬度</span>
+                  <input id="geoLat" class="tool-input" placeholder="28.6820" autocomplete="off">
+                </label>
+                <label class="lab-field"><span>经度</span>
+                  <input id="geoLng" class="tool-input" placeholder="115.8582" autocomplete="off">
+                </label>
+              </div>
+            </div>
+
+            <textarea id="qrText" class="tool-textarea" rows="3"
                       placeholder="一段文字，或者 https:// 开头的链接">https://github.cary.fun/</textarea>
+
             <div class="field-row">
               <label>容错</label>
               <div class="chip-row">
@@ -70,6 +149,27 @@
                 <option value="2">2 格</option>
                 <option value="4">4 格（标准）</option>
               </select>
+            </div>
+            <div class="field-row">
+              <label>码点形状</label>
+              <div class="chip-row">
+                <button class="chip is-active" type="button" data-bind="dot" data-bind-value="square">方块</button>
+                <button class="chip" type="button" data-bind="dot" data-bind-value="dot">圆点</button>
+                <button class="chip" type="button" data-bind="dot" data-bind-value="round">圆角</button>
+              </div>
+            </div>
+            <div class="field-row">
+              <label>中心 Logo</label>
+              <div class="lab-logo-row">
+                <input id="logoInput" type="file" accept="image/*" hidden>
+                <button class="btn" type="button" id="logoBtn">选图片</button>
+                <button class="btn btn-ghost" type="button" id="logoClear" hidden>去掉</button>
+                <select id="logoScale" class="tool-input lab-logo-scale" data-bind="logoScale" title="Logo 占二维码边长的比例">
+                  <option value="0.15">小 15%</option>
+                  <option value="0.2">中 20%</option>
+                  <option value="0.25">大 25%</option>
+                </select>
+              </div>
             </div>
             <div class="field-row">
               <label>颜色</label>
@@ -127,6 +227,8 @@
         <ul class="note-list">
           <li>留白 4 格是标准要求，缺了它老扫码器容易认不出来</li>
           <li>容错越高，能扛住的遮挡越多，但同样的内容码点会变密</li>
+          <li>圆点 / 圆角只改数据区，三个定位角一直是方块，否则扫码器找不到码</li>
+          <li>贴 Logo 会自动把容错提到 H；遮挡再多就该缩小 Logo 了</li>
           <li>颜色对比度要够：深色码点、浅色底，反色多数手机扫不出</li>
           <li>印刷用建议 512 以上，屏幕展示 256 就够</li>
         </ul>
@@ -150,6 +252,6 @@
   </div>
 </div>
 
-<script type="module" src="../src/js/tools/lab/qr.js?v=20261206-2340"></script>
+<script type="module" src="../src/js/tools/lab/qr.js?v=20261206-2450"></script>
 </body>
 </html>
