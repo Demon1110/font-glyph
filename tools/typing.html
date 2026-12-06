@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>打字速度测试 · 15 / 30 / 60 秒，中英双模式</title>
+  <meta name="description" content="15、30、60 秒三档计时，中文和英文语料随意抽，实时显示速度、正确率与错误数，结束时给成绩卡。纯前端，键盘即测。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23db2777'/%3E%3Cpath d='M8 11h16M8 16h16M8 21h9' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2340">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">速</div>
+      <div>
+        <h1>打字速度测试</h1>
+        <p class="sub">15 / 30 / 60 秒，中文英文都能测</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="../index.html">工具首页</a>
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./decode.html">反混淆</a>
+      <a class="btn btn-ghost" href="./subset.html">字体子集</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span>这段文字</span>
+          <span class="hint" id="typeHint">点下面的输入框开始</span>
+        </div>
+
+        <div class="lab-typing-wrap">
+          <div class="lab-type-text" id="typeText" aria-hidden="true"></div>
+
+          <div class="lab-type-over" id="over" hidden>
+            <div class="lab-type-score">
+              <div><b id="rCpm">—</b><small>字 / 分</small></div>
+              <div><b id="rAcc">—</b><small>正确率</small></div>
+              <div><b id="rErr">—</b><small>错误</small></div>
+            </div>
+            <div class="lab-type-verdict" id="rVerdict"></div>
+            <button class="btn-primary" type="button" id="againBtn">再来一次</button>
+          </div>
+        </div>
+
+        <textarea id="input" class="lab-type-input" rows="2" spellcheck="false"
+                  autocomplete="off" autocapitalize="off" placeholder="在这里打字，第一下按键开始计时"></textarea>
+
+        <div class="lab-type-bar"><i id="bar"></i></div>
+
+        <div class="lab-actions">
+          <button class="btn" type="button" id="restartBtn">换一段重来</button>
+          <span class="hint" id="caretHint">输入的字符会即时比对，错了标红但不挡住继续打</span>
+        </div>
+      </section>
+
+    </div>
+
+    <aside class="tool-side is-sticky">
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>计时</span></div>
+        <div class="chip-row">
+          <button class="chip" type="button" data-bind="dur" data-bind-value="15">15 秒</button>
+          <button class="chip is-active" type="button" data-bind="dur" data-bind-value="30">30 秒</button>
+          <button class="chip" type="button" data-bind="dur" data-bind-value="60">60 秒</button>
+        </div>
+        <div class="field-row">
+          <label for="langSel">语料</label>
+          <select id="langSel" class="tool-input" data-bind="lang">
+            <option value="zh">中文（常用句）</option>
+            <option value="en">英文（常用词）</option>
+            <option value="code">代码片段</option>
+          </select>
+        </div>
+        <div class="stat-grid">
+          <div class="stat is-accent"><div class="k">剩余</div><div class="v" id="stTime">30<small>s</small></div></div>
+          <div class="stat"><div class="k">速度</div><div class="v" id="stCpm">0</div></div>
+          <div class="stat is-ok"><div class="k">正确率</div><div class="v" id="stAcc">100<small>%</small></div></div>
+        </div>
+        <div class="hint-line" id="stErrLine">错误 0 处</div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>成绩怎么看</span></div>
+        <ul class="note-list">
+          <li>速度按「打对的字数 ÷ 用时」算，标点也算一个字符</li>
+          <li>正确率 = 打对的字符 ÷ 已输入字符，打错再改回来也会留下错误记录</li>
+          <li>中文 40 字/分以上算熟练，60 以上就是打字员水平</li>
+          <li>英文按字符数算，跟键速 WPM 的换算大致是 ÷5</li>
+        </ul>
+      </section>
+
+    </aside>
+  </div>
+
+  <div class="footnote">
+    成绩只存在这一页里，刷新就没了 · <a href="../index.html">工具首页</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/lab/typing.js?v=20261206-2340"></script>
+</body>
+</html>

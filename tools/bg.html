@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>图片去背景 · 一键抠成透明 PNG</title>
+  <meta name="description" content="自动取图片边缘的主色当背景，按颜色距离逐像素抠掉，边缘带柔化。适合纯色、渐变底的证件照、商品图、logo，导出透明 PNG，全部本地处理。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%237c3aed'/%3E%3Ccircle cx='16' cy='13' r='4.6' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M7.5 25c1.4-4 4.7-6 8.5-6s7.1 2 8.5 6' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2340">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">抠</div>
+      <div>
+        <h1>图片去背景</h1>
+        <p class="sub">纯色、渐变底一键抠成透明 PNG，不上传、不联网</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="../index.html">工具首页</a>
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./decode.html">反混淆</a>
+      <a class="btn btn-ghost" href="./subset.html">字体子集</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span>预览</span>
+          <span class="hint" id="bgHint">还没有图片</span>
+        </div>
+
+        <div class="lab-stage is-checker" id="stage">
+          <canvas id="out" class="lab-pad" width="640" height="420"></canvas>
+          <div class="lab-drop is-inline" id="drop">
+            <b>把图片拖进来，或点这里选</b>
+            <span>证件照、商品图、logo 这类纯色 / 渐变底效果最好</span>
+            <input id="fileInput" type="file" accept="image/*" hidden>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <label for="cmp">对比原图</label>
+          <input id="cmp" type="range" min="0" max="100" step="1" value="0" disabled>
+          <span class="lab-reading"><b id="cmpVal">0</b><small>%</small></span>
+        </div>
+
+        <div class="lab-actions">
+          <button class="btn-primary" type="button" id="saveBtn" disabled>导出透明 PNG</button>
+          <button class="btn" type="button" id="pickBtn" disabled>吸管取背景色</button>
+          <button class="btn btn-ghost" type="button" id="resetBtn" disabled>换一张</button>
+        </div>
+        <div class="hint-line" id="tip">取色后会自动切成「手动背景色」，适合背景不干净但主体颜色明确的图。</div>
+      </section>
+
+    </div>
+
+    <aside class="tool-side is-sticky">
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>抠图参数</span></div>
+
+        <div class="field-row">
+          <label for="tol">容差</label>
+          <input id="tol" type="range" min="4" max="120" step="1" data-bind="tolerance">
+          <span class="lab-reading"><b data-bind-label="tolerance">28</b></span>
+        </div>
+
+        <div class="field-row">
+          <label for="soft">边缘柔化</label>
+          <input id="soft" type="range" min="0" max="60" step="1" data-bind="softness">
+          <span class="lab-reading"><b data-bind-label="softness">12</b></span>
+        </div>
+
+        <div class="switch">
+          <input id="autoBg" type="checkbox" data-bind="autoBg">
+          <label for="autoBg">自动从四边取背景色</label>
+        </div>
+
+        <div class="field-row">
+          <label for="bgColor">背景色</label>
+          <input id="bgColor" type="color" class="lab-color" data-bind="bgColor" value="#ffffff">
+          <span class="hint" id="bgSwatchHint">关掉自动时以它为准</span>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat"><div class="k">处理尺寸</div><div class="v" id="stSize">—</div></div>
+          <div class="stat is-ok"><div class="k">耗时</div><div class="v" id="stMs">—</div></div>
+        </div>
+
+        <div class="hint-line" id="bgNote"></div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>它是怎么抠的</span></div>
+        <ul class="note-list">
+          <li>先看四条边上的像素，把出现最多的几个颜色当成背景</li>
+          <li>每个像素算到最近一个背景色的距离，近的判为背景</li>
+          <li>距离落在容差和容差 + 柔化之间时按比例给半透明，边缘才不发毛</li>
+          <li>复杂背景（人像、毛发、树影）这套算法做不到，得用模型</li>
+        </ul>
+      </section>
+
+    </aside>
+  </div>
+
+  <div class="footnote">
+    逐像素计算，无模型、无上传 · <a href="../index.html">工具首页</a> ·
+    <a href="./compress.html">图片压缩</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/lab/bg.js?v=20261206-2340"></script>
+</body>
+</html>

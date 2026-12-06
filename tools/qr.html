@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>二维码生成与识别 · 本地生成 / 图片扫码 / 摄像头扫码</title>
+  <meta name="description" content="输入文字或链接生成自定义颜色与容错的二维码，导出 PNG / SVG；也可以拖一张带二维码的图片进来识别，或用摄像头直接扫。全部在本地完成。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231b1f27'/%3E%3Cpath d='M8 8h6v6H8zM18 8h6v6h-6zM8 18h6v6H8zM18 18h3v3h-3zM23 23h1v1h-1z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2340">
+  <script src="../src/js/vendor/qrcode.js"></script>
+  <script src="../src/js/vendor/jsqr.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">码</div>
+      <div>
+        <h1>二维码生成与识别</h1>
+        <p class="sub">生成可导出 PNG / SVG，识别支持图片与摄像头</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="../index.html">工具首页</a>
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./decode.html">反混淆</a>
+      <a class="btn btn-ghost" href="./subset.html">字体子集</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span>生成</span>
+          <span class="hint" id="qrHint">输入内容，右侧实时出图</span>
+        </div>
+        <div class="lab-qr-grid">
+          <div class="lab-qr-form">
+            <textarea id="qrText" class="tool-textarea" rows="4"
+                      placeholder="一段文字，或者 https:// 开头的链接">https://github.cary.fun/</textarea>
+            <div class="field-row">
+              <label>容错</label>
+              <div class="chip-row">
+                <button class="chip" type="button" data-bind="ec" data-bind-value="L">L 7%</button>
+                <button class="chip is-active" type="button" data-bind="ec" data-bind-value="M">M 15%</button>
+                <button class="chip" type="button" data-bind="ec" data-bind-value="Q">Q 25%</button>
+                <button class="chip" type="button" data-bind="ec" data-bind-value="H">H 30%</button>
+              </div>
+            </div>
+            <div class="field-row">
+              <label for="qrSize">尺寸</label>
+              <select id="qrSize" class="tool-input" data-bind="size">
+                <option value="256">256 px</option>
+                <option value="512">512 px</option>
+                <option value="1024">1024 px</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label for="qrMargin">留白</label>
+              <select id="qrMargin" class="tool-input" data-bind="margin">
+                <option value="1">1 格（紧凑）</option>
+                <option value="2">2 格</option>
+                <option value="4">4 格（标准）</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label>颜色</label>
+              <div class="lab-color-pair">
+                <input id="fgColor" type="color" class="lab-color" data-bind="fg" value="#1b1f27" title="码点颜色">
+                <input id="bgColor" type="color" class="lab-color" data-bind="bg" value="#ffffff" title="底色">
+                <span class="hint">左码点 / 右底色</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="lab-qr-preview">
+            <div class="lab-qr-box"><canvas id="qrCanvas" width="256" height="256"></canvas></div>
+            <div class="lab-actions">
+              <button class="btn-primary" type="button" id="pngBtn">下载 PNG</button>
+              <button class="btn" type="button" id="svgBtn">下载 SVG</button>
+            </div>
+            <div class="hint-line" id="qrNote"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span>识别</span>
+          <span class="hint" id="scanHint">拖图片进来，或点下面的按钮</span>
+        </div>
+
+        <div class="lab-drop" id="scanDrop">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 8V5.4A1.4 1.4 0 0 1 5.4 4H8M20 8V5.4A1.4 1.4 0 0 0 18.6 4H16M4 16v2.6A1.4 1.4 0 0 0 5.4 20H8M20 16v2.6a1.4 1.4 0 0 1-1.4 1.4H16"/>
+            <path d="M4 12h16"/>
+          </svg>
+          <b>把二维码图片拖到这里</b>
+          <span>也可以 Ctrl+V 粘贴截图，或者直接开摄像头对着扫</span>
+          <input id="scanInput" type="file" accept="image/*" hidden>
+        </div>
+
+        <div class="lab-actions">
+          <button class="btn" type="button" id="camBtn">开摄像头扫</button>
+          <button class="btn btn-ghost" type="button" id="copyBtn" disabled>复制结果</button>
+        </div>
+
+        <div class="lab-scan">
+          <video id="cam" class="lab-cam" playsinline muted hidden></video>
+          <div class="lab-result" id="scanResult" hidden></div>
+        </div>
+      </section>
+
+    </div>
+
+    <aside class="tool-side is-sticky">
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>为什么是这两个尺寸</span></div>
+        <ul class="note-list">
+          <li>留白 4 格是标准要求，缺了它老扫码器容易认不出来</li>
+          <li>容错越高，能扛住的遮挡越多，但同样的内容码点会变密</li>
+          <li>颜色对比度要够：深色码点、浅色底，反色多数手机扫不出</li>
+          <li>印刷用建议 512 以上，屏幕展示 256 就够</li>
+        </ul>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>识别说明</span></div>
+        <ul class="note-list">
+          <li>图片识别用 jsQR（Apache-2.0），在本机解码</li>
+          <li>一张图里有多码时只返回最先定位到的那个</li>
+          <li>摄像头需要 https 或 localhost，首次会请求权限</li>
+        </ul>
+        <div class="hint-line" id="camHint"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="footnote">
+    生成用 qrcode-generator 1.4.4，识别用 jsQR 1.4.0 · <a href="../index.html">工具首页</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/lab/qr.js?v=20261206-2340"></script>
+</body>
+</html>

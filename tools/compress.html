@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>图片压缩 · 批量转 WebP / JPG / PNG</title>
+  <meta name="description" content="把图片拖进来，按目标格式、质量和最长边批量重新编码，实时对比体积。全部在浏览器本地完成，图片不上传。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Cpath d='M16 7v13M11 15l5 5 5-5M8 24h16' stroke='%23fff' stroke-width='2.2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2340">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">压</div>
+      <div>
+        <h1>图片压缩</h1>
+        <p class="sub">批量转 WebP / JPG / PNG，体积对比一眼看清</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="../index.html">工具首页</a>
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./decode.html">反混淆</a>
+      <a class="btn btn-ghost" href="./subset.html">字体子集</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span>图片</span>
+          <span class="hint" id="countHint">还没有图片</span>
+        </div>
+
+        <div class="lab-drop" id="drop">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.4" y="5" width="17.2" height="14" rx="2.4"/><circle cx="8.6" cy="10.4" r="1.5"/><path d="M4 17l4.6-4.4 3.4 3 2.6-2.3L20 17"/>
+          </svg>
+          <b>把图片拖到这里</b>
+          <span>或者点这里选文件，支持多选；也可以直接 Ctrl+V 粘贴截图</span>
+          <input id="fileInput" type="file" accept="image/*" multiple hidden>
+        </div>
+
+        <div class="lab-list" id="list"></div>
+      </section>
+
+    </div>
+
+    <aside class="tool-side is-sticky">
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>输出设置</span></div>
+
+        <div class="field-row">
+          <label for="fmtSel">格式</label>
+          <select id="fmtSel" class="tool-input" data-bind="format">
+            <option value="webp">WebP（体积最小）</option>
+            <option value="jpeg">JPG（兼容最好）</option>
+            <option value="png">PNG（保留透明）</option>
+          </select>
+        </div>
+
+        <div class="field-row">
+          <label for="qRange">质量</label>
+          <input id="qRange" type="range" min="40" max="100" step="1" data-bind="quality">
+          <span class="lab-reading"><b data-bind-label="quality">82</b><small>/ 100</small></span>
+        </div>
+
+        <div class="field-row">
+          <label for="edgeSel">最长边</label>
+          <select id="edgeSel" class="tool-input" data-bind="maxEdge">
+            <option value="0">保持原尺寸</option>
+            <option value="2560">2560 px</option>
+            <option value="1920">1920 px</option>
+            <option value="1280">1280 px</option>
+            <option value="800">800 px</option>
+          </select>
+        </div>
+
+        <div class="stat-grid">
+          <div class="stat"><div class="k">原图</div><div class="v" id="stIn">—</div></div>
+          <div class="stat is-ok"><div class="k">输出</div><div class="v" id="stOut">—</div></div>
+          <div class="stat is-accent"><div class="k">省下</div><div class="v" id="stSave">—</div></div>
+        </div>
+
+        <div class="result-actions">
+          <button class="btn-primary" type="button" id="allBtn" disabled>全部下载</button>
+          <button class="btn btn-ghost" type="button" id="clearBtn" disabled>清空</button>
+        </div>
+        <div class="hint-line" id="tip">质量 82 是 WebP 的甜点，再高体积涨得快、肉眼几乎看不出。</div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>说明</span></div>
+        <ul class="note-list">
+          <li>编码用的是浏览器自带能力，不下载任何第三方库</li>
+          <li>PNG 是无损格式，调质量滑杆对它不起作用，想变小请调最长边</li>
+          <li>动图只保留第一帧</li>
+          <li>图片始终在本机内存里，不上传、不落盘</li>
+        </ul>
+      </section>
+
+    </aside>
+  </div>
+
+  <div class="footnote">
+    本地重新编码 · <a href="../index.html">工具首页</a> ·
+    <a href="./bg.html">图片去背景</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/lab/compress.js?v=20261206-2340"></script>
+</body>
+</html>

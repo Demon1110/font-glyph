@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>像素画编辑器 · 16 到 64 格，导出 PNG</title>
+  <meta name="description" content="在 16×16 到 64×64 的格子上画像素画，画笔、橡皮、油漆桶、吸管齐全，带撤销重做，可放大导出 PNG 当图标或头像。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316a34a'/%3E%3Cpath d='M7 7h6v6H7zM17 13h8v8h-8zM9 21h4v4H9z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2340">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">像</div>
+      <div>
+        <h1>像素画编辑器</h1>
+        <p class="sub">16 到 64 格，撤销重做，导出放大后的 PNG</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="../index.html">工具首页</a>
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./decode.html">反混淆</a>
+      <a class="btn btn-ghost" href="./subset.html">字体子集</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span>画布</span>
+          <span class="hint" id="pxHint">16 × 16</span>
+        </div>
+
+        <div class="lab-stage">
+          <canvas id="px" class="lab-pad lab-pixel" width="480" height="480"></canvas>
+        </div>
+
+        <div class="lab-actions">
+          <button class="btn" type="button" id="undoBtn" disabled>撤销</button>
+          <button class="btn" type="button" id="redoBtn" disabled>重做</button>
+          <button class="btn btn-ghost" type="button" id="clearBtn">清空</button>
+          <button class="btn-primary" type="button" id="saveBtn">导出 PNG</button>
+        </div>
+        <div class="hint-line" id="tip">按住拖动可以连续涂；右键或 Alt + 点 是吸管。</div>
+      </section>
+
+    </div>
+
+    <aside class="tool-side is-sticky">
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>工具</span></div>
+        <div class="chip-row">
+          <button class="chip is-active" type="button" data-bind="tool" data-bind-value="pen">画笔</button>
+          <button class="chip" type="button" data-bind="tool" data-bind-value="eraser">橡皮</button>
+          <button class="chip" type="button" data-bind="tool" data-bind-value="fill">油漆桶</button>
+          <button class="chip" type="button" data-bind="tool" data-bind-value="pick">吸管</button>
+        </div>
+
+        <div class="field-row">
+          <label for="sizeSel">格子</label>
+          <select id="sizeSel" class="tool-input" data-bind="grid">
+            <option value="16">16 × 16</option>
+            <option value="24">24 × 24</option>
+            <option value="32">32 × 32</option>
+            <option value="48">48 × 48</option>
+            <option value="64">64 × 64</option>
+          </select>
+        </div>
+
+        <div class="switch">
+          <input id="gridChk" type="checkbox" data-bind="lines" checked>
+          <label for="gridChk">显示格线</label>
+        </div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>颜色</span><span class="hint" id="colorHint">#1b1f27</span></div>
+        <div class="lab-palette" id="palette"></div>
+        <div class="field-row">
+          <label for="colorInput">自定义</label>
+          <input id="colorInput" type="color" class="lab-color" value="#1b1f27">
+        </div>
+        <div class="hint-line">调色板 16 色取自常见的像素画配色，够用且不花。</div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>导出</span></div>
+        <div class="field-row">
+          <label for="scaleSel">放大</label>
+          <select id="scaleSel" class="tool-input" data-bind="scale">
+            <option value="1">1×（原格）</option>
+            <option value="8">8×</option>
+            <option value="16">16×</option>
+            <option value="32">32×</option>
+          </select>
+        </div>
+        <div class="hint-line" id="exportHint">导出 480 × 480 px</div>
+      </section>
+
+    </aside>
+  </div>
+
+  <div class="footnote">
+    纯 canvas，无依赖 · <a href="../index.html">工具首页</a> ·
+    <a href="./meme.html">梗图生成器</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/lab/pixel.js?v=20261206-2340"></script>
+</body>
+</html>

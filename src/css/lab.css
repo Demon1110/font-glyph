@@ -1,0 +1,543 @@
+/* 小玩意系列（笔顺描红 / 图片压缩 / 二维码 / 去背景 / 梗图 / 像素画 / 打字）
+   七个页面共用的一套小部件，不写进 tools.css：
+   那边的 class 是「工具页布局」的公共财产，这里是这批轻应用的私有样式。 */
+
+/* ---------- 舞台 ---------- */
+
+.lab-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f7f8fa;
+  overflow: hidden;
+}
+
+.lab-pad {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(20, 26, 40, 0.06);
+}
+
+.lab-pad.lab-pixel {
+  background: transparent;
+  box-shadow: none;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* 描红色块的画布禁止浏览器抢走手势，否则手机上写不了 */
+#pad {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+/* ---------- 拖放区 ---------- */
+
+.lab-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 26px 18px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 12px;
+  background: #fbfcfe;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.lab-drop:hover,
+.lab-drop.is-over {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.lab-drop svg {
+  width: 30px;
+  height: 30px;
+  color: var(--text-mute);
+}
+
+.lab-drop b {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lab-drop span {
+  color: var(--text-dim);
+  font-size: 12.5px;
+}
+
+/* 盖在舞台上的版本：绝对定位铺满，半透明白底 */
+.lab-drop.is-inline {
+  position: absolute;
+  inset: 10px;
+  justify-content: center;
+  background: rgba(247, 248, 250, 0.92);
+  backdrop-filter: blur(2px);
+}
+
+.lab-drop[hidden] {
+  display: none;
+}
+
+/* ---------- 操作条 ---------- */
+
+.lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.lab-actions .btn,
+.lab-actions .btn-primary {
+  padding: 8px 16px;
+}
+
+/* 滑块右侧的读数 */
+.lab-reading {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+  min-width: 46px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-reading b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lab-reading small {
+  color: var(--text-mute);
+  font-size: 11px;
+}
+
+.lab-color {
+  width: 40px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.lab-color-pair {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lab-color-pair .hint {
+  font-size: 11.5px;
+}
+
+/* ---------- 文件列表（图片压缩） ---------- */
+
+.lab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.lab-list:empty {
+  display: none;
+}
+
+.lab-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.lab-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 8px;
+  background:
+    linear-gradient(45deg, #eef0f4 25%, transparent 25%) 0 0 / 12px 12px,
+    linear-gradient(-45deg, #eef0f4 25%, transparent 25%) 0 6px / 12px 12px,
+    linear-gradient(45deg, transparent 75%, #eef0f4 75%) 6px -6px / 12px 12px,
+    linear-gradient(-45deg, transparent 75%, #eef0f4 75%) -6px 0 / 12px 12px,
+    #fafbfd;
+  overflow: hidden;
+}
+
+.lab-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lab-row-main {
+  min-width: 0;
+}
+
+.lab-row-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-row-meta {
+  color: var(--text-dim);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-row-meta b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lab-save {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.lab-save.is-up {
+  color: var(--err);
+}
+
+.lab-bar {
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: #eef0f4;
+  overflow: hidden;
+}
+
+.lab-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), #7c8cff);
+  transition: width 0.2s ease;
+}
+
+.lab-bar > i.is-up {
+  background: linear-gradient(90deg, #f59e0b, #ef4444);
+}
+
+.lab-row-act {
+  display: flex;
+  gap: 6px;
+}
+
+.lab-row-act .btn {
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
+
+.lab-err {
+  color: var(--err);
+}
+
+/* ---------- 描红页 ---------- */
+
+.lab-char-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.lab-char-input {
+  width: 96px;
+  font-size: 22px;
+  text-align: center;
+}
+
+/* ---------- 二维码 ---------- */
+
+.lab-qr-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 16px;
+  align-items: start;
+}
+
+.lab-qr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lab-qr-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.lab-qr-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f7f8fa;
+}
+
+.lab-qr-box canvas {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+  image-rendering: pixelated;
+  border-radius: 4px;
+}
+
+.lab-scan {
+  margin-top: 12px;
+}
+
+.lab-cam {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto 10px;
+  border-radius: 12px;
+  background: #000;
+}
+
+.lab-cam[hidden] {
+  display: none;
+}
+
+.lab-result {
+  padding: 12px 14px;
+  border: 1px solid #d6f0e0;
+  border-radius: 12px;
+  background: #f2fbf5;
+}
+
+.lab-result[hidden] {
+  display: none;
+}
+
+.lab-result-k {
+  color: #14603a;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.lab-result-v {
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.7;
+  word-break: break-all;
+}
+
+/* ---------- 像素画 ---------- */
+
+.lab-palette {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+
+.lab-swatch {
+  position: relative;
+  height: 26px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--c);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.lab-swatch:hover {
+  transform: translateY(-1px);
+}
+
+.lab-swatch.is-active {
+  box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent);
+}
+
+/* ---------- 打字 ---------- */
+
+.lab-typing-wrap {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fbfcfe;
+}
+
+.lab-type-text {
+  max-height: 300px;
+  padding: 18px 20px;
+  overflow-y: auto;
+  color: var(--text-mute);
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  font-size: 20px;
+  line-height: 2;
+  letter-spacing: 0.02em;
+  white-space: pre-wrap;
+  word-break: break-word;
+  scrollbar-gutter: stable;
+}
+
+.lab-type-text span {
+  border-radius: 3px;
+}
+
+.lab-type-text .is-done {
+  color: #14532d;
+}
+
+.lab-type-text .is-bad {
+  color: #b91c1c;
+  background: #fdecec;
+  text-decoration: underline wavy #dc2626;
+  text-underline-offset: 4px;
+}
+
+.lab-type-text .is-cur {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  animation: lab-caret 1s steps(1, end) infinite;
+}
+
+@keyframes lab-caret {
+  50% {
+    background: transparent;
+  }
+}
+
+.lab-type-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 12px;
+  background: rgba(251, 252, 254, 0.95);
+  backdrop-filter: blur(3px);
+}
+
+.lab-type-over[hidden] {
+  display: none;
+}
+
+.lab-type-score {
+  display: flex;
+  gap: 30px;
+  text-align: center;
+}
+
+.lab-type-score b {
+  display: block;
+  font-size: 30px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.lab-type-score small {
+  color: var(--text-mute);
+  font-size: 12px;
+}
+
+.lab-type-verdict {
+  color: var(--text-dim);
+  font-size: 14px;
+}
+
+.lab-type-input {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.7;
+  resize: vertical;
+}
+
+.lab-type-input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(76, 92, 245, 0.12);
+}
+
+.lab-type-bar {
+  height: 5px;
+  margin-top: 10px;
+  border-radius: 999px;
+  background: #eef0f4;
+  overflow: hidden;
+}
+
+.lab-type-bar > i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent), #db2777);
+  transition: width 0.12s linear;
+}
+
+/* ---------- 窄屏 ---------- */
+
+@media (max-width: 860px) {
+  .lab-qr-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lab-qr-box canvas {
+    max-width: 180px;
+  }
+
+  .lab-row {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .lab-thumb {
+    width: 48px;
+    height: 48px;
+  }
+
+  .lab-row-act {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .lab-type-text {
+    font-size: 18px;
+  }
+
+  .lab-type-score {
+    gap: 20px;
+  }
+
+  .lab-type-score b {
+    font-size: 24px;
+  }
+}

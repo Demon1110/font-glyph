@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>梗图生成器 · 上下两行大字，描边不糊</title>
+  <meta name="description" content="上传一张图，打上顶部和底部的大字，自动换行、自动描边，导出原分辨率 PNG。也可以从空白底色开始做纯文字梗图。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c2410c'/%3E%3Cpath d='M7 11h18M7 21h18' stroke='%23fff' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2340">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">梗</div>
+      <div>
+        <h1>梗图生成器</h1>
+        <p class="sub">上下两行大字，自动换行与描边，导出原图分辨率</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="../index.html">工具首页</a>
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./decode.html">反混淆</a>
+      <a class="btn btn-ghost" href="./subset.html">字体子集</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span>画布</span>
+          <span class="hint" id="memeHint">还没选图，先用白色底</span>
+        </div>
+
+        <div class="lab-stage">
+          <canvas id="meme" class="lab-pad" width="800" height="600"></canvas>
+        </div>
+
+        <div class="lab-actions">
+          <button class="btn-primary" type="button" id="saveBtn">导出 PNG</button>
+          <button class="btn" type="button" id="pickBtn">换一张图</button>
+          <button class="btn btn-ghost" type="button" id="clearBtn">清空文字</button>
+        </div>
+        <div class="hint-line" id="tip">导出按原图分辨率出图，预览只是等比缩小。</div>
+
+        <input id="fileInput" type="file" accept="image/*" hidden>
+      </section>
+
+    </div>
+
+    <aside class="tool-side is-sticky">
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>文字</span></div>
+        <div class="field-row">
+          <label for="topText">上方</label>
+          <input id="topText" class="tool-input" data-bind="top" placeholder="上面那行" autocomplete="off">
+        </div>
+        <div class="field-row">
+          <label for="bottomText">下方</label>
+          <input id="bottomText" class="tool-input" data-bind="bottom" placeholder="下面那行" autocomplete="off">
+        </div>
+        <div class="field-row">
+          <label for="familySel">字体</label>
+          <select id="familySel" class="tool-input" data-bind="family">
+            <option value="impact">Impact 风（粗黑）</option>
+            <option value="hei">黑体</option>
+            <option value="song">宋体</option>
+            <option value="kai">楷体</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>版式</span></div>
+        <div class="field-row">
+          <label for="sizeRange">字号</label>
+          <input id="sizeRange" type="range" min="4" max="18" step="1" data-bind="size">
+          <span class="lab-reading"><b data-bind-label="size">9</b><small>%</small></span>
+        </div>
+        <div class="field-row">
+          <label for="strokeRange">描边</label>
+          <input id="strokeRange" type="range" min="0" max="22" step="1" data-bind="stroke">
+          <span class="lab-reading"><b data-bind-label="stroke">9</b><small>%</small></span>
+        </div>
+        <div class="field-row">
+          <label for="fgColor">字色</label>
+          <input id="fgColor" type="color" class="lab-color" data-bind="fg" value="#ffffff">
+          <input id="stColor" type="color" class="lab-color" data-bind="strokeColor" value="#111111">
+        </div>
+        <div class="field-row">
+          <label for="padRange">留白</label>
+          <input id="padRange" type="range" min="0" max="14" step="1" data-bind="pad">
+          <span class="lab-reading"><b data-bind-label="pad">5</b><small>%</small></span>
+        </div>
+        <div class="switch">
+          <input id="upperChk" type="checkbox" data-bind="upper">
+          <label for="upperChk">英文转大写（梗图惯例）</label>
+        </div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>小提醒</span></div>
+        <ul class="note-list">
+          <li>长句会自动按画布宽度折行，行距跟着字号走</li>
+          <li>描边百分比是相对字号，白字黑边最稳，深色图上也看得清</li>
+          <li>做纯文字图时先点「换一张图」，再选一张空白底图</li>
+        </ul>
+      </section>
+
+    </aside>
+  </div>
+
+  <div class="footnote">
+    文字与图片都在本地，不上传 · <a href="../index.html">工具首页</a> ·
+    <a href="./compress.html">图片压缩</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/lab/meme.js?v=20261206-2340"></script>
+</body>
+</html>

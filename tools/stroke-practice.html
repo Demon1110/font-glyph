@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>笔顺描红 · 对着田字格一笔一笔写</title>
+  <meta name="description" content="输入一个字，按标准笔顺在田字格里描红。每一笔写完即时判定像不像，给出准确度与覆盖率，支持描红与默写两种模式。纯前端，不上传任何内容。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234c5cf5'/%3E%3Cpath d='M8 8h16M8 16h16M8 24h16M16 8v16' stroke='%23fff' stroke-width='1.6' opacity='.7'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2340">
+</head>
+<body>
+<div class="app">
+
+  <header class="page-header">
+    <div class="brand">
+      <div class="logo">描</div>
+      <div>
+        <h1>笔顺描红</h1>
+        <p class="sub">按标准笔顺在田字格里写，每一笔即时判定像不像</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="../index.html">工具首页</a>
+      <a class="btn btn-ghost" href="./viewer.html">字形查看器</a>
+      <a class="btn btn-ghost" href="./decode.html">反混淆</a>
+      <a class="btn btn-ghost" href="./subset.html">字体子集</a>
+      <a class="btn btn-ghost" href="./audit.html">字体体检</a>
+    </div>
+  </header>
+
+  <div class="tool-layout">
+    <div class="tool-main">
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span>田字格</span>
+          <span class="hint" id="strokeHint">第 1 笔 / 共 — 笔</span>
+        </div>
+        <div class="lab-stage">
+          <canvas id="pad" class="lab-pad" width="440" height="440"></canvas>
+        </div>
+        <div class="lab-actions">
+          <button class="btn" type="button" id="prevBtn">回退一笔</button>
+          <button class="btn" type="button" id="playBtn">播放笔顺</button>
+          <button class="btn" type="button" id="clearBtn">清空重写</button>
+          <button class="btn" type="button" id="nextBtn">换一个字</button>
+        </div>
+        <div class="hint-line" id="padHint">在格子里按住写第一笔，松手后自动判定</div>
+      </section>
+
+    </div>
+
+    <aside class="tool-side is-sticky">
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>练习的字</span></div>
+        <div class="lab-char-row">
+          <input id="charInput" class="tool-input lab-char-input" maxlength="1" value="永"
+                 autocomplete="off" spellcheck="false" aria-label="要练习的字">
+          <button class="btn" type="button" id="loadBtn">载入</button>
+        </div>
+        <div class="field-row">
+          <label>模式</label>
+          <div class="chip-row">
+            <button class="chip is-active" type="button" data-bind="mode" data-bind-value="trace">描红</button>
+            <button class="chip" type="button" data-bind="mode" data-bind-value="blind">默写</button>
+          </div>
+        </div>
+        <div class="field-row">
+          <label for="guideSel">当前笔的中线</label>
+          <select id="guideSel" class="tool-input" data-bind="guide">
+            <option value="on">显示（起笔方向更准）</option>
+            <option value="off">不显示</option>
+          </select>
+        </div>
+        <div class="stat-grid">
+          <div class="stat is-ok"><div class="k">已完成</div><div class="v" id="stDone">0<small>/—</small></div></div>
+          <div class="stat is-accent"><div class="k">本字均分</div><div class="v" id="stScore">—</div></div>
+          <div class="stat"><div class="k">练过</div><div class="v" id="stChars">0<small>字</small></div></div>
+        </div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head"><span>判定规则</span></div>
+        <ul class="note-list">
+          <li>一笔一笔写，松手后跟标准笔画的中心线比对</li>
+          <li>分数 = 轨迹贴合度 55% + 覆盖完整度 45%，55 分及格</li>
+          <li>不及格的那一笔不算数，原地重写就行，不清空前面的</li>
+          <li>默写模式不显示底字，只留田字格</li>
+        </ul>
+        <div class="hint-line">笔顺数据来自 hanzi-writer-data，需要联网；生僻字可能没有收录。</div>
+      </section>
+
+    </aside>
+  </div>
+
+  <div class="footnote">
+    笔顺判定在本地完成 · <a href="../index.html">工具首页</a> ·
+    <a href="./copybook.html">字帖生成器</a> ·
+    <a href="https://github.com/Demon1110/font-glyph" target="_blank" rel="noopener noreferrer">源码仓库</a>
+  </div>
+</div>
+
+<script type="module" src="../src/js/tools/lab/stroke.js?v=20261206-2340"></script>
+</body>
+</html>

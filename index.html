@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>字体工具集 · 字形解析 / 认字体 / 排版字帖 / 子集印稿</title>
-  <meta name="description" content="15 款纯前端字体工具：字形查看、字库体检、反混淆还原、字体 DNA 识别、风格雷达、截图查字、字体侦探、猜字游戏、拼音排版、字帖生成、手写体生成、字体子集、字体转 WOFF、图标拆 SVG 与篆刻印稿，全部在浏览器本地运行，文件不上传。">
+  <meta name="description" content="22 款纯前端工具：字形查看、字库体检、反混淆还原、字体 DNA 识别、风格雷达、截图查字、字体侦探、猜字游戏、拼音排版、字帖生成、手写体生成、字体子集、字体转 WOFF、图标拆 SVG、篆刻印稿，外加笔顺描红、图片压缩、二维码、去背景、梗图、像素画与打字测速，全部在浏览器本地运行，文件不上传。">
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Ctext x='16' y='23.5' font-size='19' text-anchor='middle' fill='%23fff' font-family='PingFang SC,Microsoft YaHei,sans-serif'%3E%E5%AD%97%3C/text%3E%3C/svg%3E">
@@ -55,6 +55,7 @@
           <a href="#play" data-spy="play"><span class="n-long">识别与玩法</span><span class="n-short" aria-hidden="true">识别</span><span class="nav-count">4</span></a>
           <a href="#layout" data-spy="layout"><span class="n-long">排版与字帖</span><span class="n-short" aria-hidden="true">排版</span><span class="nav-count">2</span></a>
           <a href="#build" data-spy="build"><span class="n-long">子集与创制</span><span class="n-short" aria-hidden="true">创制</span><span class="nav-count">3</span></a>
+          <a href="#lab" data-spy="lab"><span class="n-long">顺手小玩意</span><span class="n-short" aria-hidden="true">小玩意</span><span class="nav-count">7</span></a>
         </div>
       </div>
     </nav>
@@ -361,6 +362,129 @@
           <div class="tool-meta">
             <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>本地压缩</span>
             <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>导出 WOFF</span>
+          </div>
+        </a>
+
+      </div>
+    </section>
+
+    <!-- 顺手小玩意 -->
+    <section class="group" id="lab">
+      <div class="group-head">
+        <h2>顺手小玩意</h2>
+        <span class="group-desc">跟字体不搭界，但一样在浏览器里跑完、文件不出本机</span>
+      </div>
+      <div class="grid">
+
+        <a class="tool" href="./tools/stroke-practice.html" style="--tone:#4c5cf5;--tone-bg:#eef0ff">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16" opacity=".45"/><path d="M12 7v10M8.4 12.6c1.6 1.4 3.4 2 3.6 2s2-.6 3.6-2"/>
+              </svg>
+            </span>
+            <span class="tool-name">笔顺描红</span>
+          </div>
+          <p class="tool-desc"><b>练字</b>｜对着田字格一笔一笔写，松手即判贴合度，描红与默写两种模式</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>本地判分</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 12h16"/><circle cx="8" cy="12" r="2.2"/><circle cx="16" cy="12" r="2.2"/></svg>逐笔比对</span>
+          </div>
+        </a>
+
+        <a class="tool" href="./tools/compress.html" style="--tone:#0f766e;--tone-bg:#e6f7f4">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 4v11"/><path d="M8 11l4 4 4-4"/><path d="M5 19h14"/>
+              </svg>
+            </span>
+            <span class="tool-name">图片压缩</span>
+          </div>
+          <p class="tool-desc"><b>批量瘦身</b>｜转 WebP / JPG / PNG，调质量与最长边，体积对比实时刷新</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>图片不出本地</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 19V5h16v14z"/><path d="M8 15v-3M12 15V9M16 15v-5"/></svg>批量处理</span>
+          </div>
+        </a>
+
+        <a class="tool" href="./tools/qr.html" style="--tone:#1b1f27;--tone-bg:#eef0f4">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2.5v2.5H14zM19.5 19.5H21V21h-1.5z"/>
+              </svg>
+            </span>
+            <span class="tool-name">二维码生成与识别</span>
+          </div>
+          <p class="tool-desc"><b>扫码一条龙</b>｜自定义颜色容错导出 PNG / SVG，也能拖图或开摄像头识别</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>本地解码</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>PNG / SVG</span>
+          </div>
+        </a>
+
+        <a class="tool" href="./tools/bg.html" style="--tone:#7c3aed;--tone-bg:#f3edff">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.4"/><path d="M12 3v2.4M12 18.6V21M3 12h2.4M18.6 12H21M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M18.4 5.6l-1.7 1.7M7.3 16.7l-1.7 1.7"/>
+              </svg>
+            </span>
+            <span class="tool-name">图片去背景</span>
+          </div>
+          <p class="tool-desc"><b>透明底</b>｜自动取边缘主色抠掉背景，容差与边缘柔化可调，导出透明 PNG</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>图片不出本地</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="13" width="7" height="7" fill="currentColor" stroke="none" opacity=".5"/></svg>透明 PNG</span>
+          </div>
+        </a>
+
+        <a class="tool" href="./tools/meme.html" style="--tone:#c2410c;--tone-bg:#fdf1e9">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="5" width="16" height="14" rx="2"/><path d="M7.5 9.5h9M7.5 14.5h9"/>
+              </svg>
+            </span>
+            <span class="tool-name">梗图生成器</span>
+          </div>
+          <p class="tool-desc"><b>上下两行</b>｜自动折行与描边，字号跟着画布走，导出原分辨率 PNG</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>本地生成</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg>自动排版</span>
+          </div>
+        </a>
+
+        <a class="tool" href="./tools/pixel.html" style="--tone:#16a34a;--tone-bg:#eafaf0">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="4" width="5" height="5"/><rect x="15" y="4" width="5" height="5" opacity=".45"/><rect x="4" y="15" width="5" height="5" opacity=".45"/><rect x="15" y="15" width="5" height="5"/>
+              </svg>
+            </span>
+            <span class="tool-name">像素画编辑器</span>
+          </div>
+          <p class="tool-desc"><b>画像素</b>｜16 到 64 格，画笔 / 油漆桶 / 吸管齐全，放大导出 PNG</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 20V6"/><path d="M6 12l6-6 6 6"/></svg>撤销重做</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 16V4"/><path d="M8 8l4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>导出 PNG</span>
+          </div>
+        </a>
+
+        <a class="tool" href="./tools/typing.html" style="--tone:#db2777;--tone-bg:#fdeef5">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M7.5 14h9"/>
+              </svg>
+            </span>
+            <span class="tool-name">打字速度测试</span>
+          </div>
+          <p class="tool-desc"><b>测手速</b>｜15 / 30 / 60 秒三档，中英语料即时抽，错字标红不挡手</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 8v4.4l3 2"/></svg>实时计时</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 19V5h16v14z"/><path d="M8 15v-3M12 15V9M16 15v-5"/></svg>成绩卡</span>
           </div>
         </a>
 
