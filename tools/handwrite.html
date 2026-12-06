@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>手写体生成器 · 一段话变成手写笔迹，导出 PNG</title>
-  <meta name="description" content="输入一段文字，选一款行书底子，配上清秀 / 工整 / 潦草三种笔迹风和纸面，逐字做旋转、大小、基线抖动；倾斜、大小起伏、基线、字距、墨色、加粗六项都能自己调。纸张可选长图 / 便签 / A5 / A4，按毫米排版、按 150–600 ppi 导出 PNG，纯前端渲染，文字不上传。">
+  <meta name="description" content="输入一段文字，挑一款系统自带的楷体 / 行楷当底子，配上清秀 / 工整 / 潦草三种笔迹风和纸面，逐字做旋转、大小、基线抖动；倾斜、大小起伏、基线、字距、墨色、加粗六项都能自己调。纸张可选长图 / 便签 / A5 / A4，按毫米排版、按 150–600 ppi 导出 PNG，纯前端渲染，文字不上传。">
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23b45309'/%3E%3Cpath d='M9 22c3-1 5-3 7-6s4-5 7-5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M8 24h16' stroke='%23fff' stroke-width='1.4' opacity='.55' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1945">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1945">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1945">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1945">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2200">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2200">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2200">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2200">
 </head>
 <body>
 <div class="app">
@@ -68,7 +68,7 @@
           <button class="chip" type="button" data-style="gongzheng">工整</button>
           <button class="chip" type="button" data-style="lacao">潦草</button>
           <button class="chip" type="button" data-style="custom" hidden>自定义</button>
-          <button class="chip" type="button" id="rerollBtn">换一种笔迹</button>
+          <button class="chip" type="button" id="rerollBtn" title="六项参数不动，只换一组随机种子：同样的设置，字的歪法不一样">换一次抖动</button>
         </div>
 
         <div class="hw-sect">
@@ -136,7 +136,7 @@
           <label class="switch"><span>行距 <b id="lhVal">1.50 倍</b></span>
             <input id="lhRange" type="range" min="1" max="5" step="0.05" value="1.5">
           </label>
-          <label class="switch"><span title="字与字之间额外留多少，行书一般 3% 上下">字距 <b id="trackVal">+3.0%</b></span>
+          <label class="switch"><span title="字与字之间额外留多少，一般人写 3% 上下">字距 <b id="trackVal">+3.0%</b></span>
             <input id="trackRange" type="range" min="-2" max="40" step="0.5" value="3">
           </label>
           <label class="switch"><span>页边距 <b id="padVal">15 mm</b></span>
@@ -185,9 +185,9 @@
           </div>
         </div>
         <div class="hw-stage"><canvas id="hwCanvas" width="900" height="320"></canvas>
-          <div class="hw-load is-on" id="hwLoad" aria-live="polite">
+          <div class="hw-load" id="hwLoad" aria-live="polite">
             <span class="hw-spinner" aria-hidden="true"></span>
-            <span id="hwLoadText">正在准备字库…</span>
+            <span id="hwLoadText">正在排字…</span>
           </div>
         </div>
         <div class="seal-actions">
@@ -211,6 +211,6 @@
 </div>
 
 <script src="../src/js/vendor/opentype.min.js"></script>
-<script type="module" src="../src/js/tools/handwrite.js?v=20261206-1945"></script>
+<script type="module" src="../src/js/tools/handwrite.js?v=20261206-2200"></script>
 </body>
 </html>

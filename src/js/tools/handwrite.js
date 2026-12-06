@@ -2,7 +2,7 @@
  * 手写体生成器
  *
  * 思路很朴素：手写之所以像手写，不在于字形本身，而在于「每个字都不一样」。
- * 所以这里不换字体、不做笔画变形，而是拿一款行书当骨架，逐字给一点旋转、大小、
+ * 所以这里不换字体、不做笔画变形，而是拿一款手写感的字体当骨架，逐字给一点旋转、大小、
  * 基线和字距的抖动，再把墨色压得不那么均匀，底下铺一张纸。
  *
  * 抖动全部由种子决定（mulberry32），同一份设置每次渲染结果完全一致——
@@ -15,8 +15,8 @@
  * 导出时再按 ppi 换算成像素。这样同一份排版在 150 / 300 / 600 ppi 下版式完全一样，
  * 只是清晰度不同——如果直接拿像素当单位，改 ppi 就得连字号一起改，没法用。
  *
- * 字形走 opentype 的路径，而不是 ctx.fillText：路径能带着变换一起画，
- * 缩放时也不会被浏览器重排字距。
+ * 字形走 ctx.fillText，底子是系统自带的中文字体（楷体、行楷、仿宋……），
+ * 不下载任何字库文件：打开就能写，断网也能写，代价是没法用行书精品字库。
  */
 
 import { $, escHtml, safeName, downloadBlob } from '../core/dom.js';
@@ -54,6 +54,91 @@ const el = {
   stageHint: $('stageHint'),
   load: $('hwLoad'), loadText: $('hwLoadText')
 };
+
+/* ---------- 底子字体 ---------- */
+
+/**
+ * 底子只用系统自带的中文字体：零字节、零请求、断网也能写。
+ * stack 按「先新后旧」排，撞上哪台机器装的就用哪台；probe 用来判断本机到底有没有这一款。
+ * 宋体标了 always：它是各家浏览器的中文兜底字体，基本等同于「一定有」。
+ */
+const FACES = [
+  {
+    key: 'kai',
+    name: '楷体',
+    desc: '最像手写，笔画带起收',
+    stack: '"KaiTi", "STKaiti", "Kaiti SC", "楷体", serif',
+    probe: ['KaiTi', 'STKaiti', 'Kaiti SC']
+  },
+  {
+    key: 'xingkai',
+    name: '华文行楷',
+    desc: '连笔多，适合写长句',
+    stack: '"STXingkai", "华文行楷", "Xingkai SC", "KaiTi", serif',
+    probe: ['STXingkai', '华文行楷', 'Xingkai SC']
+  },
+  {
+    key: 'fangsong',
+    name: '仿宋',
+    desc: '瘦长清劲，像钢笔稿',
+    stack: '"FangSong", "STFangsong", "仿宋", serif',
+    probe: ['FangSong', 'STFangsong']
+  },
+  {
+    key: 'song',
+    name: '宋体',
+    desc: '横平竖直，偏印刷味',
+    stack: '"SimSun", "Songti SC", "宋体", serif',
+    probe: ['SimSun', 'Songti SC'],
+    always: true
+  },
+  {
+    key: 'hei',
+    name: '黑体',
+    desc: '笔画均匀，最不像手写',
+    stack: '"SimHei", "Heiti SC", "黑体", sans-serif',
+    probe: ['SimHei', 'Heiti SC']
+  }
+];
+
+/**
+ * 判断本机装没装某款字体：同一个「永」画两遍，一遍带上候选字体、一遍只用等宽兜底，
+ * 像素完全一样就说明这款字被忽略了。CJK 字宽都是 1em，靠量宽度区分不出来，只能比像素。
+ */
+function hasFont(names) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  const shot = (family) => {
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.font = `48px ${family}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#000';
+    ctx.fillText('永', 32, 32);
+    return ctx.getImageData(0, 0, 64, 64).data.join();
+  };
+  return names.some((n) => shot(`"${n}", monospace`) !== shot('monospace'));
+}
+
+/** 本机真正能用的那几款，至少保留楷体 */
+const USABLE = (() => {
+  const list = FACES.filter((f) => f.always || hasFont(f.probe));
+  return list.length ? list : [FACES[0]];
+})();
+
+/** 默认底子：行楷最像手写，没有就退回楷体 */
+const DEFAULT_FACE = USABLE.find((f) => f.key === 'xingkai') || USABLE[0];
+
+/** 在线字库缺字时拿它顶上：楷体最接近行书的笔锋 */
+const FALLBACK_FACE = USABLE.find((f) => f.key === 'kai') || DEFAULT_FACE;
+
+/** 量一次字宽，系统字体没有 opentype 那套 advance 接口 */
+const measureCtx = document.createElement('canvas').getContext('2d');
+function advOf(ch, fs, stack) {
+  measureCtx.font = `${fs}px ${stack}`;
+  return measureCtx.measureText(ch).width || fs;
+}
 
 /** 纸张：给毫米尺寸，高为 0 表示随内容长（长图） */
 const SIZES = {
@@ -123,8 +208,8 @@ const TEXTURES = {
 };
 
 const state = {
-  font: null,
-  label: '',
+  font: null,                           // 在线字库解析出来的 opentype 字体；null 表示用系统字体
+  face: DEFAULT_FACE,                   // 系统字体兜底，在线字库没选或没下载完时用它
   text: '',
   style: 'qingxiu',                     // 当前选中的预设；动过滑块就是 'custom'
   params: { ...STYLES.qingxiu },
@@ -142,8 +227,7 @@ const state = {
   paraGap: 0.4,                         // 段间距，按字高（字）
   align: 'left',
   indent: true,
-  seed: 20261206,
-  missing: []
+  seed: 20261206
 };
 
 const pathCache = new Map();
@@ -179,7 +263,7 @@ function sizeOf() {
 function buildItems() {
   const p = state.params;
   const fs = state.size;
-  const font = state.font;
+  const font = state.font;             // 在线字库解析出来的 opentype 字体，没选就是 null
   const rnd = mulberry32(state.seed);
   const rotRad = (p.rot * Math.PI) / 180;
   const scMax = p.scale / 100;
@@ -196,16 +280,19 @@ function buildItems() {
       continue;
     }
     const r = () => rnd() * 2 - 1;   // -1 ~ 1
-    const gid = font ? font.charToGlyphIndex(ch) : 0;
-    const miss = !font || !gid;
-    if (miss && ch.trim()) state.missing.push(ch);
-    let adv = fs;                       // 字库缺字时按全角走，挤在一起就难看了
-    if (font && !miss) adv = font.getAdvanceWidth(ch, fs);
-    if (ch === ' ') adv = fs * 0.32;
-    else adv += track;                  // 行书字形自带外扩，留一点字距，别糊成一片
+    let adv;
+    if (font) {
+      // 在线字库：字形自带外扩，按 opentype 给的 advance 走
+      const gid = font.charToGlyphIndex(ch);
+      if (!gid && ch.trim()) state.missing.push(ch);
+      adv = (gid ? font.getAdvanceWidth(ch, fs) : fs) + track;
+      if (ch === ' ') adv = fs * 0.32;
+    } else {
+      // 系统字体：量出来的就是实际宽度，汉字 1em，标点窄、空格更窄
+      adv = ch === ' ' ? fs * 0.32 : advOf(ch, fs, state.face.stack) + track;
+    }
     out.push({
       ch,
-      miss,
       adv: adv * (1 + r() * gapMax),
       rot: r() * rotRad,
       sc: 1 + r() * scMax,
@@ -303,6 +390,7 @@ function tracePath(ctx, path) {
   }
 }
 
+/** 同一字号下同一个字的轮廓只取一次，拖滑块时不用反复解析字库 */
 function glyphPath(ch, fs) {
   const key = `${fs}|${ch}`;
   let p = pathCache.get(key);
@@ -314,35 +402,50 @@ function glyphPath(ch, fs) {
   return p;
 }
 
+/**
+ * 一个字：挪到自己的格子中心，转一点、缩一点，然后照基线画出去。
+ * 用 textBaseline = 'alphabetic' 直接坐在基线上，换字体也不会上下串位。
+ */
 function drawChar(ctx, it, x, base, fs, ink) {
   const wMax = state.params.weight / 100;
   const cx = x + it.adv / 2;
-  const cy = base - fs * 0.36;
 
   ctx.save();
-  ctx.translate(cx, cy + it.dy);
+  ctx.translate(cx, base + it.dy);
   ctx.rotate(it.rot);
+  ctx.scale(it.sc, it.sc);
+  ctx.fillStyle = `rgba(${ink.rgb},${it.alpha})`;
 
-  if (it.miss) {
-    // 字库里没有这个字：退回系统楷体，别让整段话断掉
-    ctx.scale(it.sc, it.sc);
-    ctx.font = `${fs}px "KaiTi", "STKaiti", "PingFang SC", serif`;
+  if (!state.font) {
+    // 系统字体：坐在基线上画文字，换字体不会上下串位
+    ctx.font = `${fs}px ${state.face.stack}`;
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = `rgba(${ink.rgb},${it.alpha})`;
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(it.ch, 0, 0);
+    if (wMax) {
+      ctx.lineWidth = fs * wMax;
+      ctx.strokeStyle = `rgba(${ink.rgb},${it.alpha})`;
+      ctx.lineJoin = 'round';
+      ctx.strokeText(it.ch, 0, 0);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // 在线字库：走轮廓路径，字库缺字时退回系统楷体顶上
+  if (!state.font.charToGlyphIndex(it.ch)) {
+    ctx.font = `${fs}px ${FALLBACK_FACE.stack}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
     ctx.fillText(it.ch, 0, 0);
     ctx.restore();
     return;
   }
 
-  // font.getPath 出来的坐标已经是屏幕向下的（opentype 自己翻过 y），这里不能再翻
-  ctx.scale(it.sc, it.sc);
-  ctx.translate(-it.adv / 2, fs * 0.36);
-
-  const path = glyphPath(it.ch, fs);
+  // getPath 的坐标已经是屏幕向下的，别再翻 y；原点从字中心挪回基线起点
+  ctx.translate(-it.adv / 2, 0);
   ctx.beginPath();
-  tracePath(ctx, path);
-  ctx.fillStyle = `rgba(${ink.rgb},${it.alpha})`;
+  tracePath(ctx, glyphPath(it.ch, fs));
   ctx.fill('nonzero');
   if (wMax) {
     // 描一道同色细边，笔画看起来更粗、更毛，有钢笔压下去的感觉
@@ -471,14 +574,14 @@ function updateHints(L) {
 }
 
 /**
- * 遮罩的显隐只看两件事：字库是不是还在下载 / 解析，以及这一轮排字有没有排完。
- * 遮罩本身带 120ms 的显形延时，正常速度的拖动滑块根本不会闪。
+ * 遮罩的显隐看两件事：在线字库是不是还在下载 / 解析，以及这一轮排字有没有排完。
+ * 遮罩自带 120ms 的显形延时，正常速度的拖动滑块根本不会闪。
  */
 function syncLoading() {
   const src = (el.srcState.textContent || '').replace(/\s+/g, ' ').trim();
   let text = '';
   if (/^正在/.test(src)) text = src;
-  else if (rendering) text = state.font ? '正在排字…' : '先把字库拉下来…';
+  else if (rendering) text = '正在排字…';
   if (!text) { el.load.classList.remove('is-on'); return; }
   el.loadText.textContent = text;
   el.load.classList.add('is-on');
@@ -489,15 +592,19 @@ function syncLoading() {
 function updateTextState() {
   const total = [...state.text].filter((c) => c !== '\n' && c !== '\r').length;
   el.textHint.textContent = `${total} / ${MAX_CHARS} 字`;
+
   if (!state.font) {
-    el.textState.className = 'src-state';
-    el.textState.textContent = '字库还在路上，先用系统楷体顶着，到了会自动换成手写体';
+    el.textState.className = 'src-state is-done';
+    el.textState.textContent = total
+      ? `${total} 个字，用系统${state.face.name}写成手写体`
+      : '写几个字试试，换行就是分段';
     return;
   }
+
   const miss = [...new Set(state.missing)];
   if (miss.length) {
     el.textState.className = 'src-state is-error';
-    el.textState.textContent = `这套字库缺 ${miss.length} 个字（${miss.slice(0, 8).join(' ')}${miss.length > 8 ? '…' : ''}），已用系统楷体顶上，换一款字库或换句话更整齐`;
+    el.textState.textContent = `这套字库缺 ${miss.length} 个字（${miss.slice(0, 8).join(' ')}${miss.length > 8 ? '…' : ''}），已用系统字体顶上，换一款字库或换句话更整齐`;
   } else {
     el.textState.className = 'src-state is-done';
     el.textState.textContent = `${total} 个字都在这套字库里`;
@@ -515,31 +622,81 @@ function readText() {
   scheduleRender();
 }
 
-/* ---------- 字库 ---------- */
+/* ---------- 字库：系统自带 + 在线行草 ---------- */
 
+const FACE_KEY = 'handwrite:last-face';   // 记住上次选的字体，系统字体存 'sys:xxx'，在线字库存路径
 const HAN_CATS = ['xingcao', 'kaishu'];
+
+const readLast = () => {
+  try { return localStorage.getItem(FACE_KEY) || ''; } catch (e) { return ''; }
+};
+
+/** 把本机可用的系统字体插到下拉框最前面，放在在线字库上面 */
+function addSystemGroup() {
+  if (el.libSelect.querySelector('optgroup[data-sys]')) return;
+  const group = document.createElement('optgroup');
+  group.dataset.sys = '1';
+  group.label = `系统自带（${USABLE.length}）`;
+  USABLE.forEach((f) => {
+    const o = document.createElement('option');
+    o.value = `sys:${f.key}`;
+    o.textContent = `${f.name} · ${f.desc}`;
+    group.appendChild(o);
+  });
+  // 占位选项「从内置字体库选一款…」留在最上面，系统字体紧跟其后
+  const anchor = el.libSelect.children[1] || null;
+  el.libSelect.insertBefore(group, anchor);
+  el.libSelect.hidden = false;
+}
+
+/** 切到系统字体：丢掉 opentype 字体和它的轮廓缓存 */
+function applySystem(key, silent) {
+  const face = USABLE.find((f) => f.key === key) || DEFAULT_FACE;
+  state.face = face;
+  state.font = null;
+  pathCache.clear();
+  el.libSelect.value = `sys:${face.key}`;
+  el.srcState.className = 'src-state is-done';
+  el.srcState.textContent = `系统${face.name} · 自带字体，无需下载`;
+  try { localStorage.setItem(FACE_KEY, `sys:${face.key}`); } catch (e) { /* 隐私模式 */ }
+  if (!silent) scheduleRender();
+}
 
 const fontSrc = createFontSource({
   srcState: el.srcState,
   select: el.libSelect,
-  lastKeys: ['handwrite:last-font'],
+  lastKeys: [FACE_KEY],
   filter: (f) => HAN_CATS.includes(f.cat),
-  onLibrary: (data, n, setSrc) => {
-    el.fontHint.textContent = `${n} 款行草 / 楷书可当底子`;
-    if (!n) setSrc('is-error', '字库里没有可用的行书字体');
+  onLibrary: (data, n) => {
+    addSystemGroup();
+    el.fontHint.textContent = `系统字体 ${USABLE.length} 款 · 在线行草 ${n} 款`;
+    // 上次选的是系统字体，就别顺手把两兆的行书拉下来
+    if (readLast().startsWith('sys:')) applySystem(readLast().slice(4), true);
   },
-  onLibraryFail: (err, setSrc) => setSrc('is-error', `字体清单加载失败：${escHtml(err.message)}`),
-  pickDefault: (data) => data.fonts.find((f) => f.name === '李旭科书法')
+  onLibraryFail: (err, setSrc) => {
+    addSystemGroup();
+    setSrc('is-error', `在线字库清单没取到（${escHtml(err.message)}），系统字体照常可用`);
+  },
+  pickDefault: (data) => (readLast().startsWith('sys:') ? null : (
+    data.fonts.find((f) => f.name === '李旭科书法')
     || data.fonts.find((f) => f.cat === 'xingcao')
-    || data.fonts[0],
+    || data.fonts[0]
+  )),
   onFont: (entry) => {
     state.font = entry.font;
-    state.label = entry.label;
     pathCache.clear();
+    // 副标题是「文件名 · 体积」，这里只留体积，省得把状态行撑成两行
+    const sizeTxt = String(entry.sub || '').split(' · ').pop();
     el.srcState.className = 'src-state is-done';
-    el.srcState.textContent = `${entry.label} · ${entry.sub}`;
+    el.srcState.textContent = `${entry.label} · ${sizeTxt}`;
     scheduleRender();
   }
+});
+
+/* 下拉里选到 sys: 开头的交给系统字体，在线字库那条由 createFontSource 自己处理 */
+el.libSelect.addEventListener('change', () => {
+  const v = el.libSelect.value;
+  if (v.startsWith('sys:')) applySystem(v.slice(4));
 });
 
 /* ---------- 笔迹参数 ---------- */
@@ -595,7 +752,7 @@ pFields.forEach(({ d, input, val }) => {
 
 fontSrc.loadLibraryList();
 
-// 行书字库动辄几 MB，慢网下会超时；失败时给一个重试入口，别让人对着系统楷体发呆
+// 在线字库动辄几 MB，慢网下会超时；失败时给一个重试入口，别让人对着系统字体发呆
 new MutationObserver(() => {
   el.retryBtn.hidden = !el.srcState.classList.contains('is-error');
   syncLoading();
@@ -605,7 +762,7 @@ new MutationObserver(() => {
 
 el.retryBtn.addEventListener('click', () => {
   const entry = findFont(fontSrc.libData || { fonts: [] }, el.libSelect.value);
-  if (!entry) { toast('先在下拉里选一款字库', true); return; }
+  if (!entry) { toast('先在下拉里选一款在线字库', true); return; }
   el.retryBtn.hidden = true;
   fontSrc.loadBuiltin(entry);
 });
@@ -625,7 +782,7 @@ function bindChips(container, key, onPick) {
 
 el.styleChips.addEventListener('click', (e) => {
   const chip = e.target.closest('.chip');
-  // 「换一种笔迹」没有 data-style，走它自己的监听
+  // 「换一次抖动」没有 data-style，走它自己的监听
   if (!chip || !chip.dataset.style) return;
   applyStyle(chip.dataset.style);
 });
@@ -667,10 +824,11 @@ bindChips(el.alignChips, 'align', (v) => {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { sync(); input.blur(); } });
 });
 
+// 只重掷种子：六项参数不动，同一套设置换一种落笔方式
 el.rerollBtn.addEventListener('click', () => {
   state.seed = (Math.random() * 1e9) | 0;
   scheduleRender();
-  toast('换了一种笔迹');
+  toast('换了一组落笔，参数没动');
 });
 
 /**
@@ -704,7 +862,12 @@ el.indentChk.addEventListener('change', () => {
 });
 
 el.pngBtn.addEventListener('click', () => {
-  if (!state.font) { toast('字库还没加载完', true); return; }
+  if (!state.text.trim()) { toast('先写点什么', true); return; }
+  // 在线字库还没下载完就导出，画出来会是空的，先拦住
+  if (el.libSelect.value && !el.libSelect.value.startsWith('sys:') && !state.font) {
+    toast('字库还在下载，稍等一下', true);
+    return;
+  }
   const off = document.createElement('canvas');
   const done = () => { rendering = false; syncLoading(); };
   rendering = true;
