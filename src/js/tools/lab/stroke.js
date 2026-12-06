@@ -44,7 +44,6 @@ const state = {
   scores: [],
   ink: [],           // 已通过的用户笔迹（屏幕坐标）
   drawing: null,     // 正在写的这一笔
-  timer: 0,
   chars: 0
 };
 
@@ -55,6 +54,54 @@ const toGlyph = (x, y) => [x / scale, BASELINE - y / scale];
 
 function medianPath(median) {
   return median.map(([x, y], i) => (i ? 'L' : 'M') + toScreen(x, y).map((v) => v.toFixed(2)).join(' ')).join(' ');
+}
+
+/** 取中心线的前 p（0~1）段，演示时用来控制笔画露出的长度 */
+function partialMedian(median, p) {
+  if (p >= 1) return median;
+  let total = 0;
+  for (let i = 1; i < median.length; i++) {
+    total += Math.hypot(median[i][0] - median[i - 1][0], median[i][1] - median[i - 1][1]);
+  }
+  const target = total * p;
+  const out = [median[0]];
+  let acc = 0;
+  for (let i = 1; i < median.length; i++) {
+    const seg = Math.hypot(median[i][0] - median[i - 1][0], median[i][1] - median[i - 1][1]);
+    if (acc + seg >= target) {
+      const t = seg ? (target - acc) / seg : 0;
+      out.push([
+        median[i - 1][0] + (median[i][0] - median[i - 1][0]) * t,
+        median[i - 1][1] + (median[i][1] - median[i - 1][1]) * t
+      ]);
+      return out;
+    }
+    acc += seg;
+    out.push(median[i]);
+  }
+  return out;
+}
+
+/** 把折线加粗成一条带子（闭合多边形），当遮罩用：宽度留足，转弯处才不漏 */
+function bandPath(poly, half = 110) {
+  if (poly.length < 2) return null;
+  const left = [];
+  const right = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[Math.max(0, i - 1)];
+    const b = poly[Math.min(poly.length - 1, i + 1)];
+    let dx = b[0] - a[0];
+    let dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len; dy /= len;
+    left.push([poly[i][0] - dy * half, poly[i][1] + dx * half]);
+    right.push([poly[i][0] + dy * half, poly[i][1] - dx * half]);
+  }
+  const path = new Path2D();
+  const pts = left.concat(right.reverse());
+  pts.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
+  path.closePath();
+  return path;
 }
 
 /* ---------- 绘制 ---------- */
@@ -92,33 +139,8 @@ function redraw() {
 
   const data = state.data;
   if (data) {
-    ctx.save();
-    ctx.translate(0, BASELINE * scale);
-    ctx.scale(scale, -scale);
-    data.strokes.forEach((d, i) => {
-      if (i < state.done) {
-        // 描红模式下，已经写对的笔画用淡墨垫着；默写模式不垫
-        if (store.get('mode') === 'trace') fillStroke(d, '#c7cbd6');
-      } else if (store.get('mode') === 'trace') {
-        // 还没写的笔画淡淡铺一层，就是「描红」的那层底字
-        fillStroke(d, i === state.done ? 'rgba(76, 92, 245, 0.13)' : 'rgba(27, 31, 39, 0.1)');
-      }
-    });
-    ctx.restore();
-
-    // 当前笔的中心线：虚线，提示起笔方向与弧度
-    if (store.get('guide') === 'on' && state.done < data.medians.length) {
-      const m = data.medians[state.done];
-      if (m && m.length > 1) {
-        ctx.save();
-        ctx.setLineDash([7, 7]);
-        ctx.strokeStyle = 'rgba(76, 92, 245, 0.45)';
-        ctx.lineWidth = 1.5;
-        ctx.lineCap = 'round';
-        ctx.stroke(new Path2D(medianPath(m)));
-        ctx.restore();
-      }
-    }
+    if (play.on) drawPlayback(data);
+    else drawUnderlay(data);
   }
 
   // 用户已经写对的笔画
@@ -137,6 +159,86 @@ function redraw() {
     ctx.beginPath();
     state.drawing.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
     ctx.stroke();
+  }
+}
+
+/** 练字时的底字：已写的垫淡墨，没写的铺一层，当前笔稍微亮一点 */
+function drawUnderlay(data) {
+  ctx.save();
+  ctx.translate(0, BASELINE * scale);
+  ctx.scale(scale, -scale);
+  data.strokes.forEach((d, i) => {
+    if (i < state.done) {
+      // 描红模式下，已经写对的笔画用淡墨垫着；默写模式不垫
+      if (store.get('mode') === 'trace') fillStroke(d, '#c7cbd6');
+    } else if (store.get('mode') === 'trace') {
+      fillStroke(d, i === state.done ? 'rgba(76, 92, 245, 0.13)' : 'rgba(27, 31, 39, 0.1)');
+    }
+  });
+  ctx.restore();
+
+  // 当前笔的中心线：虚线，提示起笔方向与弧度
+  if (store.get('guide') === 'on' && state.done < data.medians.length) {
+    const m = data.medians[state.done];
+    if (m && m.length > 1) {
+      ctx.save();
+      ctx.setLineDash([7, 7]);
+      ctx.strokeStyle = 'rgba(76, 92, 245, 0.45)';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.stroke(new Path2D(medianPath(m)));
+      ctx.restore();
+    }
+  }
+}
+
+/** 演示时的画面：走过的笔画是实墨，正在写的那一笔沿中心线一点点长出来 */
+function drawPlayback(data) {
+  const cur = play.idx;
+  ctx.save();
+  ctx.translate(0, BASELINE * scale);
+  ctx.scale(scale, -scale);
+  data.strokes.forEach((d, i) => {
+    const path = new Path2D(d);
+    if (i < cur) {
+      ctx.fillStyle = '#1b1f27';
+      ctx.fill(path);
+      return;
+    }
+    // 还没轮到 / 正在写的笔画先铺一层浅影，让整个字的轮廓一直在
+    ctx.fillStyle = i === cur ? 'rgba(27, 31, 39, 0.05)' : 'rgba(27, 31, 39, 0.09)';
+    ctx.fill(path);
+    if (i === cur && play.phase === 'draw' && play.progress > 0) {
+      const m = data.medians[i];
+      if (m && m.length > 1) {
+        ctx.save();
+        // 用沿中心线的一条粗带子当遮罩，笔画就顺着笔锋露出来
+        ctx.clip(bandPath(partialMedian(m, play.progress)));
+        ctx.fillStyle = '#1b1f27';
+        ctx.fill(path);
+        ctx.restore();
+      }
+    }
+  });
+  ctx.restore();
+
+  // 起笔点：演示到哪一笔，就在那一笔的开头点个圈，免得看漏第一笔
+  const median = data.medians[cur];
+  if (median && median.length) {
+    const [x, y] = toScreen(median[0][0], median[0][1]);
+    const fresh = play.phase === 'lead' || play.progress < 0.2;
+    ctx.save();
+    ctx.globalAlpha = fresh ? 1 : 0.25;
+    ctx.beginPath();
+    ctx.arc(x, y, fresh ? 10 : 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#4c5cf5';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, fresh ? 10 : 7, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(76, 92, 245, 0.35)';
+    ctx.lineWidth = fresh ? 8 : 4;
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -215,8 +317,9 @@ function scoreStroke(screenPts, median) {
 
 function updateHead() {
   const total = state.data ? state.data.strokes.length : 0;
+  const cur = play.on ? play.idx : state.done;
   $('strokeHint').textContent = total
-    ? `第 ${Math.min(state.done + 1, total)} 笔 / 共 ${total} 笔`
+    ? `第 ${Math.min(cur + 1, total)} 笔 / 共 ${total} 笔`
     : '第 — 笔 / 共 — 笔';
   $('stDone').innerHTML = `${state.done}<small>/${total || '—'}</small>`;
   $('stChars').innerHTML = `${state.chars}<small>字</small>`;
@@ -270,8 +373,12 @@ function finishStroke() {
 }
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (!state.data || state.done >= state.data.strokes.length) return;
-  stopPlay();
+  if (!state.data) return;
+  if (play.on) { $('padHint').textContent = '正在演示笔顺，点「停止」就能接着写'; return; }
+  if (state.done >= state.data.strokes.length) {
+    $('padHint').textContent = `「${state.ch}」已经写完了，点清空重写或换一个字`;
+    return;
+  }
   canvas.setPointerCapture(e.pointerId);
   state.drawing = [localPoint(e)];
   redraw();
@@ -289,28 +396,124 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', finishStroke);
 canvas.addEventListener('pointercancel', () => { state.drawing = null; redraw(); });
 
-/* ---------- 笔顺播放 ---------- */
+/* ---------- 笔顺演示 ---------- */
 
-function stopPlay() {
-  if (!state.timer) return;
-  clearInterval(state.timer);
-  state.timer = 0;
+const LEAD = 280;    // 每一笔起手前的停顿，让人看见起笔那个圆圈
+const GAP = 150;     // 两笔之间的间隔
+const HOLD = 640;    // 整字演示完停留多久再清场
+
+const play = {
+  on: false,
+  raf: 0,
+  hold: 0,
+  idx: 0,
+  phase: 'lead',     // lead 起手停顿 / draw 正在长出来 / gap 两笔之间 / done 收尾
+  t: 0,
+  dur: 320,
+  progress: 0,
+  last: 0
+};
+
+function strokeDuration(median) {
+  let len = 0;
+  for (let i = 1; i < (median ? median.length : 0); i++) {
+    len += Math.hypot(median[i][0] - median[i - 1][0], median[i][1] - median[i - 1][1]);
+  }
+  return Math.max(300, Math.min(720, len * 1.05 + 110));
+}
+
+/** 停掉演示；reset 为真时把练习进度一起归零，回到「从第一笔开始写」 */
+function stopPlay(reset = true) {
+  if (play.raf) { cancelAnimationFrame(play.raf); play.raf = 0; }
+  if (play.hold) { clearTimeout(play.hold); play.hold = 0; }
+  const was = play.on;
+  play.on = false;
+  play.phase = 'lead';
+  play.idx = 0;
+  play.progress = 0;
+  play.t = 0;
   $('playBtn').textContent = '播放笔顺';
+  if (reset && was) {
+    state.done = 0;
+    state.scores = [];
+    state.ink = [];
+    state.drawing = null;
+    redraw();
+    updateHead();
+  }
+  return was;
+}
+
+function startPlay() {
+  if (!state.data) return;
+  stopPlay(false);
+  state.done = 0;
+  state.scores = [];
+  state.ink = [];
+  state.drawing = null;
+  play.on = true;
+  play.idx = 0;
+  play.phase = 'lead';
+  play.progress = 0;
+  play.t = 0;
+  play.last = 0;
+  play.dur = strokeDuration(state.data.medians[0]);
+  $('playBtn').textContent = '停止';
+  $('padHint').textContent = '从蓝圈那一处起笔，跟着笔画看一遍';
+  redraw();
+  updateHead();
+  play.raf = requestAnimationFrame(tickPlay);
+}
+
+function tickPlay(now) {
+  if (!play.on) return;
+  const dt = play.last ? Math.min(64, now - play.last) : 16;
+  play.last = now;
+  play.t += dt;
+
+  if (play.phase === 'lead') {
+    if (play.t >= LEAD) { play.phase = 'draw'; play.t = 0; }
+  } else if (play.phase === 'draw') {
+    play.progress = Math.min(1, play.t / play.dur);
+    if (play.progress >= 1) {
+      const next = play.idx + 1;
+      if (next >= state.data.strokes.length) { redraw(); finishPlay(); return; }
+      play.idx = next;
+      play.phase = 'gap';
+      play.t = 0;
+      play.progress = 0;
+      play.dur = strokeDuration(state.data.medians[next]);
+      updateHead();
+    }
+  } else if (play.phase === 'gap' && play.t >= GAP) {
+    play.phase = 'lead';
+    play.t = 0;
+  }
+
+  redraw();
+  play.raf = requestAnimationFrame(tickPlay);
+}
+
+function finishPlay() {
+  if (play.raf) { cancelAnimationFrame(play.raf); play.raf = 0; }
+  play.phase = 'done';
+  const n = state.data.strokes.length;
+  $('padHint').textContent = `「${state.ch}」共 ${n} 笔，演示完了`;
+  play.hold = setTimeout(() => {
+    play.hold = 0;
+    stopPlay();
+    $('padHint').textContent = '从第一笔开始，按住写';
+  }, HOLD);
 }
 
 $('playBtn').addEventListener('click', () => {
   if (!state.data) return;
-  if (state.timer) { stopPlay(); return; }
-  state.ink = [];
-  state.scores = [];
-  state.done = 0;
-  $('playBtn').textContent = '停止';
-  state.timer = setInterval(() => {
-    if (!state.data || state.done >= state.data.strokes.length) { stopPlay(); return; }
-    state.done++;
-    redraw();
-    updateHead();
-  }, 460);
+  if (play.on) {
+    stopPlay();
+    $('padHint').textContent = '停下来吧，从第一笔开始写';
+    return;
+  }
+  startPlay();
 });
 
 $('prevBtn').addEventListener('click', () => {

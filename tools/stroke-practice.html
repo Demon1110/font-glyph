@@ -6,11 +6,11 @@
   <title>笔顺描红 · 对着田字格一笔一笔写</title>
   <meta name="description" content="输入一个字，按标准笔顺在田字格里描红。每一笔写完即时判定像不像，给出准确度与覆盖率，支持描红与默写两种模式。纯前端，不上传任何内容。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234c5cf5'/%3E%3Cpath d='M8 8h16M8 16h16M8 24h16M16 8v16' stroke='%23fff' stroke-width='1.6' opacity='.7'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2340">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2340">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2340">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2340">
-  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2415">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2415">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2415">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2415">
+  <link rel="stylesheet" href="../src/css/lab.css?v=20261206-2415">
 </head>
 <body>
 <div class="app">
@@ -90,6 +90,7 @@
           <li>一笔一笔写，松手后跟标准笔画的中心线比对</li>
           <li>分数 = 轨迹贴合度 55% + 覆盖完整度 45%，55 分及格</li>
           <li>不及格的那一笔不算数，原地重写就行，不清空前面的</li>
+          <li>「播放笔顺」从第一笔的起笔点开始逐笔演示，看完自动回到第一笔</li>
           <li>默写模式不显示底字，只留田字格</li>
         </ul>
         <div class="hint-line">笔顺数据来自 hanzi-writer-data，需要联网；生僻字可能没有收录。</div>
@@ -105,6 +106,6 @@
   </div>
 </div>
 
-<script type="module" src="../src/js/tools/lab/stroke.js?v=20261206-2340"></script>
+<script type="module" src="../src/js/tools/lab/stroke.js?v=20261206-2415"></script>
 </body>
 </html>
