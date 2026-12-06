@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Cpath d='M9 22 16 9l7 13z' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1345">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1345">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1345">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1345">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2312">
 </head>
 <body>
 <div class="app">
@@ -58,15 +58,17 @@
         <textarea id="text" class="tool-textarea" spellcheck="false"
           placeholder="把网页上会用到的文字粘进来：标题、按钮、正文、页脚……&#10;也可以直接点下面的字符集按钮，一次补齐常用字。"></textarea>
         <div class="chip-row" id="charSets">
-          <button class="chip" type="button" data-set="gb1">追加常用 3500 字</button>
-          <button class="chip" type="button" data-set="gb2">追加次常用 3000 字</button>
-          <button class="chip" type="button" data-set="gb12">追加全 GB2312</button>
-          <button class="chip" type="button" data-set="ascii">追加 ASCII</button>
-          <button class="chip" type="button" data-set="punct">追加中文标点</button>
-          <button class="chip" type="button" data-set="clear">清空</button>
+          <button class="chip" type="button" data-charset="gb1">追加常用 3500 字</button>
+          <button class="chip" type="button" data-charset="gb2">追加次常用 3000 字</button>
+          <button class="chip" type="button" data-charset="gb12">追加全 GB2312</button>
+          <button class="chip" type="button" data-charset="ascii">追加 ASCII</button>
+          <button class="chip" type="button" data-charset="punct">追加中文标点</button>
+          <button class="chip" type="button" data-charset="clear">清空</button>
         </div>
-        <label class="switch"><input type="checkbox" id="optAscii" checked> 顺带打上 ASCII 基础字符（A–Z a–z 0–9 及半角标点），避免数字和英文缺字</label>
-        <label class="switch"><input type="checkbox" id="optBlank" checked> 空字形也一起写入（该字体本来就没画这个字，写进去才不会回退到系统字体）</label>
+        <div id="outOpts">
+          <label class="switch"><input type="checkbox" data-bind="ascii"> 顺带打上 ASCII 基础字符（A–Z a–z 0–9 及半角标点），避免数字和英文缺字</label>
+          <label class="switch"><input type="checkbox" data-bind="blank"> 空字形也一起写入（该字体本来就没画这个字，写进去才不会回退到系统字体）</label>
+        </div>
         <div class="field-row">
           <label for="familyName">新字体的家族名</label>
           <input id="familyName" class="tool-input" placeholder="留空自动用「原字体名 子集」">
@@ -111,6 +113,6 @@
 </div>
 
 <script src="../src/js/vendor/opentype.min.js"></script>
-<script type="module" src="../src/js/tools/subset.js?v=20261206-1345"></script>
+<script type="module" src="../src/js/tools/subset.js?v=20261206-2312"></script>
 </body>
 </html>

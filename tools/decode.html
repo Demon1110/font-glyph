@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Cpath d='M9 22 16 9l7 13z' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1345">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1345">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1345">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1345">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2312">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2312">
 </head>
 <body>
 <div class="app">
@@ -59,8 +59,8 @@
         </div>
         <textarea id="input" class="tool-textarea" spellcheck="false"
           placeholder="把网页上看不懂的那段文字粘进来，例如：&#10;julou&#10;也可以粘 HTML 源码里的 &amp;#x6A4B;&amp;#x95E8; 实体，或 JS 里的 \u6a4b 转义，会自动先还原成字符再查字典。&#10;没字符只有码点时，按「U+6A4B」或「6A4B 95E8」一行一个粘进来也行。"></textarea>
-        <label class="switch"><input type="checkbox" id="optEscape" checked> 先解析 HTML 实体（&amp;#x6A4B;）与 \u 转义</label>
-        <label class="switch"><input type="checkbox" id="optHex"> 把整行十六进制当码点解析（不带 U+ 前缀也认，如「6A4B 95E8」）</label>
+        <label class="switch"><input type="checkbox" data-bind="escape"> 先解析 HTML 实体（&amp;#x6A4B;）与 \u 转义</label>
+        <label class="switch"><input type="checkbox" data-bind="hex"> 把整行十六进制当码点解析（不带 U+ 前缀也认，如「6A4B 95E8」）</label>
         <div class="obf-preview" id="obfPreview" hidden></div>
       </section>
 
@@ -89,27 +89,27 @@
         </div>
         <div class="field-row">
           <label for="mode">识别方式</label>
-          <select id="mode" class="tool-input">
+          <select id="mode" class="tool-input" data-bind="mode">
             <option value="auto">自动：字形名优先，缺失时按轮廓识别</option>
             <option value="name">只按字形名</option>
             <option value="outline">只按字形轮廓识别</option>
           </select>
         </div>
-        <label class="switch"><input type="checkbox" id="optVerify" checked> 用轮廓比对校验字形名（字形名也可能被打乱）</label>
+        <label class="switch"><input type="checkbox" data-bind="verify"> 用轮廓比对校验字形名（字形名也可能被打乱）</label>
         <div class="field-row">
           <label for="refFamily">轮廓比对用的参考字体</label>
-          <input id="refFamily" class="tool-input" value="Microsoft YaHei, PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif">
+          <input id="refFamily" class="tool-input" data-bind="refFamily" value="Microsoft YaHei, PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif">
         </div>
         <div class="field-row">
           <label for="extraCands">补充候选字符（可选）</label>
-          <input id="extraCands" class="tool-input" placeholder="候选池已含 GB2312 一二级与 ASCII；生僻字、专名可补在这里">
+          <input id="extraCands" class="tool-input" data-bind="extraCands" placeholder="候选池已含 GB2312 一二级与 ASCII；生僻字、专名可补在这里">
         </div>
         <button id="rerunBtn" class="btn-primary" type="button" disabled>重新识别</button>
         <button id="adoptBtn" class="btn btn-ghost" type="button" hidden>对可疑项采用轮廓识别结果</button>
         <div class="dict-list" id="dictList"></div>
         <button id="moreBtn" class="btn btn-ghost more-btn" type="button" hidden>显示更多</button>
         <div class="result-actions" id="dictActions" hidden>
-          <select id="format" class="tool-input fmt-select" aria-label="导出格式">
+          <select id="format" class="tool-input fmt-select" aria-label="导出格式" data-bind="format">
             <option value="uplus">键名 U+6A4B</option>
             <option value="hex">键名 0x6a4b</option>
             <option value="dec">键名 十进制</option>
@@ -131,6 +131,6 @@
 </div>
 
 <script src="../src/js/vendor/opentype.min.js"></script>
-<script type="module" src="../src/js/tools/decode.js?v=20261206-1345"></script>
+<script type="module" src="../src/js/tools/decode.js?v=20261206-2312"></script>
 </body>
 </html>

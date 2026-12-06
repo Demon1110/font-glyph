@@ -14,6 +14,8 @@ import { OK_EXT } from '../font/source.js';
 import { copyText, downloadBlob, escHtml as esc, size as sizeText } from '../core/dom.js';
 import { toast, fmtNum } from './page-kit.js';
 import { createStore } from '../core/idb.js';
+import { createStore as createCfgStore, localPersist } from '../core/signal.js';
+import { bindAll } from '../core/bind.js';
 import { SITE_ROOT } from '../core/paths.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,8 +30,6 @@ const el = {
   cacheHint: $('cacheHint'),
   input: $('input'),
   inputHint: $('inputHint'),
-  optEscape: $('optEscape'),
-  optHex: $('optHex'),
   obfPreview: $('obfPreview'),
   output: $('output'),
   outHint: $('outHint'),
@@ -43,15 +43,11 @@ const el = {
   stMiss: $('stMiss'),
   stWarn: $('stWarn'),
   mode: $('mode'),
-  optVerify: $('optVerify'),
-  refFamily: $('refFamily'),
-  extraCands: $('extraCands'),
   rerunBtn: $('rerunBtn'),
   adoptBtn: $('adoptBtn'),
   dictList: $('dictList'),
   moreBtn: $('moreBtn'),
   dictActions: $('dictActions'),
-  format: $('format'),
   copyJsonBtn: $('copyJsonBtn'),
   dlJsonBtn: $('dlJsonBtn')
 };
@@ -70,6 +66,20 @@ const state = {
   runId: 0,
   faceName: ''
 };
+
+/**
+ * 识别与导出选项。默认值只有一份：参考字体取页面上写的那串（改页面就跟着变），
+ * 其余是「粘进来就能用」的保守设置。这些选项跟具体字体无关，记住下次接着用。
+ */
+const cfg = createCfgStore({
+  escape: true,
+  hex: false,
+  mode: 'auto',
+  verify: true,
+  refFamily: ($('refFamily') || {}).value || '',
+  extraCands: '',
+  format: 'uplus'
+}, { persist: localPersist('decode:settings'), version: 1 });
 
 /* ---------- 字典缓存（按文件内容哈希） ---------- */
 
@@ -149,8 +159,8 @@ async function buildDictionary() {
   const dec = state.dec;
   if (!dec) return;
   const run = ++state.runId;
-  const mode = el.mode.value;
-  const verify = el.optVerify.checked;
+  const mode = cfg.get('mode');
+  const verify = cfg.get('verify');
 
   dec.applyNames(mode);
   renderDictionary();
@@ -163,7 +173,7 @@ async function buildDictionary() {
   }
 
   // 缓存命中就直接用（模式、校验开关、参考字体、补充候选任一变了都要重算）
-  const cacheKey = `${state.hash}|${mode}|${verify ? 1 : 0}|${el.refFamily.value}|${el.extraCands.value}`;
+  const cacheKey = `${state.hash}|${mode}|${verify ? 1 : 0}|${cfg.get('refFamily')}|${cfg.get('extraCands')}`;
   const hit = state.hash ? await cacheGet(cacheKey) : null;
   if (hit && run === state.runId) {
     dec.applyResults(hit.results, { mode, verify });
@@ -180,8 +190,8 @@ async function buildDictionary() {
     out = await dec.identify({
       mode,
       verify,
-      extraCandidates: el.extraCands.value,
-      refFamily: el.refFamily.value,
+      extraCandidates: cfg.get('extraCands'),
+      refFamily: cfg.get('refFamily'),
       worker: ensureWorker(),
       poolCache: state.poolCache,
       isAborted: () => run !== state.runId,
@@ -284,8 +294,8 @@ function decodeText() {
   }
 
   const r = state.dec.decode(el.input.value, {
-    unescape: el.optEscape.checked,
-    hex: el.optHex.checked
+    unescape: cfg.get('escape'),
+    hex: cfg.get('hex')
   });
 
   el.output.value = r.text;
@@ -319,7 +329,7 @@ function decodeText() {
 /* ---------- 导出 ---------- */
 
 function dictionaryText() {
-  return state.dec ? state.dec.json(el.format.value) : '{}';
+  return state.dec ? state.dec.json(cfg.get('format')) : '{}';
 }
 
 /* ---------- 事件 ---------- */
@@ -337,7 +347,7 @@ async function loadFile(file) {
     el.cacheHint.textContent = '';
     const raw = await file.arrayBuffer();
     const label = file.name.replace(/\.[^.]+$/, '');
-    const dec = await FontDecoder.load(raw, { label, refFamily: el.refFamily.value });
+    const dec = await FontDecoder.load(raw, { label, refFamily: cfg.get('refFamily') });
     state.dec = dec;
     state.raw = raw;
     state.label = label;
@@ -413,14 +423,20 @@ el.clearBtn.addEventListener('click', () => {
 });
 
 el.input.addEventListener('input', decodeText);
-el.optEscape.addEventListener('change', decodeText);
-el.optHex.addEventListener('change', decodeText);
+
+// 控件 → 配置值由 bindAll 统一处理，这里只声明「选项变了要做什么」：
+// 解析开关影响即时还原，识别选项要重跑字典，参考字体换了候选池也得重建
+bindAll(document.body, cfg);
+cfg.subscribe((keys) => {
+  if (keys.includes('escape') || keys.includes('hex')) decodeText();
+  const rerun = keys.some((k) => k === 'mode' || k === 'verify' || k === 'extraCands' || k === 'refFamily');
+  if (!rerun) return;
+  if (keys.includes('refFamily')) state.poolCache = null;
+  state.shown = 0;
+  buildDictionary();
+});
 
 el.rerunBtn.addEventListener('click', () => { state.shown = 0; buildDictionary(); });
-el.mode.addEventListener('change', () => { state.shown = 0; buildDictionary(); });
-el.optVerify.addEventListener('change', () => { state.shown = 0; buildDictionary(); });
-el.extraCands.addEventListener('change', () => { state.shown = 0; buildDictionary(); });
-el.refFamily.addEventListener('change', () => { state.shown = 0; state.poolCache = null; buildDictionary(); });
 
 el.adoptBtn.addEventListener('click', () => {
   let n = 0;

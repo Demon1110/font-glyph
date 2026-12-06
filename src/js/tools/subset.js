@@ -5,10 +5,10 @@
  * → 给出体积对比、@font-face 片段和字符清单。
  */
 
-import {
-  downloadBlob as download, escHtml as esc, safeName, size as sizeText
-} from '../core/dom.js';
+import { downloadBlob as download, escHtml as esc, safeName, size as sizeText } from '../core/dom.js';
 import { gb2312Chars, gb2312Symbols } from '../core/gb2312.js';
+import { createStore, localPersist } from '../core/signal.js';
+import { bindAll } from '../core/bind.js';
 import { toast, fmtNum, createFontSource } from './page-kit.js';
 import { buildSubset } from './subset-build.js';
 
@@ -23,8 +23,7 @@ const el = {
   text: $('text'),
   charHint: $('charHint'),
   charSets: $('charSets'),
-  optAscii: $('optAscii'),
-  optBlank: $('optBlank'),
+  outOpts: $('outOpts'),
   familyName: $('familyName'),
   missingCard: $('missingCard'),
   missingHint: $('missingHint'),
@@ -53,6 +52,15 @@ const state = {
   out: null,          // { buffer, family, mapped, missing, blank }
   cssText: ''
 };
+
+/**
+ * 输出选项：两个开关都是「写不写进去」的取舍，跟字体无关，记住下次用同一套。
+ * 不放在 state 里 —— state 是这次处理的运行态，配置项要能跨次保留。
+ */
+const cfg = createStore(
+  { ascii: true, blank: true },
+  { persist: localPersist('subset:settings'), version: 1 }
+);
 
 const cache = { gb1: null, gb2: null, punct: null };
 
@@ -86,7 +94,7 @@ function currentCps() {
     if (cp < 0x20 || cp === 0x7f) continue;
     set.add(cp);
   }
-  if (el.optAscii.checked) {
+  if (cfg.get('ascii')) {
     // 只补这套字体真有的 ASCII，否则缺字清单会被 94 个英文字符灌满
     const cmap = state.font ? state.font.tables.cmap.glyphIndexMap || {} : null;
     for (const cp of asciiExtras()) {
@@ -195,7 +203,7 @@ function build() {
       const blankSet = new Set(res.blank);
       // 勾了「空字形也写入」就照原样保留；没勾则把它们从字体里去掉
       let out = res;
-      if (!el.optBlank.checked && blankSet.size) {
+      if (!cfg.get('blank') && blankSet.size) {
         out = buildSubset(state.font, res.mapped.filter((cp) => !blankSet.has(cp)), { family });
       }
 
@@ -238,12 +246,14 @@ el.text.addEventListener('input', () => {
   clearTimeout(timer);
   timer = setTimeout(() => { refreshStats(); invalidateOut(); }, 160);
 });
-el.optAscii.addEventListener('change', () => { refreshStats(); invalidateOut(); });
+bindAll(el.outOpts, cfg);
+// 开关只影响「生成什么」，已生成的结果立刻作废，避免拿旧结果下载
+cfg.subscribe(() => { refreshStats(); invalidateOut(); });
 
 el.charSets.addEventListener('click', (e) => {
   const btn = e.target.closest('.chip');
   if (!btn) return;
-  const key = btn.dataset.set;
+  const key = btn.dataset.charset;
   if (key === 'clear') {
     el.text.value = '';
   } else {

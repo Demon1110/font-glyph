@@ -40,6 +40,7 @@ export class XField extends HTMLElement {
     super();
     this._store = null;
     this._off = null;
+    this._format = null;   // 读数格式化函数，renderFields 传进来
   }
 
   set store(v) {
@@ -156,7 +157,11 @@ export class XField extends HTMLElement {
     }
 
     this.append(row);
-    this.binding = bindAll(this, this._store, { activeClass: 'is-active' });
+    this.binding = bindAll(this, this._store, {
+      activeClass: 'is-active',
+      // 读数格式跟着字段走：同样是「3」，倾斜要写 3.0°，字距要写 +3.0%
+      format: this._format ? { [key]: this._format } : undefined
+    });
     this._built = true;
   }
 
@@ -224,6 +229,7 @@ export function renderFields(schema, mount, store) {
       el.setAttribute('disable-when-key', item.disableWhen[0]);
       el.setAttribute('disable-when-value', item.disableWhen[1]);
     }
+    if (typeof item.format === 'function') el._format = item.format;
     frag.append(el);
   }
   mount.replaceChildren(frag);
