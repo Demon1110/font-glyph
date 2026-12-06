@@ -4,14 +4,14 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>手写体生成器 · 一段话变成手写笔迹，导出 PNG</title>
-  <meta name="description" content="输入一段文字，选一款行书底子，配上清秀 / 工整 / 潦草三种笔迹风和纸面，逐字做旋转、大小、基线抖动；倾斜、大小起伏、基线、字距、墨色、加粗六项都能自己调。生成手写长图并导出 PNG，纯前端渲染，文字不上传。">
+  <meta name="description" content="输入一段文字，选一款行书底子，配上清秀 / 工整 / 潦草三种笔迹风和纸面，逐字做旋转、大小、基线抖动；倾斜、大小起伏、基线、字距、墨色、加粗六项都能自己调。纸张可选长图 / 便签 / A5 / A4，按毫米排版、按 150–600 ppi 导出 PNG，纯前端渲染，文字不上传。">
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23b45309'/%3E%3Cpath d='M9 22c3-1 5-3 7-6s4-5 7-5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M8 24h16' stroke='%23fff' stroke-width='1.4' opacity='.55' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1153">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1153">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1153">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1153">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1945">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1945">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1945">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1945">
 </head>
 <body>
 <div class="app">
@@ -37,7 +37,7 @@
 
       <section class="card tool-card">
         <div class="tool-card-head">
-          <span><span class="step">1</span>拿谁的字当底子</span>
+          <span><span class="step">1</span>基础字体</span>
           <span class="hint" id="fontHint"></span>
         </div>
         <div class="font-source">
@@ -52,7 +52,7 @@
           <span><span class="step">2</span>写什么</span>
           <span class="hint" id="textHint">回车换行，最多 300 字</span>
         </div>
-        <textarea id="hwText" class="hw-text" rows="4" spellcheck="false"
+        <textarea id="hwText" class="hw-text" rows="3" spellcheck="false"
           placeholder="见字如面，纸短情长。">见字如面，纸短情长。
 写给你的第一封信，字丑但心诚。</textarea>
         <div class="src-state" id="textState"></div>
@@ -70,19 +70,10 @@
           <button class="chip" type="button" data-style="custom" hidden>自定义</button>
           <button class="chip" type="button" id="rerollBtn">换一种笔迹</button>
         </div>
-        <div class="hw-sliders">
-          <label class="switch"><span>字号 <b id="sizeVal">44 px</b></span>
-            <input id="sizeRange" type="range" min="20" max="72" step="1" value="44">
-          </label>
-          <label class="switch"><span>行距 <b id="lhVal">1.9 倍</b></span>
-            <input id="lhRange" type="range" min="1.3" max="2.8" step="0.05" value="1.9">
-          </label>
-        </div>
-        <label class="switch hw-opt"><input type="checkbox" id="indentChk" checked> 段落首行缩进两个字</label>
 
         <div class="hw-sect">
           <span>笔迹参数</span>
-          <span class="hint">都按字号换算，改字号观感不变</span>
+          <span class="hint">按字号换算 · 动一项转自定义</span>
         </div>
         <div class="hw-sliders hw-sliders-params">
           <label class="switch"><span title="每个字随机歪多少度">倾斜 <b id="pRotVal">1.0°</b></span>
@@ -104,24 +95,96 @@
             <input id="pWeight" type="range" min="0" max="3" step="0.1" value="0">
           </label>
         </div>
-        <div class="hw-param-note">三组预设就是这六项的固定配方，动任意一项自动切到「自定义」；「换一种笔迹」只换种子，不动参数。</div>
+      </section>
+
+      <section class="card tool-card">
+        <div class="tool-card-head">
+          <span><span class="step">4</span>排版与纸张</span>
+          <span class="hint" id="pageHint">—</span>
+        </div>
+
+        <div class="hw-paper-row">
+          <span class="hw-paper-label">纸张</span>
+          <div class="chip-row" id="sizeChips">
+            <button class="chip is-active" type="button" data-size="long">长图</button>
+            <button class="chip" type="button" data-size="note">便签</button>
+            <button class="chip" type="button" data-size="a5">A5</button>
+            <button class="chip" type="button" data-size="a4">A4</button>
+            <button class="chip" type="button" data-size="a4l">A4 横</button>
+            <button class="chip" type="button" data-size="custom">自定义</button>
+          </div>
+        </div>
+        <div class="hw-size-inputs" id="customSize" hidden>
+          <label class="hw-num"><span>宽</span><input id="customW" type="number" min="40" max="500" step="1" value="120"><i>mm</i></label>
+          <label class="hw-num"><span>高</span><input id="customH" type="number" min="40" max="500" step="1" value="170"><i>mm</i></label>
+        </div>
+
+        <div class="hw-paper-row">
+          <span class="hw-paper-label" title="每英寸像素数：越高越清晰，文件也越大">分辨率</span>
+          <div class="chip-row" id="ppiChips">
+            <button class="chip" type="button" data-ppi="150">150</button>
+            <button class="chip is-active" type="button" data-ppi="300">300</button>
+            <button class="chip" type="button" data-ppi="600">600</button>
+          </div>
+          <span class="hint">ppi</span>
+        </div>
+
+        <div class="hw-sliders">
+          <label class="switch"><span title="字号按磅算，A4 上 30 磅一行约 17 个字">字号 <b id="sizeVal">30 pt</b></span>
+            <input id="sizeRange" type="range" min="8" max="80" step="1" value="30">
+          </label>
+          <label class="switch"><span>行距 <b id="lhVal">1.50 倍</b></span>
+            <input id="lhRange" type="range" min="1" max="5" step="0.05" value="1.5">
+          </label>
+          <label class="switch"><span title="字与字之间额外留多少，行书一般 3% 上下">字距 <b id="trackVal">+3.0%</b></span>
+            <input id="trackRange" type="range" min="-2" max="40" step="0.5" value="3">
+          </label>
+          <label class="switch"><span>页边距 <b id="padVal">15 mm</b></span>
+            <input id="padRange" type="range" min="5" max="60" step="1" value="15">
+          </label>
+          <label class="switch"><span title="每段之间多留的空，按字高算">段间距 <b id="paraVal">0.4 字</b></span>
+            <input id="paraRange" type="range" min="0" max="10" step="0.1" value="0.4">
+          </label>
+        </div>
+
+        <div class="hw-paper-row">
+          <span class="hw-paper-label">对齐</span>
+          <div class="chip-row" id="alignChips">
+            <button class="chip is-active" type="button" data-align="left">左对齐</button>
+            <button class="chip" type="button" data-align="center">居中</button>
+          </div>
+          <label class="switch hw-inline"><input type="checkbox" id="indentChk"> 首行缩进 2 字</label>
+        </div>
       </section>
     </div>
 
     <aside class="hw-preview">
       <section class="card tool-card">
-        <div class="tool-card-head"><span><span class="step">4</span>纸面与预览</span><span class="hint" id="stageHint">—</span></div>
+        <div class="tool-card-head"><span><span class="step">5</span>预览与导出</span><span class="hint" id="stageHint">—</span></div>
         <div class="hw-paper-row">
-          <span class="hw-paper-label">纸面</span>
+          <span class="hw-paper-label">纸纹</span>
           <div class="chip-row" id="paperChips">
             <button class="chip is-active" type="button" data-paper="plain">白纸</button>
             <button class="chip" type="button" data-paper="warm">米黄</button>
             <button class="chip" type="button" data-paper="ruled">横线本</button>
             <button class="chip" type="button" data-paper="grid">方格本</button>
-            <button class="chip" type="button" data-paper="note">便签</button>
+            <button class="chip" type="button" data-paper="note">便条纸</button>
           </div>
         </div>
-        <div class="hw-stage"><canvas id="hwCanvas" width="900" height="520"></canvas>
+        <div class="hw-paper-row">
+          <span class="hw-paper-label">墨色</span>
+          <div class="chip-row" id="inkChips">
+            <button class="chip is-active" type="button" data-ink="hei"><i class="hw-dot" style="background:#202430"></i>墨黑</button>
+            <button class="chip" type="button" data-ink="lanhei"><i class="hw-dot" style="background:#1a2e54"></i>蓝黑</button>
+            <button class="chip" type="button" data-ink="brown"><i class="hw-dot" style="background:#4a3224"></i>褐墨</button>
+            <button class="chip" type="button" data-ink="pencil"><i class="hw-dot" style="background:#5e626a"></i>铅笔</button>
+            <label class="chip hw-ink-pick" id="inkPick" title="自定义墨色，点开取色器">
+              <i class="hw-dot" id="inkPickDot" style="background:#202430"></i><span id="inkPickLabel">自定义</span>
+              <input type="color" id="inkColor" value="#202430" aria-label="自定义墨色">
+            </label>
+          </div>
+        </div>
+        <div class="hw-stage"><canvas id="hwCanvas" width="900" height="320"></canvas>
           <div class="hw-load is-on" id="hwLoad" aria-live="polite">
             <span class="hw-spinner" aria-hidden="true"></span>
             <span id="hwLoadText">正在准备字库…</span>
@@ -129,16 +192,17 @@
         </div>
         <div class="seal-actions">
           <button id="pngBtn" class="btn btn-primary" type="button">下载 PNG</button>
+          <span class="hw-warn" id="fitWarn" hidden>装不下：内容超出纸张，缩字号或换长图</span>
         </div>
         <div class="det-note">
-          字是<b>字体渲染</b>加上逐字抖动，看起来像手写，不是真人笔迹；调大字号、选「潦草」时抖动最明显。导出的图不带水印，可以直接发。
+          字是<b>字体渲染</b>加上逐字抖动，看起来像手写，不是真人笔迹。版面按毫米排、导出按 ppi 换算，同一份设置换分辨率只改清晰度，不改版式。导出的图不带水印。
         </div>
       </section>
     </aside>
   </div>
 
   <div class="footnote">
-    六项笔迹参数可调 · 种子固定，同一份设置每次渲染结果一致 ·
+    六项笔迹参数可调 · 纸张 A5 / A4 / 便签、150–600 ppi · 种子固定，同一份设置每次渲染结果一致 ·
     文字不出浏览器 ·
     <a href="../index.html">工具首页</a> ·
     <a href="./copybook.html">字帖生成器</a> ·
@@ -147,6 +211,6 @@
 </div>
 
 <script src="../src/js/vendor/opentype.min.js"></script>
-<script type="module" src="../src/js/tools/handwrite.js?v=20261206-1153"></script>
+<script type="module" src="../src/js/tools/handwrite.js?v=20261206-1945"></script>
 </body>
 </html>

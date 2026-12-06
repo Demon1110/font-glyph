@@ -3,10 +3,17 @@
  *
  * 思路很朴素：手写之所以像手写，不在于字形本身，而在于「每个字都不一样」。
  * 所以这里不换字体、不做笔画变形，而是拿一款行书当骨架，逐字给一点旋转、大小、
- * 基线和字距的抖动，再把墨色压得不那么均匀，底下铺一层纸。
+ * 基线和字距的抖动，再把墨色压得不那么均匀，底下铺一张纸。
  *
  * 抖动全部由种子决定（mulberry32），同一份设置每次渲染结果完全一致——
  * 否则用户拖动一下滑块，整段字就换了个样，会觉得在闪。
+ *
+ * 抖多少不是写死的：倾斜、大小起伏、基线、字距、墨色、加粗六项都从 state.params 走，
+ * 三组预设只是这六项的固定取值，滑块一动就转成自定义。
+ *
+ * 尺寸单位：版面坐标一律用「磅」（1/72 英寸），纸张和页边距按毫米录入，
+ * 导出时再按 ppi 换算成像素。这样同一份排版在 150 / 300 / 600 ppi 下版式完全一样，
+ * 只是清晰度不同——如果直接拿像素当单位，改 ppi 就得连字号一起改，没法用。
  *
  * 字形走 opentype 的路径，而不是 ctx.fillText：路径能带着变换一起画，
  * 缩放时也不会被浏览器重排字距。
@@ -16,42 +23,124 @@ import { $, escHtml, safeName, downloadBlob } from '../core/dom.js';
 import { toast, createFontSource } from './page-kit.js';
 import { findFont } from '../font/source.js';
 
+const MM = 72 / 25.4;        // 1 毫米 = 2.8346 磅
+const MAX_CHARS = 300;
+
 const el = {
   text: $('hwText'),
   textState: $('textState'),
   textHint: $('textHint'),
   styleChips: $('styleChips'),
+  styleNow: $('styleNow'),
   rerollBtn: $('rerollBtn'),
-  paperChips: $('paperChips'),
+  sizeChips: $('sizeChips'), customSize: $('customSize'),
+  customW: $('customW'), customH: $('customH'),
+  ppiChips: $('ppiChips'),
   sizeRange: $('sizeRange'), sizeVal: $('sizeVal'),
   lhRange: $('lhRange'), lhVal: $('lhVal'),
+  trackRange: $('trackRange'), trackVal: $('trackVal'),
+  padRange: $('padRange'), padVal: $('padVal'),
+  paraRange: $('paraRange'), paraVal: $('paraVal'),
+  alignChips: $('alignChips'),
   indentChk: $('indentChk'),
+  pageHint: $('pageHint'),
   libSelect: $('libSelect'), srcState: $('srcState'), fontHint: $('fontHint'), retryBtn: $('retryBtn'),
+  paperChips: $('paperChips'),
+  inkChips: $('inkChips'),
+  inkPick: $('inkPick'), inkPickDot: $('inkPickDot'), inkPickLabel: $('inkPickLabel'),
+  inkColor: $('inkColor'),
   canvas: $('hwCanvas'),
-  pngBtn: $('pngBtn'),
-  stageHint: $('stageHint')
+  pngBtn: $('pngBtn'), fitWarn: $('fitWarn'),
+  stageHint: $('stageHint'),
+  load: $('hwLoad'), loadText: $('hwLoadText')
 };
 
-const W = 900;        // 画布逻辑宽度，导出的图是这个的两倍
-const PAD = 64;
-const MAX_CHARS = 300;
-const EXPORT_SCALE = 2;
+/** 纸张：给毫米尺寸，高为 0 表示随内容长（长图） */
+const SIZES = {
+  long: { label: '长图', w: 210, h: 0 },
+  note: { label: '便签', w: 90, h: 90 },
+  a5: { label: 'A5', w: 148, h: 210 },
+  a4: { label: 'A4', w: 210, h: 297 },
+  a4l: { label: 'A4 横', w: 297, h: 210 },
+  custom: { label: '自定义', w: 0, h: 0 }
+};
 
-/** 三种笔迹风：数字都是「相对字号」的比例，换字号时浓淡与抖动幅度自动跟着变 */
+/**
+ * 三组预设，数值就是「笔迹参数」那六个滑块的取值，单位跟界面上一致：
+ * 倾斜用度，大小 / 基线 / 字距 / 加粗按字号百分比，墨色是最淡那个字的透明度。
+ */
 const STYLES = {
-  qingxiu: { rot: 1.0, scale: 0.03, dy: 0.018, gap: 0.016, alpha: [0.88, 1.0], weight: 0 },
-  gongzheng: { rot: 0.35, scale: 0.008, dy: 0.006, gap: 0.006, alpha: [0.96, 1.0], weight: 0 },
-  lacao: { rot: 3.2, scale: 0.08, dy: 0.05, gap: 0.055, alpha: [0.72, 0.95], weight: 0.016 }
+  qingxiu: { rot: 1.0, scale: 3.0, dy: 1.8, gap: 1.6, alpha: 88, weight: 0 },
+  gongzheng: { rot: 0.4, scale: 1.0, dy: 0.6, gap: 0.6, alpha: 96, weight: 0 },
+  lacao: { rot: 3.2, scale: 8.0, dy: 5.0, gap: 5.5, alpha: 72, weight: 1.6 }
+};
+
+/** 六个可调项：滑块范围、单位、小数位都在这里，界面和渲染读同一份定义 */
+const PARAMS = [
+  { key: 'rot', label: '倾斜', unit: '°', min: 0, max: 6, step: 0.1, dec: 1 },
+  { key: 'scale', label: '大小起伏', unit: '%', min: 0, max: 15, step: 0.5, dec: 1 },
+  { key: 'dy', label: '基线抖动', unit: '%', min: 0, max: 8, step: 0.1, dec: 1 },
+  { key: 'gap', label: '字距松紧', unit: '%', min: 0, max: 10, step: 0.1, dec: 1 },
+  { key: 'alpha', label: '墨色最淡', unit: '%', min: 40, max: 100, step: 1, dec: 0 },
+  { key: 'weight', label: '笔画加粗', unit: '%', min: 0, max: 3, step: 0.1, dec: 1 }
+];
+
+/** 墨色：只换 RGB，透明度仍由「墨色最淡」逐字控制 */
+const INKS = {
+  hei: { label: '墨黑', rgb: '32,36,48', dot: '#202430' },
+  lanhei: { label: '蓝黑', rgb: '26,46,84', dot: '#1a2e54' },
+  brown: { label: '褐墨', rgb: '74,50,36', dot: '#4a3224' },
+  pencil: { label: '铅笔', rgb: '94,98,106', dot: '#5e626a' }
+};
+
+/** 取色器没选过时的兜底墨色，与预设「墨黑」一致 */
+const CUSTOM_INK = '#202430';
+
+/** '#1a2e54' → '26,46,84'；容错处理手输的 #abc / 带空格的色号 */
+function hexToRgb(hex) {
+  let s = String(hex || '').trim().replace(/^#/, '');
+  if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+  const n = parseInt(s, 16);
+  if (s.length !== 6 || Number.isNaN(n)) return '32,36,48';
+  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+}
+
+/** 当前墨色，预设和自定义走同一个出口 */
+function inkOf() {
+  if (state.ink === 'custom') {
+    return { label: '自定义', rgb: hexToRgb(state.inkCustom), dot: state.inkCustom };
+  }
+  return INKS[state.ink] || INKS.hei;
+}
+
+/** 纸纹：只影响底子，不影响版心 */
+const TEXTURES = {
+  plain: { bg: '#fdfbf6', line: '#cfd8e3' },
+  warm: { bg: '#f6eedd', line: '#d8c9ad' },
+  ruled: { bg: '#fdfbf6', line: '#c8d6e5' },
+  grid: { bg: '#fffdf8', line: '#d5dde6' },
+  note: { bg: '#fdf6c9', line: '#e8d88a' }
 };
 
 const state = {
   font: null,
   label: '',
   text: '',
-  style: 'qingxiu',
-  paper: 'plain',
-  size: 44,
+  style: 'qingxiu',                     // 当前选中的预设；动过滑块就是 'custom'
+  params: { ...STYLES.qingxiu },
+  texture: 'plain',
+  ink: 'hei',
+  inkCustom: CUSTOM_INK,                // 自定义墨色，'hei' 之外的第五种选择
+  paperSize: 'long',
+  customW: 120,
+  customH: 170,
+  ppi: 300,
+  size: 30,                             // 字号，磅
   lh: 1.9,
+  track: 3,                             // 字距，按字号的百分比
+  pad: 15,                              // 页边距，毫米
+  paraGap: 0.4,                         // 段间距，按字高（字）
+  align: 'left',
   indent: true,
   seed: 20261206,
   missing: []
@@ -59,6 +148,7 @@ const state = {
 
 const pathCache = new Map();
 let rafPending = false;
+let rendering = false;
 
 /* ---------- 随机 ---------- */
 
@@ -74,18 +164,29 @@ function mulberry32(seed) {
   };
 }
 
-/* ---------- 排版参数 ---------- */
+/* ---------- 排版 ---------- */
 
-function currentStyle() {
-  return STYLES[state.style] || STYLES.qingxiu;
+/** 当前纸张的版心尺寸（磅）；h 为 0 表示高度随内容 */
+function sizeOf() {
+  if (state.paperSize === 'custom') {
+    return { w: state.customW * MM, h: state.customH * MM, auto: false };
+  }
+  const s = SIZES[state.paperSize] || SIZES.long;
+  return { w: s.w * MM, h: s.h * MM, auto: s.h === 0 };
 }
 
 /** 逐字算一次抖动值；序号参与种子，所以同一个字在不同位置长得也不一样 */
 function buildItems() {
-  const st = currentStyle();
+  const p = state.params;
   const fs = state.size;
   const font = state.font;
   const rnd = mulberry32(state.seed);
+  const rotRad = (p.rot * Math.PI) / 180;
+  const scMax = p.scale / 100;
+  const dyMax = (p.dy / 100) * fs;
+  const gapMax = p.gap / 100;
+  const alphaMin = p.alpha / 100;
+  const track = (state.track / 100) * fs;
   const out = [];
   state.missing = [];
 
@@ -95,22 +196,21 @@ function buildItems() {
       continue;
     }
     const r = () => rnd() * 2 - 1;   // -1 ~ 1
-    const cp = ch.codePointAt(0);
     const gid = font ? font.charToGlyphIndex(ch) : 0;
     const miss = !font || !gid;
     if (miss && ch.trim()) state.missing.push(ch);
     let adv = fs;                       // 字库缺字时按全角走，挤在一起就难看了
     if (font && !miss) adv = font.getAdvanceWidth(ch, fs);
     if (ch === ' ') adv = fs * 0.32;
-    else adv += fs * 0.03;              // 行书字形自带外扩，留一点字距，别糊成一片
+    else adv += track;                  // 行书字形自带外扩，留一点字距，别糊成一片
     out.push({
       ch,
       miss,
-      adv: adv * (1 + r() * st.gap),
-      rot: (r() * st.rot * Math.PI) / 180,
-      sc: 1 + r() * st.scale,
-      dy: r() * st.dy * fs,
-      alpha: st.alpha[0] + rnd() * (st.alpha[1] - st.alpha[0])
+      adv: adv * (1 + r() * gapMax),
+      rot: r() * rotRad,
+      sc: 1 + r() * scMax,
+      dy: r() * dyMax,
+      alpha: alphaMin + rnd() * (1 - alphaMin)
     });
   }
   return out;
@@ -118,35 +218,77 @@ function buildItems() {
 
 const NO_LINE_START = '，。、；：？！）」』】…·,.;:?!)';
 
-/** 按宽度折行：汉字哪里都能断，只把标点挡在行首之外；段落首行留两个字的缩进 */
-function wrapItems(items) {
-  const maxW = W - PAD * 2;
-  const indent = state.indent ? state.size * 2 : 0;
+/**
+ * 按宽度折行：汉字哪里都能断，只把标点挡在行首之外；段落首行留两个字的缩进。
+ * last 标记这一行的行尾是不是段落末尾，段间距靠它算。
+ */
+function wrapItems(items, maxW, indent) {
   const lines = [];
   let line = [];
   let w = 0;
-  let first = true;                      // 当前行是不是段落的头一行
-  const push = (isFirst) => { lines.push({ items: line, indent: isFirst ? indent : 0 }); };
+  let first = true;
+  const flush = (last) => {
+    lines.push({ items: line, indent: first ? indent : 0, last });
+    line = [];
+    w = 0;
+  };
 
   for (const it of items) {
-    if (it.nl) { push(first); line = []; w = 0; first = true; continue; }
+    if (it.nl) { flush(true); first = true; continue; }
     if (w + it.adv > maxW && line.length) {
-      const next = it.ch;
-      if (NO_LINE_START.includes(next)) {
+      if (NO_LINE_START.includes(it.ch)) {
         line.push(it);              // 标点跟着上一行走，宁可略微出界
         w = maxW + 1;
         continue;
       }
-      push(first);
-      line = [];
-      w = 0;
+      flush(false);
       first = false;
     }
     line.push(it);
     w += it.adv;
   }
-  push(first);
+  flush(true);
   return lines;
+}
+
+/**
+ * 排一次版，返回版心、每行纵向位置和是否溢出。
+ * 纸张固定时才可能溢出：长图的高度本来就是排完再定的。
+ */
+function compose() {
+  const fs = state.size;
+  const pad = state.pad * MM;
+  const page = sizeOf();
+  const maxW = Math.max(page.w - pad * 2, fs);
+  const lineH = fs * state.lh;
+  const paraGap = state.paraGap * fs;
+
+  // 居中时不要首行缩进：缩进会把整行往右顶，倍儿像排错了
+  const indent = state.indent && state.align !== 'center' ? fs * 2 : 0;
+  const lines = wrapItems(buildItems(), maxW, indent);
+  const tops = [];
+  let y = pad;
+  lines.forEach((line, i) => {
+    tops.push(y);
+    y += lineH;
+    if (line.last && i < lines.length - 1) y += paraGap;
+  });
+
+  const pageH = page.auto ? Math.max(y + pad, pad * 2 + lineH) : page.h;
+  return {
+    fs, pad, lineH, maxW, lines, tops,
+    pageW: page.w,
+    pageH,
+    auto: page.auto,
+    overflow: !page.auto && y + pad > page.h + 1
+  };
+}
+
+/** 一行的起笔位置：居中时按整行宽度（含缩进）居中 */
+function lineX(L, line) {
+  const width = line.items.reduce((s, it) => s + it.adv, 0) + line.indent;
+  const shift = state.align === 'center' ? Math.max((L.maxW - width) / 2, 0) : 0;
+  return L.pad + shift + line.indent;
 }
 
 /* ---------- 画 ---------- */
@@ -172,8 +314,8 @@ function glyphPath(ch, fs) {
   return p;
 }
 
-function drawChar(ctx, it, x, base, fs) {
-  const st = currentStyle();
+function drawChar(ctx, it, x, base, fs, ink) {
+  const wMax = state.params.weight / 100;
   const cx = x + it.adv / 2;
   const cy = base - fs * 0.36;
 
@@ -187,7 +329,7 @@ function drawChar(ctx, it, x, base, fs) {
     ctx.font = `${fs}px "KaiTi", "STKaiti", "PingFang SC", serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = `rgba(32,36,48,${it.alpha})`;
+    ctx.fillStyle = `rgba(${ink.rgb},${it.alpha})`;
     ctx.fillText(it.ch, 0, 0);
     ctx.restore();
     return;
@@ -200,67 +342,58 @@ function drawChar(ctx, it, x, base, fs) {
   const path = glyphPath(it.ch, fs);
   ctx.beginPath();
   tracePath(ctx, path);
-  ctx.fillStyle = `rgba(32,36,48,${it.alpha})`;
+  ctx.fillStyle = `rgba(${ink.rgb},${it.alpha})`;
   ctx.fill('nonzero');
-  if (st.weight) {
-    // 潦草风描一道同色细边，笔画看起来更粗、更毛
-    ctx.lineWidth = fs * st.weight;
-    ctx.strokeStyle = `rgba(32,36,48,${it.alpha})`;
+  if (wMax) {
+    // 描一道同色细边，笔画看起来更粗、更毛，有钢笔压下去的感觉
+    ctx.lineWidth = fs * wMax;
+    ctx.strokeStyle = `rgba(${ink.rgb},${it.alpha})`;
     ctx.lineJoin = 'round';
     ctx.stroke();
   }
   ctx.restore();
 }
 
-const PAPERS = {
-  plain: { bg: '#fdfbf6', line: '#cfd8e3' },
-  warm: { bg: '#f6eedd', line: '#d8c9ad' },
-  ruled: { bg: '#fdfbf6', line: '#c8d6e5' },
-  grid: { bg: '#fffdf8', line: '#d5dde6' },
-  note: { bg: '#fdf6c9', line: '#e8d88a' }
-};
-
-function drawPaper(ctx, w, h, fs, lh) {
-  const p = PAPERS[state.paper] || PAPERS.plain;
+function drawTexture(ctx, L) {
+  const p = TEXTURES[state.texture] || TEXTURES.plain;
+  const { pageW: w, pageH: h, fs, lineH, tops, pad } = L;
   ctx.fillStyle = p.bg;
   ctx.fillRect(0, 0, w, h);
 
-  const lineGap = lh * fs;
-  const top = PAD;
-  const baseOff = lineGap / 2 + fs * 0.36;   // 第一行基线相对行顶的偏移
-
-  if (state.paper === 'ruled') {
+  if (state.texture === 'ruled') {
     // 横线落在每行字的基线上，字才是「写在线里」而不是飘在线上
     ctx.strokeStyle = p.line;
     ctx.lineWidth = 1;
-    for (let y = top + baseOff; y < h - 10; y += lineGap) {
+    tops.forEach((top) => {
+      const y = top + lineH / 2 + fs * 0.36;
       ctx.beginPath();
-      ctx.moveTo(PAD * 0.5, y);
-      ctx.lineTo(w - PAD * 0.5, y);
+      ctx.moveTo(pad * 0.35, y);
+      ctx.lineTo(w - pad * 0.35, y);
       ctx.stroke();
-    }
+    });
     // 左边一条竖红杠
     ctx.strokeStyle = 'rgba(200,120,120,.45)';
     ctx.beginPath();
-    ctx.moveTo(PAD * 0.72, 0);
-    ctx.lineTo(PAD * 0.72, h);
+    ctx.moveTo(pad * 0.6, 0);
+    ctx.lineTo(pad * 0.6, h);
     ctx.stroke();
-  } else if (state.paper === 'note') {
+  } else if (state.texture === 'note') {
     ctx.strokeStyle = 'rgba(196,90,80,.5)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.moveTo(0, PAD * 0.55);
-    ctx.lineTo(w, PAD * 0.55);
+    ctx.moveTo(0, pad * 0.55);
+    ctx.lineTo(w, pad * 0.55);
     ctx.stroke();
   }
 
-  // 纸纹：三千个半透明小点，纯色底不至于像色块
+  // 纸纹：按面积撒点，纯色底不至于像色块
   const rnd = mulberry32(state.seed ^ 0x9e3779b9);
-  for (let i = 0; i < 3200; i++) {
+  const n = Math.min(Math.max(Math.round(w * h * 0.007), 900), 9000);
+  for (let i = 0; i < n; i++) {
     const x = rnd() * w;
     const y = rnd() * h;
     ctx.fillStyle = `rgba(90,80,64,${0.012 + rnd() * 0.03})`;
-    ctx.fillRect(x, y, 1 + rnd() * 1.2, 1 + rnd() * 1.2);
+    ctx.fillRect(x, y, 0.6 + rnd() * 0.8, 0.6 + rnd() * 0.8);
   }
 }
 
@@ -268,61 +401,87 @@ function drawPaper(ctx, w, h, fs, lh) {
  * 方格纸：不给整页画棋盘，而是按每个字的实际占位画格子——
  * 字距有抖动，棋盘格对不上，反而显得歪。
  */
-function drawCharCells(ctx, lines, fs, lh) {
+function drawCharCells(ctx, L) {
   ctx.strokeStyle = 'rgba(130,150,180,.35)';
-  ctx.lineWidth = 1;
-  lines.forEach((line, li) => {
-    const top = PAD + li * lh * fs;
-    const base = top + (lh * fs) / 2 + fs * 0.36;
-    let x = PAD + line.indent;
+  ctx.lineWidth = 0.9;
+  L.lines.forEach((line, i) => {
+    const base = L.tops[i] + L.lineH / 2 + L.fs * 0.36;
+    let x = lineX(L, line);
     for (const it of line.items) {
-      ctx.strokeRect(x, base - fs * 0.88, it.adv, fs * 1.04);
+      ctx.strokeRect(x, base - L.fs * 0.88, it.adv, L.fs * 1.04);
       x += it.adv;
     }
   });
 }
 
-function render(scale = 1, target = el.canvas) {
-  const fs = state.size;
-  const lh = state.lh;
-  const items = buildItems();
-  const lines = wrapItems(items);
-  const h = Math.max(PAD * 2 + lines.length * lh * fs, PAD * 2 + lh * fs);
-
-  target.width = Math.round(W * scale);
-  target.height = Math.round(h * scale);
+function paint(L, scale, target) {
+  target.width = Math.max(1, Math.round(L.pageW * scale));
+  target.height = Math.max(1, Math.round(L.pageH * scale));
   const ctx = target.getContext('2d');
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-  drawPaper(ctx, W, h, fs, lh);
-  if (state.paper === 'grid') drawCharCells(ctx, lines, fs, lh);
+  drawTexture(ctx, L);
+  if (state.texture === 'grid') drawCharCells(ctx, L);
 
-  lines.forEach((line, li) => {
-    const top = PAD + li * lh * fs;
-    const base = top + (lh * fs) / 2 + fs * 0.36;
-    let x = PAD + line.indent;
+  const ink = inkOf();
+  L.lines.forEach((line, i) => {
+    const base = L.tops[i] + L.lineH / 2 + L.fs * 0.36;
+    let x = lineX(L, line);
     for (const it of line.items) {
-      drawChar(ctx, it, x, base, fs);
+      drawChar(ctx, it, x, base, L.fs, ink);
       x += it.adv;
     }
   });
+}
 
-  return { h, chars: state.text.replace(/\s/g, '').length };
+/** 预览按比例缩到 1400 px 以内画一张，CSS 再缩到容器宽 */
+function previewScale(L) {
+  return Math.min(2, 1400 / Math.max(L.pageW, L.pageH));
 }
 
 function scheduleRender() {
   if (rafPending) return;
   rafPending = true;
+  rendering = true;
+  syncLoading();
   requestAnimationFrame(() => {
-    rafPending = false;
     try {
-      const { h } = render(1);
-      el.stageHint.textContent = `${W} × ${Math.round(h)} px · 导出 ${W * EXPORT_SCALE} px 宽`;
+      const L = compose();
+      paint(L, previewScale(L), el.canvas);
+      updateHints(L);
       updateTextState();
     } catch (e) {
       toast(e.message, true);
     }
+    rafPending = false;
+    // 再等一帧，保证这一帧真的画出去了，遮罩才收
+    requestAnimationFrame(() => { rendering = false; syncLoading(); });
   });
+}
+
+/** 右上角尺寸提示、纸张摘要、溢出警告 */
+function updateHints(L) {
+  const w = Math.round((L.pageW * state.ppi) / 72);
+  const h = Math.round((L.pageH * state.ppi) / 72);
+  el.stageHint.textContent = `${w} × ${h} px · ${state.ppi} ppi`;
+  const mmW = Math.round(L.pageW / MM);
+  const mmH = Math.round(L.pageH / MM);
+  el.pageHint.textContent = `${mmW} × ${mmH} mm`;
+  el.fitWarn.hidden = !L.overflow;
+}
+
+/**
+ * 遮罩的显隐只看两件事：字库是不是还在下载 / 解析，以及这一轮排字有没有排完。
+ * 遮罩本身带 120ms 的显形延时，正常速度的拖动滑块根本不会闪。
+ */
+function syncLoading() {
+  const src = (el.srcState.textContent || '').replace(/\s+/g, ' ').trim();
+  let text = '';
+  if (/^正在/.test(src)) text = src;
+  else if (rendering) text = state.font ? '正在排字…' : '先把字库拉下来…';
+  if (!text) { el.load.classList.remove('is-on'); return; }
+  el.loadText.textContent = text;
+  el.load.classList.add('is-on');
 }
 
 /* ---------- 文案 ---------- */
@@ -383,6 +542,55 @@ const fontSrc = createFontSource({
   }
 });
 
+/* ---------- 笔迹参数 ---------- */
+
+const STYLE_LABEL = { qingxiu: '清秀', gongzheng: '工整', lacao: '潦草', custom: '自定义' };
+
+const pFields = PARAMS.map((d) => {
+  const id = 'p' + d.key[0].toUpperCase() + d.key.slice(1);
+  return { d, input: $(id), val: $(id + 'Val') };
+});
+
+function fmtParam(d, v) {
+  return `${Number(v).toFixed(d.dec)}${d.unit}`;
+}
+
+function syncParamInputs() {
+  for (const { d, input, val } of pFields) {
+    input.value = state.params[d.key];
+    val.textContent = fmtParam(d, state.params[d.key]);
+  }
+}
+
+/** 选中哪一组：预设就把六个滑块拉过去，自定义就只亮标签 */
+function markStyle(key) {
+  state.style = key;
+  el.styleChips.querySelectorAll('.chip[data-style]').forEach((c) => {
+    c.classList.toggle('is-active', c.dataset.style === key);
+    if (c.dataset.style === 'custom') c.hidden = key !== 'custom';
+  });
+  el.styleNow.textContent = STYLE_LABEL[key] || '';
+}
+
+function applyStyle(key) {
+  const preset = STYLES[key];
+  if (!preset) return;
+  state.params = { ...preset };
+  syncParamInputs();
+  markStyle(key);
+  scheduleRender();
+}
+
+pFields.forEach(({ d, input, val }) => {
+  input.addEventListener('input', () => {
+    const v = Number(input.value);
+    state.params[d.key] = v;
+    val.textContent = fmtParam(d, v);
+    if (state.style !== 'custom') markStyle('custom');
+    scheduleRender();
+  });
+});
+
 /* ---------- 事件 ---------- */
 
 fontSrc.loadLibraryList();
@@ -390,7 +598,10 @@ fontSrc.loadLibraryList();
 // 行书字库动辄几 MB，慢网下会超时；失败时给一个重试入口，别让人对着系统楷体发呆
 new MutationObserver(() => {
   el.retryBtn.hidden = !el.srcState.classList.contains('is-error');
-}).observe(el.srcState, { attributes: true, attributeFilter: ['class'] });
+  syncLoading();
+}).observe(el.srcState, {
+  attributes: true, attributeFilter: ['class'], childList: true, characterData: true, subtree: true
+});
 
 el.retryBtn.addEventListener('click', () => {
   const entry = findFont(fontSrc.libData || { fonts: [] }, el.libSelect.value);
@@ -401,12 +612,59 @@ el.retryBtn.addEventListener('click', () => {
 
 el.text.addEventListener('input', readText);
 
+/** 一组胶囊按钮：点哪个哪个亮，再把值交出去 */
+function bindChips(container, key, onPick) {
+  container.addEventListener('click', (e) => {
+    const chip = e.target.closest('.chip');
+    if (!chip || !chip.dataset[key]) return;
+    container.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c === chip));
+    onPick(chip.dataset[key]);
+    scheduleRender();
+  });
+}
+
 el.styleChips.addEventListener('click', (e) => {
   const chip = e.target.closest('.chip');
-  if (!chip || chip.id === 'rerollBtn') return;
-  el.styleChips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c === chip));
-  state.style = chip.dataset.style;
+  // 「换一种笔迹」没有 data-style，走它自己的监听
+  if (!chip || !chip.dataset.style) return;
+  applyStyle(chip.dataset.style);
+});
+
+bindChips(el.sizeChips, 'size', (v) => {
+  state.paperSize = v;
+  el.customSize.hidden = v !== 'custom';
+});
+bindChips(el.ppiChips, 'ppi', (v) => { state.ppi = Number(v); });
+bindChips(el.paperChips, 'paper', (v) => { state.texture = v; });
+bindChips(el.inkChips, 'ink', (v) => { state.ink = v; });
+
+// 自定义墨色：原生取色器铺在胶囊里，边拖边说结果，胶囊文字换成色号
+el.inkColor.addEventListener('input', () => {
+  state.inkCustom = el.inkColor.value;
+  state.ink = 'custom';
+  el.inkPickDot.style.background = state.inkCustom;
+  el.inkPickLabel.textContent = state.inkCustom.toUpperCase();
+  el.inkPick.title = `自定义墨色 ${state.inkCustom.toUpperCase()}，再点可换个色`;
+  el.inkChips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c === el.inkPick));
   scheduleRender();
+});
+bindChips(el.alignChips, 'align', (v) => {
+  state.align = v;
+  el.indentChk.disabled = v === 'center';
+});
+
+[el.customW, el.customH].forEach((input) => {
+  input.addEventListener('input', () => {
+    const v = Math.min(Math.max(Number(input.value) || 40, 40), 500);
+    if (input === el.customW) state.customW = v;
+    else state.customH = v;
+    scheduleRender();
+  });
+  // 输入框里的数被夹到 40–500 之后，失焦或回车时把框里的数字改回真实值
+  const sync = () => { input.value = input === el.customW ? state.customW : state.customH; };
+  input.addEventListener('blur', sync);
+  input.addEventListener('change', sync);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { sync(); input.blur(); } });
 });
 
 el.rerollBtn.addEventListener('click', () => {
@@ -415,24 +673,29 @@ el.rerollBtn.addEventListener('click', () => {
   toast('换了一种笔迹');
 });
 
-el.paperChips.addEventListener('click', (e) => {
-  const chip = e.target.closest('.chip');
-  if (!chip) return;
-  el.paperChips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c === chip));
-  state.paper = chip.dataset.paper;
-  scheduleRender();
-});
+/**
+ * 排版五项：范围写在 HTML 的 input 上，这里的初值也从 DOM 读一次，
+ * 免得改了页面上的默认值、JS 里还留着一个旧数，第一次渲染和滑杆对不上。
+ */
+const layoutFields = [
+  { input: el.sizeRange, val: el.sizeVal, key: 'size', fmt: (v) => `${v} pt` },
+  { input: el.lhRange, val: el.lhVal, key: 'lh', fmt: (v) => `${v.toFixed(2)} 倍` },
+  { input: el.trackRange, val: el.trackVal, key: 'track', fmt: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}%` },
+  { input: el.padRange, val: el.padVal, key: 'pad', fmt: (v) => `${v} mm` },
+  { input: el.paraRange, val: el.paraVal, key: 'paraGap', fmt: (v) => `${v.toFixed(1)} 字` }
+];
 
-el.sizeRange.addEventListener('input', () => {
-  state.size = Number(el.sizeRange.value);
-  el.sizeVal.textContent = `${state.size} px`;
-  scheduleRender();
-});
+function syncLayout() {
+  for (const f of layoutFields) {
+    const v = Number(f.input.value);
+    state[f.key] = v;
+    f.val.textContent = f.fmt(v);
+  }
+}
 
-el.lhRange.addEventListener('input', () => {
-  state.lh = Number(el.lhRange.value);
-  el.lhVal.textContent = `${state.lh.toFixed(2)} 倍`;
-  scheduleRender();
+layoutFields.forEach((f) => {
+  f.input.addEventListener('input', syncLayout);
+  f.input.addEventListener('input', scheduleRender);
 });
 
 el.indentChk.addEventListener('change', () => {
@@ -443,15 +706,21 @@ el.indentChk.addEventListener('change', () => {
 el.pngBtn.addEventListener('click', () => {
   if (!state.font) { toast('字库还没加载完', true); return; }
   const off = document.createElement('canvas');
+  const done = () => { rendering = false; syncLoading(); };
+  rendering = true;
+  syncLoading();
   try {
-    render(EXPORT_SCALE, off);
+    const L = compose();
+    paint(L, state.ppi / 72, off);
     off.toBlob((blob) => {
+      done();
       if (!blob) { toast('导出失败，换浏览器试试', true); return; }
       const head = state.text.replace(/\s+/g, '').slice(0, 8) || '手写';
       downloadBlob(blob, `手写-${safeName(head, '手写')}-${off.width}x${off.height}.png`);
-      toast(`已导出 ${off.width}×${off.height} PNG`);
+      toast(`已导出 ${off.width}×${off.height} PNG · ${state.ppi} ppi`);
     }, 'image/png');
   } catch (e) {
+    done();
     toast(e.message, true);
   }
 });
@@ -459,4 +728,7 @@ el.pngBtn.addEventListener('click', () => {
 /* ---------- 起步 ---------- */
 
 state.text = el.text.value;
+state.indent = el.indentChk.checked;
+syncLayout();
+syncParamInputs();
 readText();
