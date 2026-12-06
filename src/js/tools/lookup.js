@@ -49,6 +49,9 @@ const el = {
   thr: $('thr'),
   thrVal: $('thrVal'),
   family: $('family'),
+  familyChips: $('familyChips'),
+  autoFamily: $('autoFamily'),
+  familyHint: $('familyHint'),
   gridCv: $('gridCv'),
   srcCv: $('srcCv'),
   candList: $('candList'),
@@ -142,6 +145,73 @@ function drawGrid() {
   }
 }
 
+/* ---------- 参考字族 ---------- */
+
+/**
+ * 一张截图是什么字族，直接决定分数的上限：
+ * 细宋体的「排」拿雅黑去比，Top1 是「绯」0.56；换成宋体再比，Top1 就是「排」0.91。
+ * 所以除了让人自己换，还给一条「自动试一轮」——四个常用字族各建一份索引，
+ * 取 Top1 分数最高的那个当参考，索引都进 IndexedDB，点第二次是秒回。
+ */
+const FAMILIES = [
+  { label: '黑体', family: 'Microsoft YaHei, PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif' },
+  { label: '宋体', family: 'SimSun, STSong, Songti SC, serif' },
+  { label: '楷体', family: 'KaiTi, STKaiti, Kaiti SC, serif' },
+  { label: '仿宋', family: 'FangSong, STFangsong, serif' }
+];
+
+function familyLabel(value) {
+  const hit = FAMILIES.find((f) => f.family === value.trim());
+  if (hit) return hit.label;
+  const first = value.split(',')[0].trim();
+  return first || '无衬线';
+}
+
+function syncChips() {
+  const cur = el.family.value.trim();
+  for (const chip of el.familyChips.querySelectorAll('.chip')) {
+    chip.classList.toggle('is-active', chip.dataset.family === cur);
+  }
+}
+
+/** 四个字族各跑一次，取 Top1 分数最高的那个 */
+async function tryFamilies() {
+  if (!state.img || !state.grid) {
+    toast('先给一张字图', true);
+    return;
+  }
+  el.autoFamily.disabled = true;
+  const rounds = [];
+  try {
+    for (const f of FAMILIES) {
+      el.familyHint.textContent = `正在试 ${f.label}…（第一次用得现建候选池，约两三秒）`;
+      let idx = null;
+      try {
+        idx = await ensureIndex(f.family);
+      } catch (e) {
+        rounds.push({ ...f, score: -1, char: '建不起来' });
+        continue;
+      }
+      if (!idx) continue;
+      const top = matchGlyphGrid(state.grid, idx, { top: 1 });
+      rounds.push({ ...f, score: top.length ? top[0].score : -1, char: top.length ? top[0].char : '—' });
+    }
+  } finally {
+    el.autoFamily.disabled = false;
+  }
+
+  const ok = rounds.filter((r) => r.score >= 0).sort((a, b) => b.score - a.score);
+  if (!ok.length) {
+    el.familyHint.textContent = '几个字族都没跑通，手动选一个再试';
+    return;
+  }
+  const best = ok[0];
+  el.familyHint.textContent = `字族对照：${ok.map((r) => `${r.label}「${r.char}」${(r.score * 100).toFixed(0)}%`).join(' · ')} → 用${best.label}`;
+  el.family.value = best.family;
+  syncChips();
+  await refresh();
+}
+
 /* ---------- 候选池 ---------- */
 
 function poolChars() {
@@ -153,9 +223,9 @@ function poolChars() {
   return [...set];
 }
 
-async function ensureIndex() {
-  const family = el.family.value.trim() || 'sans-serif';
-  const key = `ocr|v1|${family}`;
+async function ensureIndex(family) {
+  const fam = family || el.family.value.trim() || 'sans-serif';
+  const key = `ocr|v1|${fam}`;
   if (state.index && state.indexKey === key) return state.index;
   if (state.building) return null;
   state.building = true;
@@ -176,7 +246,7 @@ async function ensureIndex() {
     throw new Error('当前浏览器拿不到 GBK 解码表，候选池建不起来');
   }
   el.poolHint.textContent = `正在准备候选池：0 / ${chars.length}`;
-  const render = createCanvasRenderer({ family });
+  const render = createCanvasRenderer({ family: fam });
   const index = await buildGlyphIndex(chars, render, {
     onProgress: (done, total) => {
       el.poolHint.textContent = `正在准备候选池：${done.toLocaleString()} / ${total.toLocaleString()}`;
@@ -231,7 +301,7 @@ async function refresh() {
     el.candHint.textContent = '—';
     return;
   }
-  el.candHint.textContent = `前 ${hits.length} 名 · ${ms}ms`;
+  el.candHint.textContent = `${familyLabel(el.family.value)} · 前 ${hits.length} 名 · ${ms}ms`;
   el.candList.innerHTML = hits.map((h, i) => {
     const pctText = Math.round(h.score * 100);
     return `<button class="cand-row${i === 0 ? ' is-best' : ''}" type="button" data-ch="${escHtml(h.char)}">
@@ -311,8 +381,21 @@ el.family.addEventListener('change', () => {
   // 换参考字体就得重建索引，旧的不复用
   state.index = null;
   state.indexKey = '';
+  syncChips();
   refresh();
 });
+el.familyChips.addEventListener('click', (e) => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  el.family.value = chip.dataset.family;
+  state.index = null;
+  state.indexKey = '';
+  syncChips();
+  el.familyHint.textContent = `参考字体换成${chip.textContent.trim()}了`;
+  refresh();
+});
+el.autoFamily.addEventListener('click', tryFamilies);
+syncChips();
 
 el.candList.addEventListener('click', (e) => {
   const row = e.target.closest('.cand-row');

@@ -1,4 +1,4 @@
-/* 工具页公共层：子集生成 / 字体体检 / 印稿生成
+﻿/* 工具页公共层：子集生成 / 字体体检 / 印稿生成
    页头、卡片、按钮来自 base/layout/components，这里只放工具页自己的骨架 */
 
 .tool-layout {
@@ -967,6 +967,29 @@
   font-size: 12px;
   line-height: 1.7;
   color: var(--text-mute);
+/* 参考字体：几个常用字族一键换，外加自动试一轮 */
+.family-row {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.family-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.family-chips .chip { height: 26px; padding: 0 10px; }
+
+.family-chips .chip.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 }
 
 .ocr-params {
