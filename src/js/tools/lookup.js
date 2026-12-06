@@ -11,22 +11,15 @@
  */
 
 import { gridFromImageData, GRID_OUT } from '../font/grid.js';
-import { buildGlyphIndex, matchGlyphGrid } from '../font/glyph-ocr.js';
-import { createCanvasRenderer } from '../font/font-decode.js';
-import { gb2312Chars, gb2312Symbols } from '../core/gb2312.js';
-import { idbGet, idbSet } from '../core/fp-store.js';
+import { matchGlyphGrid } from '../font/glyph-ocr.js';
 import { $, escHtml, copyText } from '../core/dom.js';
 import { toast, bindFilePicker } from './page-kit.js';
 import { createCropStage, cropCanvas } from './crop-box.js';
-
-const ASCII = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,;:!?()[]{}<>+-*/%&@#\'"\\|~';
+import { FAMILIES, familyLabel, getCharIndex } from './char-index.js';
 
 const state = {
   img: null,          // ImageBitmap / HTMLImageElement，原图
-  grid: null,
-  index: null,
-  indexKey: '',
-  building: false
+  grid: null
 };
 
 const el = {
@@ -150,23 +143,10 @@ function drawGrid() {
 /**
  * 一张截图是什么字族，直接决定分数的上限：
  * 细宋体的「排」拿雅黑去比，Top1 是「绯」0.56；换成宋体再比，Top1 就是「排」0.91。
- * 所以除了让人自己换，还给一条「自动试一轮」——四个常用字族各建一份索引，
+ * 所以除了让人自己换，还给一条「自动试一轮」——四个常用字族各跑一次，
  * 取 Top1 分数最高的那个当参考，索引都进 IndexedDB，点第二次是秒回。
+ * 四档字族与索引实现都在 tools/char-index.js，字体侦探也吃这一份。
  */
-const FAMILIES = [
-  { label: '黑体', family: 'Microsoft YaHei, PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif' },
-  { label: '宋体', family: 'SimSun, STSong, Songti SC, serif' },
-  { label: '楷体', family: 'KaiTi, STKaiti, Kaiti SC, serif' },
-  { label: '仿宋', family: 'FangSong, STFangsong, serif' }
-];
-
-function familyLabel(value) {
-  const hit = FAMILIES.find((f) => f.family === value.trim());
-  if (hit) return hit.label;
-  const first = value.split(',')[0].trim();
-  return first || '无衬线';
-}
-
 function syncChips() {
   const cur = el.family.value.trim();
   for (const chip of el.familyChips.querySelectorAll('.chip')) {
@@ -206,7 +186,14 @@ async function tryFamilies() {
     return;
   }
   const best = ok[0];
-  el.familyHint.textContent = `字族对照：${ok.map((r) => `${r.label}「${r.char}」${(r.score * 100).toFixed(0)}%`).join(' · ')} → 用${best.label}`;
+  const line = `字族对照：${ok.map((r) => `${r.label}「${r.char}」${(r.score * 100).toFixed(0)}%`).join(' · ')}`;
+  // 两档打平时不替人做主：这种差距往往来自框里留白多，换哪档都可能不对
+  if (ok.length > 1 && best.score - ok[1].score < 0.03) {
+    el.familyHint.textContent = `${line}；${best.label}和${ok[1].label}几乎打平，两档都点点看，或者先把框放大到只装一个字`;
+    await refresh();     // 不切字族，但仍要按当前字族重算一次，把候选池那行写回当前档
+    return;
+  }
+  el.familyHint.textContent = `${line} → 用${best.label}`;
   el.family.value = best.family;
   syncChips();
   await refresh();
@@ -214,50 +201,20 @@ async function tryFamilies() {
 
 /* ---------- 候选池 ---------- */
 
-function poolChars() {
-  const set = new Set();
-  for (const c of gb2312Chars(1)) set.add(c);
-  for (const c of gb2312Chars(2)) set.add(c);
-  for (const c of gb2312Symbols()) set.add(c);
-  for (const c of ASCII) set.add(c);
-  return [...set];
-}
-
+/**
+ * 候选池与索引本身在 tools/char-index.js，跟字体侦探共用一份；
+ * 这里只负责把进度写到页面上。
+ */
 async function ensureIndex(family) {
   const fam = family || el.family.value.trim() || 'sans-serif';
-  const key = `ocr|v1|${fam}`;
-  if (state.index && state.indexKey === key) return state.index;
-  if (state.building) return null;
-  state.building = true;
-
-  // 先看缓存：整包（字符表 + 三套向量）直接搬回来，省掉 6000 多次 fillText
-  const cached = await idbGet(key);
-  if (cached && cached.chars && cached.count) {
-    state.index = cached;
-    state.indexKey = key;
-    state.building = false;
-    el.poolHint.textContent = `候选池 ${cached.count.toLocaleString()} 字（本地缓存）`;
-    return cached;
-  }
-
-  const chars = poolChars();
-  if (!chars.length) {
-    state.building = false;
-    throw new Error('当前浏览器拿不到 GBK 解码表，候选池建不起来');
-  }
-  el.poolHint.textContent = `正在准备候选池：0 / ${chars.length}`;
-  const render = createCanvasRenderer({ family: fam });
-  const index = await buildGlyphIndex(chars, render, {
+  const cachedNow = `候选池 ${fam.split(',')[0].trim()} 字族`;
+  el.poolHint.textContent = `${cachedNow}：正在准备…`;
+  const index = await getCharIndex(fam, {
     onProgress: (done, total) => {
       el.poolHint.textContent = `正在准备候选池：${done.toLocaleString()} / ${total.toLocaleString()}`;
-    },
-    onYield: () => new Promise((r) => setTimeout(r, 0))
+    }
   });
-  state.index = index;
-  state.indexKey = key;
-  state.building = false;
-  el.poolHint.textContent = `候选池 ${index.count.toLocaleString()} 字（刚建好，已存本地）`;
-  idbSet(key, index);
+  el.poolHint.textContent = `候选池 ${index.count.toLocaleString()} 字 · ${familyLabel(fam)}`;
   return index;
 }
 
@@ -378,9 +335,7 @@ el.thr.addEventListener('input', () => {
 });
 el.invert.addEventListener('change', refresh);
 el.family.addEventListener('change', () => {
-  // 换参考字体就得重建索引，旧的不复用
-  state.index = null;
-  state.indexKey = '';
+  // 换参考字体就换一份索引；char-index 里按字族缓存，换回来不用重跑
   syncChips();
   refresh();
 });
@@ -388,8 +343,6 @@ el.familyChips.addEventListener('click', (e) => {
   const chip = e.target.closest('.chip');
   if (!chip) return;
   el.family.value = chip.dataset.family;
-  state.index = null;
-  state.indexKey = '';
   syncChips();
   el.familyHint.textContent = `参考字体换成${chip.textContent.trim()}了`;
   refresh();

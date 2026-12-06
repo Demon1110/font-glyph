@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f766e'/%3E%3Ccircle cx='14' cy='14' r='6' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M18.5 18.5L25 25' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3Cpath d='M11 14h6M14 11v6' stroke='%23fff' stroke-width='1.2' opacity='.75'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1254">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1254">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1254">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1254">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1345">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1345">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1345">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1345">
 </head>
 <body>
 <div class="app">
@@ -103,6 +103,7 @@
           <input id="charInput" class="det-char" maxlength="1" placeholder="字" autocomplete="off" spellcheck="false">
           <button id="runBtn" class="btn btn-primary" type="button">比对</button>
         </div>
+        <button id="autoChar" class="btn det-guess" type="button">不知道是哪个字？帮我认</button>
         <div class="hint-line" id="charHint">收 GB2312 一级 3755 个常用字，生僻字会提示查不到</div>
 
         <div class="det-verdict" id="verdict" hidden></div>
@@ -110,6 +111,7 @@
           <div class="dict-empty">先给一张图，再填上这个字</div>
         </div>
         <div class="hint-line det-tip">点任意一行 → 去查看器看真字形（会下载该字体）</div>
+        <div class="hint-line">只想认出这是<b>哪个字</b>、不关心字体？用<a href="./lookup.html">截图查字</a>，或者点上面的「帮我认」。</div>
 
         <div class="det-note">
           比的是<b>字形轮廓</b>，不是版权库比对：结果说明「这款字最像」，不代表就是它。同族黑体、同款改刻的字经常排在相邻几名，拿结构复杂的字（如「翻」「藏」）再试一次更稳。商用请自行确认授权。
@@ -127,6 +129,6 @@
   </div>
 </div>
 
-<script type="module" src="../src/js/tools/detective.js?v=20261206-1254"></script>
+<script type="module" src="../src/js/tools/detective.js?v=20261206-1345"></script>
 </body>
 </html>

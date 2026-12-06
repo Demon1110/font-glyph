@@ -11,9 +11,11 @@
  */
 
 import { gridFromSource, GRID_OUT } from '../font/grid.js';
+import { matchGlyphGrid } from '../font/glyph-ocr.js';
 import { $, escHtml, toast } from '../core/dom.js';
 import { asset } from '../core/paths.js';
 import { createCropStage, cropCanvas } from './crop-box.js';
+import { FAMILIES, getCharIndex } from './char-index.js';
 
 const GRID = 16;              // 指纹边长
 const CELL_BYTES = GRID * GRID / 2; // 4 bit 量化，128 字节
@@ -58,6 +60,7 @@ const el = {
   gridHint: $('gridHint'),
   charInput: $('charInput'),
   runBtn: $('runBtn'),
+  autoChar: $('autoChar'),
   charHint: $('charHint'),
   matchHint: $('matchHint'),
   verdict: $('verdict'),
@@ -579,6 +582,84 @@ el.runBtn.addEventListener('click', () => {
   setChar(el.charInput.value);
   runMatch();
 });
+
+el.autoChar.addEventListener('click', guessChar);
+
+/* ---------- 帮我认字 ---------- */
+
+/**
+ * 比对得先知道框里是哪个字，可人往往是「看着眼熟但打不出来」。
+ * 这里借截图查字那套候选池先认字，认完直接填进输入框并跑比对。
+ * 两档参考字族（宋体、黑体）各认一次，取分数高的；细宋体截图拿雅黑认，
+ * 会稳定地认成近形字，所以不能只用一档。
+ */
+const GUESS_FAMILIES = [FAMILIES[1], FAMILIES[0]];  // 宋体、黑体
+const HANZI = /[\u3400-\u9fff\uf900-\ufaff]/;
+
+async function guessChar() {
+  if (!state.img) { toast('先给一张图', true); return; }
+  if (!state.grid) {
+    el.charHint.textContent = '这一块里没取到墨迹，调一下阈值或重框';
+    return;
+  }
+  el.autoChar.disabled = true;
+  el.runBtn.disabled = true;
+  try {
+    const rounds = [];
+    for (const f of GUESS_FAMILIES) {
+      el.charHint.textContent = `正在认字（${f.label}参考）…第一次要现建候选池，约两三秒`;
+      let idx;
+      try {
+        idx = await getCharIndex(f.family, {
+          onProgress: (done, total) => {
+            el.charHint.textContent = `正在认字（${f.label}参考）：${done.toLocaleString()} / ${total.toLocaleString()}`;
+          }
+        });
+      } catch (e) {
+        continue;   // 这档建不起来就换下一档
+      }
+      const top = (matchGlyphGrid(state.grid, idx, { top: 5 }) || [])
+        .filter((h) => HANZI.test(h.char));
+      if (top.length) rounds.push({ ...f, top });
+    }
+
+    if (!rounds.length) {
+      el.charHint.textContent = '认字没跑通，还是手填吧';
+      return;
+    }
+    rounds.sort((a, b) => b.top[0].score - a.top[0].score);
+    const best = rounds[0];
+
+    // 指纹库只收 GB2312 一级，认出来的字库里没有就往后顺延
+    let chosen = '';
+    let chosenScore = 0;
+    for (const hit of best.top) {
+      try {
+        await loadPrints(hit.char);
+        chosen = hit.char;
+        chosenScore = hit.score;
+        break;
+      } catch (e) { /* 换个候选 */ }
+    }
+
+    const ranked = best.top.map((h) => `「${h.char}」${(h.score * 100).toFixed(0)}%`).join(' · ');
+    if (!chosen) {
+      el.charHint.textContent = `认出的字指纹库里都没有：${ranked}，手填一个试试`;
+      return;
+    }
+
+    el.charInput.value = chosen;
+    setChar(chosen);
+    const alt = rounds.length > 1 ? `（另一档${rounds[1].label}认成「${rounds[1].top[0].char}」）` : '';
+    // 认字分低基本只有两个原因：框里混进了邻字，或者这张图不是常用印刷体
+    const weak = chosenScore < 0.5 ? ' · 分数偏低：先看框里有没有混进邻字，细宋、手写这类非常用字形也容易偏' : ' · 不对就直接改';
+    el.charHint.textContent = `认成「${chosen}」${(chosenScore * 100).toFixed(0)}%（${best.label}参考）${alt}${weak}`;
+    await runMatch();
+  } finally {
+    el.autoChar.disabled = false;
+    el.runBtn.disabled = false;
+  }
+}
 
 /* ---------- 事件 ---------- */
 
