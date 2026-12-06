@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -8,10 +8,10 @@
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%235b6cf9'/%3E%3Ccircle cx='14' cy='14' r='6' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M18.5 18.5L25 25' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1405">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1405">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1405">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1405">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-2340">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-2340">
 </head>
 <body>
 <div class="app">
@@ -46,7 +46,7 @@
           <button id="pickBtn" class="btn btn-ghost" type="button">选图片</button>
           <button id="pasteBtn" class="btn btn-ghost" type="button">从剪贴板粘</button>
           <label class="crop-divide" id="divideSec" hidden>分格
-            <select id="divideSel">
+            <select id="divideSel" data-bind="divide" data-num>
               <option value="1">1×1</option>
               <option value="2">2×2</option>
               <option value="3" selected>3×3</option>
@@ -78,14 +78,14 @@
           <span class="hint" id="paramHint">框里那块会被缩成 32×32 的灰度格再比对</span>
         </div>
         <div class="ocr-params">
-          <label class="switch"><input type="checkbox" id="invert"> 浅色字配深底（白字黑底时勾上）</label>
+          <label class="switch"><input type="checkbox" id="invert" data-bind="invert"> 浅色字配深底（白字黑底时勾上）</label>
           <div class="field-row">
-            <label for="thr">墨迹阈值 <b id="thrVal">0.12</b></label>
-            <input id="thr" type="range" min="0.04" max="0.5" step="0.02" value="0.12">
+            <label>墨迹阈值 <b data-bind-label="thr">0.12</b></label>
+            <input id="thr" type="range" data-bind="thr" min="0.04" max="0.5" step="0.02" value="0.12">
           </div>
           <div class="field-row">
             <label for="family">参考字体</label>
-            <input id="family" class="tool-input" value="Microsoft YaHei, PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif">
+            <input id="family" class="tool-input" data-bind="family" value="Microsoft YaHei, PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, sans-serif">
           </div>
           <div class="field-row family-row">
             <label>快速换</label>
@@ -133,6 +133,6 @@
   </div>
 </div>
 
-<script type="module" src="../src/js/tools/lookup.js?v=20261206-1405"></script>
+<script type="module" src="../src/js/tools/lookup.js?v=20261206-2340"></script>
 </body>
 </html>

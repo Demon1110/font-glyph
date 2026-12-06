@@ -16,6 +16,8 @@ import { $, escHtml, copyText } from '../core/dom.js';
 import { toast, bindFilePicker } from './page-kit.js';
 import { createCropStage, cropCanvas } from './crop-box.js';
 import { FAMILIES, familyLabel, getCharIndex } from './char-index.js';
+import { createStore, localPersist } from '../core/signal.js';
+import { bindAll } from '../core/bind.js';
 
 const state = {
   img: null,          // ImageBitmap / HTMLImageElement，原图
@@ -33,14 +35,10 @@ const el = {
   stage: $('stageCv'),
   overlay: $('cropCv'),
   divideSec: $('divideSec'),
-  divideSel: $('divideSel'),
   resetBox: $('resetBox'),
   zoomIn: $('zoomIn'),
   zoomOut: $('zoomOut'),
   zoomFit: $('zoomFit'),
-  invert: $('invert'),
-  thr: $('thr'),
-  thrVal: $('thrVal'),
   family: $('family'),
   familyChips: $('familyChips'),
   autoFamily: $('autoFamily'),
@@ -55,11 +53,22 @@ const el = {
   paramHint: $('paramHint')
 };
 
+/**
+ * 四项配置：分格、反色、墨迹阈值、参考字体。
+ * 参考字体默认值取输入框里那串，页面改了就跟着变，不用在这儿再抄一份。
+ */
+const cfg = createStore({
+  divide: 3,
+  invert: false,
+  thr: 0.12,
+  family: el.family.value
+}, { persist: localPersist('lookup:settings'), version: 1 });
+
 /** 取字舞台：框固定，滚轮缩放、拖动平移图片 */
 const stage = createCropStage({
   canvas: el.stage,
   overlay: el.overlay,
-  divide: 3,
+  divide: cfg.get('divide'),
   color: '#5b6cf9',
   onChange: () => { drawSource(); refresh(); }
 });
@@ -148,7 +157,7 @@ function drawGrid() {
  * 四档字族与索引实现都在 tools/char-index.js，字体侦探也吃这一份。
  */
 function syncChips() {
-  const cur = el.family.value.trim();
+  const cur = cfg.get('family').trim();
   for (const chip of el.familyChips.querySelectorAll('.chip')) {
     chip.classList.toggle('is-active', chip.dataset.family === cur);
   }
@@ -194,7 +203,9 @@ async function tryFamilies() {
     return;
   }
   el.familyHint.textContent = `${line} → 用${best.label}`;
-  el.family.value = best.family;
+  quiet = true;
+  cfg.set('family', best.family);
+  quiet = false;
   syncChips();
   await refresh();
 }
@@ -206,7 +217,7 @@ async function tryFamilies() {
  * 这里只负责把进度写到页面上。
  */
 async function ensureIndex(family) {
-  const fam = family || el.family.value.trim() || 'sans-serif';
+  const fam = family || cfg.get('family').trim() || 'sans-serif';
   const cachedNow = `候选池 ${fam.split(',')[0].trim()} 字族`;
   el.poolHint.textContent = `${cachedNow}：正在准备…`;
   const index = await getCharIndex(fam, {
@@ -225,12 +236,12 @@ let queryToken = 0;
 async function refresh() {
   if (!state.img) return;
   const token = ++queryToken;
-  const thr = Number(el.thr.value);
+  const thr = cfg.get('thr');
 
   // 只取框里那块。框是正方形，缩放不会把字压扁，格子里也就不会混进邻字
   const px = cropPixels();
   state.grid = px ? gridFromImageData(px.data, px.width, px.height, {
-    invert: el.invert.checked,
+    invert: cfg.get('invert'),
     threshold: thr
   }) : null;
   drawGrid();
@@ -258,7 +269,7 @@ async function refresh() {
     el.candHint.textContent = '—';
     return;
   }
-  el.candHint.textContent = `${familyLabel(el.family.value)} · 前 ${hits.length} 名 · ${ms}ms`;
+  el.candHint.textContent = `${familyLabel(cfg.get('family'))} · 前 ${hits.length} 名 · ${ms}ms`;
   el.candList.innerHTML = hits.map((h, i) => {
     const pctText = Math.round(h.score * 100);
     return `<button class="cand-row${i === 0 ? ' is-best' : ''}" type="button" data-ch="${escHtml(h.char)}">
@@ -321,32 +332,44 @@ el.clearBtn.addEventListener('click', () => {
 
 /* 缩放按钮也在 dropZone 附近，点它别让页面去弹文件选择框 */
 const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
-el.divideSel.addEventListener('change', () => stage.setDivide(Number(el.divideSel.value)));
 el.resetBox.addEventListener('click', stop(() => stage.reset()));
 el.zoomIn.addEventListener('click', stop(() => stage.zoom(1.35)));
 el.zoomOut.addEventListener('click', stop(() => stage.zoom(1 / 1.35)));
 el.zoomFit.addEventListener('click', stop(() => stage.reset()));
 
+/**
+ * 控件 → 配置值交给 bindAll，这里只写「变了之后做什么」。
+ * 阈值拖的时候要节流，别的改了就立刻重查；参考字体换了，char-index 按字族缓存，换回来不用重跑。
+ */
 let thrTimer = 0;
-el.thr.addEventListener('input', () => {
-  el.thrVal.textContent = Number(el.thr.value).toFixed(2);
-  clearTimeout(thrTimer);
-  thrTimer = setTimeout(refresh, 160);
+let quiet = false;   // 调用方自己会 refresh 时置上，免得重跑两遍
+
+bindAll(document.body, cfg, {
+  // 阈值一直是两位小数，跟滑块步长 0.02 对齐
+  format: { thr: (v) => Number(v).toFixed(2) }
 });
-el.invert.addEventListener('change', refresh);
-el.family.addEventListener('change', () => {
-  // 换参考字体就换一份索引；char-index 里按字族缓存，换回来不用重跑
-  syncChips();
+cfg.subscribe((keys) => {
+  if (quiet) return;
+  if (keys.includes('divide')) {
+    stage.setDivide(cfg.get('divide'));
+    return;
+  }
+  if (keys.includes('thr')) {
+    clearTimeout(thrTimer);
+    thrTimer = setTimeout(refresh, 160);
+    return;
+  }
+  if (keys.includes('family')) syncChips();
   refresh();
 });
+
 el.familyChips.addEventListener('click', (e) => {
   const chip = e.target.closest('.chip');
   if (!chip) return;
-  el.family.value = chip.dataset.family;
-  syncChips();
+  cfg.set('family', chip.dataset.family);
   el.familyHint.textContent = `参考字体换成${chip.textContent.trim()}了`;
-  refresh();
 });
+
 el.autoFamily.addEventListener('click', tryFamilies);
 syncChips();
 
