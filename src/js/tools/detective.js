@@ -14,6 +14,8 @@ import { gridFromSource, GRID_OUT } from '../font/grid.js';
 import { matchGlyphGrid } from '../font/glyph-ocr.js';
 import { $, escHtml, toast } from '../core/dom.js';
 import { asset } from '../core/paths.js';
+import { createStore, localPersist } from '../core/signal.js';
+import { bindAll } from '../core/bind.js';
 import { createCropStage, cropCanvas } from './crop-box.js';
 import { FAMILIES, getCharIndex } from './char-index.js';
 
@@ -25,9 +27,18 @@ const state = {
   img: null,
   grid: null,     // 32×32 墨迹格
   char: '',
-  autoThr: true,  // 阈值是否还在自动挡（用户拖过滑块就转手动）
   token: 0
 };
+
+/**
+ * 三个配置项：分格数、反色、墨迹阈值。阈值有个「自动挡」——自动估出来的值会写回滑块，
+ * 所以存的是「当前生效值」，另外用一个 autoThr 记它现在是不是自动算的。
+ */
+const cfg = createStore({ divide: 3, invert: false, thr: 0.12 },
+  { persist: localPersist('detective:settings'), version: 1 });
+let autoThr = true;    // 用户拖过滑块就转手动
+let writingThr = false; // 自动估值写回 store 时，别再触发一轮重算
+let thrReady = false;   // 还没算过阈值时读数只写「自动」，别先蹦出一个 0.12
 
 const printsCache = new Map();
 let libPromise = null;
@@ -47,14 +58,10 @@ const el = {
   stage: $('stageCv'),
   overlay: $('selCv'),
   divideSec: $('divideSec'),
-  divideSel: $('divideSel'),
   resetBox: $('resetBox'),
   zoomIn: $('zoomIn'),
   zoomOut: $('zoomOut'),
   zoomFit: $('zoomFit'),
-  invert: $('invert'),
-  thr: $('thr'),
-  thrVal: $('thrVal'),
   srcCv: $('srcCv'),
   gridCv: $('gridCv'),
   gridHint: $('gridHint'),
@@ -84,7 +91,7 @@ async function setImage(source) {
   try {
     const img = source instanceof Blob ? await loadImageFile(source) : source;
     state.img = img;
-    state.autoThr = true;
+    autoThr = true;
     const w = img.width || img.naturalWidth;
     const h = img.height || img.naturalHeight;
     if (!w || !h) throw new Error('图片尺寸读不出来');
@@ -106,9 +113,9 @@ async function setImage(source) {
 function resetImage() {
   state.img = null;
   state.grid = null;
-  state.autoThr = true;
+  autoThr = true;
   state.token++;
-  el.thrVal.textContent = '自动';
+  binding.sync();
   el.stageWrap.hidden = true;
   el.emptyHint.hidden = false;
   el.drop.classList.remove('has-img');
@@ -135,10 +142,10 @@ function resetImage() {
 const stage = createCropStage({
   canvas: el.stage,
   overlay: el.overlay,
-  divide: 3,
+  divide: cfg.get('divide'),
   color: '#0f766e',
   onChange: () => {
-    state.autoThr = true;   // 换了取景位置，原来的阈值不作数，重新自动估
+    autoThr = true;   // 换了取景位置，原来的阈值不作数，重新自动估
     computeGrid();
   }
 });
@@ -170,7 +177,7 @@ function computeGrid() {
   // 先按中位数估一个底色把它减掉（否则深色照片会留下一层灰底，
   // 和字体指纹那边的纯黑底对不上），再用 Otsu 找分界；
   // 用户拖过滑块之后才改用手动值。
-  const ink = inkMap(data.data, el.invert.checked);
+  const ink = inkMap(data.data, cfg.get('invert'));
   const floor = percentile(ink, 0.5);
   const denom = Math.max(0.08, 1 - floor);
   const norm = new Float32Array(ink.length);
@@ -178,13 +185,16 @@ function computeGrid() {
     norm[i] = Math.min(1, Math.max(0, (ink[i] - floor) / denom));
   }
 
-  if (state.autoThr) {
+  if (autoThr) {
     const t = Math.min(0.8, Math.max(0.06, otsu(norm)));
-    el.thr.value = t.toFixed(2);
-    el.thrVal.textContent = `${t.toFixed(2)} 自动`;
+    writingThr = true;
+    cfg.set('thr', Number(t.toFixed(2)));
+    writingThr = false;
+    thrReady = true;
+    binding.sync();
   }
 
-  const thr = Number(el.thr.value);
+  const thr = cfg.get('thr');
   const id = new ImageData(data.width, data.height);
   for (let i = 0, p = 0; i < norm.length; i++, p += 4) {
     const v = Math.round(norm[i] * 255);
@@ -727,18 +737,37 @@ el.clearBtn.addEventListener('click', (e) => {
 });
 
 let thrTimer = 0;
-el.thr.addEventListener('input', () => {
-  state.autoThr = false;
-  el.thrVal.textContent = Number(el.thr.value).toFixed(2);
-  clearTimeout(thrTimer);
-  thrTimer = setTimeout(computeGrid, 160);
-});
-el.invert.addEventListener('change', () => {
-  state.autoThr = true;
-  computeGrid();
+
+/** 读数带不带「自动」两个字，取决于当前是不是自动挡 */
+const binding = bindAll(document.body, cfg, {
+  format: {
+    // 还没算过阈值就只写「自动」，别一进页面先蹦一个 0.12
+    thr: (v) => (!thrReady ? '自动'
+      : (autoThr ? `${Number(v).toFixed(2)} 自动` : Number(v).toFixed(2)))
+  }
 });
 
-el.divideSel.addEventListener('change', () => stage.setDivide(Number(el.divideSel.value)));
+cfg.subscribe((keys) => {
+  if (keys.includes('divide')) {
+    stage.setDivide(cfg.get('divide'));
+    return;
+  }
+  if (keys.includes('thr')) {
+    if (writingThr) return;      // 自动估出来的值，别再反过来触发一轮重算
+    autoThr = false;             // 人自己拖的，就用手动值
+    thrReady = true;
+    binding.sync();
+    clearTimeout(thrTimer);
+    thrTimer = setTimeout(computeGrid, 160);
+    return;
+  }
+  if (keys.includes('invert')) {
+    autoThr = true;              // 反色一变，原来的阈值不作数，重新自动估
+    binding.sync();
+    computeGrid();
+  }
+});
+
 const stop = (fn) => (e) => { e.stopPropagation(); fn(); };
 el.resetBox.addEventListener('click', stop(() => stage.reset()));
 el.zoomIn.addEventListener('click', stop(() => stage.zoom(1.35)));

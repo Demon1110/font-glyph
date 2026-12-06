@@ -17,6 +17,8 @@ import {
   $, copyText, downloadBlob, hex, safeName, escHtml as esc, size as sizeText
 } from '../core/dom.js';
 import { fillLibrary, toast, bindFilePicker } from './page-kit.js';
+import { createStore, localPersist } from '../core/signal.js';
+import { bindAll } from '../core/bind.js';
 
 const PAGE = 240;
 
@@ -30,6 +32,9 @@ const state = {
   lib: null
 };
 
+/** 唯一一个配置项：先看哪段码位。选过就记住，下次拆同类图标字体不用再挑 */
+const cfg = createStore({ range: 'pua' }, { persist: localPersist('icons:settings'), version: 1 });
+
 const el = {
   libSelect: $('libSelect'),
   fileInput: $('fileInput'),
@@ -38,7 +43,6 @@ const el = {
   srcState: $('srcState'),
   drop: $('dropZone'),
   gridCard: $('gridCard'),
-  rangeSel: $('rangeSel'),
   filter: $('filter'),
   selAll: $('selAll'),
   selNone: $('selNone'),
@@ -115,7 +119,7 @@ function extract(font, label) {
 }
 
 function applyFilter() {
-  const mode = el.rangeSel.value;
+  const mode = cfg.get('range');
   const q = el.filter.value.trim().toLowerCase();
   state.view = state.icons.filter((ic) => {
     if (mode === 'pua' && !(ic.cp >= 0xE000 && ic.cp <= 0xF8FF)) return false;
@@ -309,7 +313,8 @@ el.libSelect.addEventListener('change', async (e) => {
   }
 });
 
-el.rangeSel.addEventListener('change', applyFilter);
+bindAll(document.body, cfg);
+cfg.subscribe(() => applyFilter());
 el.filter.addEventListener('input', applyFilter);
 el.moreBtn.addEventListener('click', renderMore);
 

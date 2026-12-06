@@ -11,6 +11,8 @@
 import { gb2312Chars } from '../core/gb2312.js';
 import { DictStore } from '../core/dict.js';
 import { $, escHtml, copyText, toast } from '../core/dom.js';
+import { createStore, localPersist } from '../core/signal.js';
+import { bindAll } from '../core/bind.js';
 
 const SIZE = 360;
 const CELLS = 6;
@@ -51,6 +53,10 @@ const el = {
   stStreak: $('stStreak')
 };
 
+/** 谜面书体：只有一个配置项，选过就记住，省得每局都挑一遍 */
+const cfg = createStore({ family: el.familySel.options[0].value },
+  { persist: localPersist('guess:settings'), version: 1 });
+
 const off = document.createElement('canvas');
 off.width = SIZE;
 off.height = SIZE;
@@ -80,7 +86,7 @@ function saveStats() {
 /* ---------- 出题 ---------- */
 
 function family() {
-  return el.familySel.value || 'sans-serif';
+  return cfg.get('family') || 'sans-serif';
 }
 
 /** 把字画到离屏画布，返回墨迹像素数 */
@@ -334,7 +340,8 @@ el.answer.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); submit(); }
 });
 el.againBtn.addEventListener('click', newRound);
-el.familySel.addEventListener('change', newRound);
+bindAll(document.body, cfg);
+cfg.subscribe(() => newRound());
 
 el.shareBtn.addEventListener('click', () => {
   const row = [];
