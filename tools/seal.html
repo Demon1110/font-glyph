@@ -8,10 +8,11 @@
   <link rel="preconnect" href="https://assets.cary.fun" crossorigin>
   <link rel="dns-prefetch" href="https://assets.cary.fun">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%239e2b25'/%3E%3Crect x='8' y='8' width='16' height='16' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M16 8v16M8 16h16' stroke='%23fff' stroke-width='1' opacity='.55'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1206">
-  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1206">
-  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1206">
-  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1206">
+  <link rel="stylesheet" href="../src/css/base.css?v=20261206-1254">
+  <link rel="stylesheet" href="../src/css/layout.css?v=20261206-1254">
+  <link rel="stylesheet" href="../src/css/components.css?v=20261206-1254">
+  <link rel="stylesheet" href="../src/css/tools.css?v=20261206-1254">
+  <link rel="stylesheet" href="../src/css/x-field.css?v=20261206-1254">
 </head>
 <body>
 <div class="app">
@@ -72,20 +73,8 @@
           <button class="chip is-active" type="button" data-dir="normal">正刻（可读）</button>
           <button class="chip" type="button" data-dir="mirror">镜像（刻版反字）</button>
         </div>
-        <label class="switch" style="flex-direction:column;align-items:stretch;gap:4px">
-          <span style="display:flex;justify-content:space-between"><span>边栏粗细</span><span id="borderVal">6%</span></span>
-          <input id="borderRange" type="range" min="0" max="14" value="6">
-        </label>
-        <label class="switch" style="flex-direction:column;align-items:stretch;gap:4px">
-          <span style="display:flex;justify-content:space-between"><span>留边</span><span id="padVal">7%</span></span>
-          <input id="padRange" type="range" min="2" max="16" value="7">
-        </label>
-        <div class="font-source">
-          <label class="switch" style="flex:1">印面边长 <span id="sizeVal" style="margin-left:4px">30 mm</span>
-            <input id="sizeRange" type="range" min="18" max="60" value="30" style="width:100%">
-          </label>
-          <label class="switch" style="flex:none">印泥色 <input id="inkColor" type="color" value="#9e2b25" style="width:34px;height:26px;border:none;background:none"></label>
-        </div>
+        <!-- 印面参数由 seal.js 的 SCHEMA 声明、core/x-field.js 渲染 -->
+        <div class="xf-stack" id="cfgFields"></div>
       </section>
     </div>
 
@@ -110,6 +99,6 @@
 </div>
 
 <script src="../src/js/vendor/opentype.min.js"></script>
-<script type="module" src="../src/js/tools/seal.js?v=20261206-1206"></script>
+<script type="module" src="../src/js/tools/seal.js?v=20261206-1254"></script>
 </body>
 </html>

@@ -8,6 +8,8 @@
  */
 
 import { downloadBlob as download, escHtml as esc, safeName } from '../core/dom.js';
+import { createStore } from '../core/signal.js';
+import { renderFields } from '../core/x-field.js';
 import { toast, fmtNum, createFontSource } from './page-kit.js';
 
 const $ = (id) => document.getElementById(id);
@@ -17,19 +19,30 @@ const el = {
   libSelect: $('libSelect'), localBtn: $('localBtn'), srcState: $('srcState'), fontHint: $('fontHint'),
   variantCard: $('variantCard'), variants: $('variants'),
   styleChips: $('styleChips'), layoutChips: $('layoutChips'), dirChips: $('dirChips'),
-  borderRange: $('borderRange'), borderVal: $('borderVal'),
-  padRange: $('padRange'), padVal: $('padVal'),
-  sizeRange: $('sizeRange'), sizeVal: $('sizeVal'),
-  inkColor: $('inkColor'),
+  cfgFields: $('cfgFields'),
   canvas: $('sealCanvas'), pngBtn: $('pngBtn'), svgBtn: $('svgBtn'), stageHint: $('stageHint')
 };
 
 const DPI = 600;
 
+// 印面参数：以前的四个 range/color 各自 addEventListener + 手写读数，
+// 现在收成一个 store，控件由 SCHEMA 生成（core/x-field.js）
+const cfg = createStore({
+  style: 'bai', layout: 'auto', dir: 'normal',
+  border: 6, pad: 7, size: 30, ink: '#9e2b25',
+});
+
+const SCHEMA = [
+  { key: 'border', label: '边栏粗细', type: 'range', min: 0, max: 14, step: 1, unit: '%',
+    hint: '白文字面是满的，边栏只在朱文里生效', disableWhen: ['style', 'bai'] },
+  { key: 'pad', label: '留边', type: 'range', min: 2, max: 16, step: 1, unit: '%' },
+  { key: 'size', label: '印面边长', type: 'range', min: 18, max: 60, step: 1, unit: ' mm' },
+  { key: 'ink', label: '印泥色', type: 'color' },
+];
+
 const state = {
   font: null, buffer: null, label: '', libData: null,
-  text: '听雨斋', style: 'bai', layout: 'auto', dir: 'normal',
-  border: 0.06, pad: 0.07, size: 30, ink: '#9e2b25',
+  text: '听雨斋',
   variantIndex: null,   // 基名 -> gid[]
   picks: new Map()      // cp -> gid
 };
@@ -244,12 +257,15 @@ function fmt(n) {
 function render() {
   const chars = [...state.picks.keys()];
   const canvas = el.canvas;
-  const side = Math.round((state.size / 25.4) * DPI);   // 30mm ≈ 709px
+  const sizeMm = cfg.get('size');
+  const border = cfg.get('border') / 100;   // 控件上是 6%，画布按比例用
+  const pad = cfg.get('pad') / 100;
+  const side = Math.round((sizeMm / 25.4) * DPI);   // 30mm ≈ 709px
   canvas.width = side;
   canvas.height = side;
   const ctx = canvas.getContext('2d');
-  const zhu = state.style === 'zhu';
-  const ink = state.ink;
+  const zhu = cfg.get('style') === 'zhu';
+  const ink = cfg.get('ink');
 
   ctx.clearRect(0, 0, side, side);
   if (zhu) {
@@ -261,8 +277,8 @@ function render() {
   }
 
   // 边栏：朱文是实心红框，白文靠红底自然成形
-  if (zhu && state.border > 0) {
-    const bw = Math.max(1, side * state.border);
+  if (zhu && border > 0) {
+    const bw = Math.max(1, side * border);
     ctx.strokeStyle = ink;
     ctx.lineWidth = bw;
     ctx.strokeRect(bw / 2, bw / 2, side - bw, side - bw);
@@ -274,19 +290,16 @@ function render() {
   }
 
   // 田字格排不满 4 字时把选中态退回「自动排布」，免得 chip 亮着却按别的排法出图
-  if (state.layout === 'tian' && chars.length < 4) {
-    state.layout = 'auto';
-    el.layoutChips.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c.dataset.layout === 'auto'));
-  }
+  if (cfg.get('layout') === 'tian' && chars.length < 4) cfg.set('layout', 'auto');
 
-  const plan = planGrid(chars.length, state.layout);
-  const inset = side * (state.pad + (zhu ? state.border : state.border * 0.4));
+  const plan = planGrid(chars.length, cfg.get('layout'));
+  const inset = side * (pad + (zhu ? border : border * 0.4));
   const inner = side - inset * 2;
   const gap = inner * 0.04;
   const cellW = (inner - gap * (plan.cols - 1)) / plan.cols;
   const cellH = (inner - gap * (plan.rows - 1)) / plan.rows;
 
-  const mirror = state.dir === 'mirror';
+  const mirror = cfg.get('dir') === 'mirror';
   if (mirror) {
     ctx.save();
     ctx.translate(side, 0);
@@ -323,7 +336,7 @@ function render() {
   if (mirror) ctx.restore();
 
   el.stageHint.textContent =
-    `${plan.cols} 列 × ${plan.rows} 行 · ${state.size}mm · ${side}×${side}px（${DPI}dpi）· ` +
+    `${plan.cols} 列 × ${plan.rows} 行 · ${sizeMm}mm · ${side}×${side}px（${DPI}dpi）· ` +
     (zhu ? '朱文' : '白文') + (mirror ? ' · 镜像反字' : '');
   updateSvgCache(chars, plan, side, inset, cellW, cellH, gap);
 }
@@ -333,12 +346,13 @@ function render() {
 let svgCache = '';
 
 function updateSvgCache(chars, plan, side, inset, cellW, cellH, gap) {
-  const zhu = state.style === 'zhu';
-  const ink = state.ink;
+  const zhu = cfg.get('style') === 'zhu';
+  const ink = cfg.get('ink');
+  const border = cfg.get('border') / 100;
   const parts = [];
   parts.push(`<rect width="${side}" height="${side}" fill="${zhu ? '#ffffff' : ink}"/>`);
-  if (zhu && state.border > 0) {
-    const bw = Math.max(1, side * state.border);
+  if (zhu && border > 0) {
+    const bw = Math.max(1, side * border);
     parts.push(`<rect x="${fmt(bw / 2)}" y="${fmt(bw / 2)}" width="${fmt(side - bw)}" height="${fmt(side - bw)}" fill="none" stroke="${ink}" stroke-width="${fmt(bw)}"/>`);
   }
   const glyphParts = [];
@@ -364,7 +378,7 @@ function updateSvgCache(chars, plan, side, inset, cellW, cellH, gap) {
   });
   // 镜像只翻字，底与边栏本身对称
   if (glyphParts.length) {
-    parts.push(state.dir === 'mirror'
+    parts.push(cfg.get('dir') === 'mirror'
       ? `<g transform="translate(${side} 0) scale(-1 1)">${glyphParts.join('')}</g>`
       : glyphParts.join(''));
   }
@@ -408,23 +422,35 @@ const src = createFontSource({
   onFont: applyFont
 });
 
-/* ---------- 事件 ---------- */
+/* ---------- 印面参数：控件由 SCHEMA 渲染，值变化统一从 store 通知 ---------- */
+
+renderFields(SCHEMA, el.cfgFields, cfg);
+
+// 任何一项变了（含 chip 改的 style/layout/dir）：先把 chip 选中态对齐，再重画
+cfg.subscribe(() => { syncChips(); render(); });
 
 el.text.addEventListener('input', () => {
   state.text = el.text.value;
   refreshText();
 });
 
-function bindChips(container, key, onPick) {
+/** chip 的选中态由 store 的值决定，不再靠点击时逐个 toggle */
+function syncChips() {
+  const rows = [[el.styleChips, 'style'], [el.layoutChips, 'layout'], [el.dirChips, 'dir']];
+  for (const [box, key] of rows) {
+    for (const chip of box.querySelectorAll('.chip')) {
+      const on = chip.dataset[key] === String(cfg.get(key));
+      chip.classList.toggle('is-active', on);
+      chip.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  }
+}
+
+function bindChips(container, key) {
   container.addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
     if (!chip) return;
-    container.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-active', c === chip));
-    state[key] = chip.dataset[key];
-    el.borderRange.disabled = state.style === 'bai';
-    el.borderRange.style.opacity = state.style === 'bai' ? 0.45 : 1;
-    onPick && onPick();
-    render();
+    cfg.set(key, chip.dataset[key]);
   });
 }
 
@@ -432,33 +458,10 @@ bindChips(el.styleChips, 'style');
 bindChips(el.layoutChips, 'layout');
 bindChips(el.dirChips, 'dir');
 
-el.borderRange.addEventListener('input', () => {
-  state.border = Number(el.borderRange.value) / 100;
-  el.borderVal.textContent = `${el.borderRange.value}%`;
-  render();
-});
-
-el.padRange.addEventListener('input', () => {
-  state.pad = Number(el.padRange.value) / 100;
-  el.padVal.textContent = `${el.padRange.value}%`;
-  render();
-});
-
-el.sizeRange.addEventListener('input', () => {
-  state.size = Number(el.sizeRange.value);
-  el.sizeVal.textContent = `${state.size} mm`;
-  render();
-});
-
-el.inkColor.addEventListener('input', () => {
-  state.ink = el.inkColor.value;
-  render();
-});
-
 el.pngBtn.addEventListener('click', () => {
   el.canvas.toBlob((blob) => {
     if (!blob) { toast('导出失败', true); return; }
-    download(blob, `印章-${safeName(state.text)}-${state.style === 'zhu' ? '朱文' : '白文'}.png`);
+    download(blob, `印章-${safeName(state.text)}-${cfg.get('style') === 'zhu' ? '朱文' : '白文'}.png`);
     toast('已导出 PNG（600dpi）');
   }, 'image/png');
 });
@@ -466,10 +469,10 @@ el.pngBtn.addEventListener('click', () => {
 el.svgBtn.addEventListener('click', () => {
   if (!svgCache) { toast('先输入文字', true); return; }
   download(new Blob([svgCache], { type: 'image/svg+xml;charset=utf-8' }),
-    `印章-${safeName(state.text)}-${state.style === 'zhu' ? '朱文' : '白文'}.svg`);
+    `印章-${safeName(state.text)}-${cfg.get('style') === 'zhu' ? '朱文' : '白文'}.svg`);
   toast('已导出 SVG，路径可在 AI / Inkscape 里继续改');
 });
 
-el.borderRange.disabled = true;
-el.borderRange.style.opacity = 0.45;
+syncChips();
+render();
 src.loadLibraryList();

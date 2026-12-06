@@ -1,0 +1,100 @@
+/* 配置化控件（core/x-field.js）的样式。
+   独立成文件，避免和 tools.css 里那些页面专用类互相牵制；
+   色彩全部走 base.css 的变量，暗色模式下自动跟随。 */
+
+x-field {
+  display: block;
+}
+
+x-field[hidden] {
+  display: none;
+}
+
+.xf-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line-soft, rgba(0, 0, 0, .06));
+}
+
+.xf-row:last-child {
+  border-bottom: none;
+}
+
+.xf-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.xf-label {
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.xf-val {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-mute);
+  font-size: 12px;
+}
+
+x-field input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent, #9e2b25);
+}
+
+x-field input[type="color"] {
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+x-field select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line, #d7dbe0);
+  background: var(--surface, #fff);
+  color: inherit;
+}
+
+.xf-seg {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.xf-seg > button {
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line, #d7dbe0);
+  background: var(--surface, #fff);
+  color: var(--text-mute);
+  cursor: pointer;
+}
+
+.xf-seg > button.is-active {
+  border-color: var(--accent, #9e2b25);
+  color: var(--accent, #9e2b25);
+  font-weight: 600;
+}
+
+.xf-hint {
+  font-size: 12px;
+  color: var(--text-mute);
+}
+
+x-field.is-disabled .xf-head {
+  opacity: .5;
+}
