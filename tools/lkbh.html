@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>领克车机拨号时间规则计算器</title>
+<link rel="stylesheet" href="https://miaoda.feishu.cn/fonts/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
+  :root{
+    --bg:#080a0f;
+    --panel:#0f131b;
+    --panel-2:#141a24;
+    --line:#222b39;
+    --txt:#e8edf5;
+    --dim:#8a97ab;
+    --accent:#2f7bff;
+    --accent-2:#00e0c6;
+    --warn:#ffb02e;
+    --danger:#ff5a5f;
+    --mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+    --sans:'Noto Sans SC',-apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(900px 500px at 12% -8%, rgba(47,123,255,.18), transparent 60%),
+      radial-gradient(700px 420px at 92% 4%, rgba(0,224,198,.10), transparent 60%),
+      var(--bg);
+    color:var(--txt);
+    font-family:var(--sans);
+    font-weight:400;
+    line-height:1.6;
+    min-height:100vh;
+    padding:0 18px 64px;
+  }
+  .wrap{max-width:1120px;margin:0 auto}
+
+  /* ===== 顶部 ===== */
+  header{
+    position:sticky;top:0;z-index:20;
+    background:rgba(8,10,15,.82);
+    backdrop-filter:blur(14px);
+    border-bottom:1px solid var(--line);
+    margin:0 -18px 26px;
+    padding:14px 18px;
+  }
+  .head-in{max-width:1120px;margin:0 auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  .logo{
+    width:34px;height:34px;border-radius:9px;flex:0 0 auto;
+    background:linear-gradient(135deg,var(--accent),#7aa7ff 55%,var(--accent-2));
+    display:grid;place-items:center;
+    font-family:var(--mono);font-weight:700;font-size:15px;color:#04070d;
+  }
+  .head-txt{display:flex;flex-direction:column;gap:1px}
+  .head-txt h1{font-size:16px;font-weight:700;letter-spacing:.4px}
+  .head-txt span{font-size:11.5px;color:var(--dim);letter-spacing:.6px}
+  .head-badge{
+    margin-left:auto;font-size:11px;color:var(--warn);
+    border:1px solid rgba(255,176,46,.35);background:rgba(255,176,46,.08);
+    padding:3px 10px;border-radius:999px;white-space:nowrap;
+  }
+
+  /* ===== 通用面板 ===== */
+  section{
+    background:linear-gradient(180deg,rgba(20,26,36,.92),rgba(15,19,27,.92));
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:20px 22px 22px;
+    margin-bottom:18px;
+  }
+  .sec-title{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+  .sec-title .idx{
+    font-family:var(--mono);font-size:11px;color:var(--accent-2);
+    border:1px solid rgba(0,224,198,.3);border-radius:6px;padding:1px 7px;
+  }
+  .sec-title h2{font-size:15px;font-weight:700;letter-spacing:.3px}
+  .sec-desc{font-size:12px;color:var(--dim);margin-bottom:18px}
+
+  /* ===== 表单 ===== */
+  .grid-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+  .field{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .field label{font-size:11.5px;color:var(--dim);letter-spacing:.4px}
+  .field input,.field select{
+    width:100%;background:#0a0e15;color:var(--txt);
+    border:1px solid var(--line);border-radius:9px;
+    padding:9px 11px;font-size:13px;font-family:var(--sans);
+    outline:none;transition:border-color .15s,box-shadow .15s;
+  }
+  .field input:focus,.field select:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,123,255,.14)}
+  .field input[type="date"],.field input[type="time"]{font-family:var(--mono);font-size:12.5px}
+  .field input[type="date"]::-webkit-calendar-picker-indicator,
+  .field input[type="time"]::-webkit-calendar-picker-indicator{filter:invert(.7);cursor:pointer}
+
+  .row-tools{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
+  button{
+    font-family:var(--sans);font-size:12.5px;cursor:pointer;
+    border-radius:9px;border:1px solid var(--line);
+    background:#161d28;color:var(--txt);
+    padding:8px 14px;transition:.15s;
+  }
+  button:hover{border-color:#33415a;background:#1b2432}
+  button.primary{
+    background:linear-gradient(135deg,var(--accent),#4b8dff);
+    border-color:transparent;color:#fff;font-weight:500;
+  }
+  button.primary:hover{filter:brightness(1.1)}
+  button.ghost{background:transparent}
+  .switch{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:12px;color:var(--dim);cursor:pointer;user-select:none;
+    padding:7px 12px;border:1px solid var(--line);border-radius:9px;background:#0a0e15;
+  }
+  .switch input{accent-color:var(--accent);width:14px;height:14px;cursor:pointer}
+  .switch span{white-space:nowrap}
+
+  /* ===== 结果卡 ===== */
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:6px}
+  .card{
+    position:relative;overflow:hidden;
+    background:var(--panel-2);
+    border:1px solid var(--line);border-radius:13px;
+    padding:16px 16px 14px;
+  }
+  .card::before{
+    content:'';position:absolute;left:0;top:0;bottom:0;width:3px;
+    background:var(--accent);opacity:.85;
+  }
+  .card.alt::before{background:var(--accent-2)}
+  .card.old::before{background:var(--warn)}
+  .card.custom::before{background:#8e6bff}
+  .card-top{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}
+  .tag{
+    font-size:10.5px;letter-spacing:.5px;padding:2px 8px;border-radius:6px;
+    background:rgba(47,123,255,.14);color:#8fb5ff;border:1px solid rgba(47,123,255,.28);
+  }
+  .card.alt .tag{background:rgba(0,224,198,.12);color:#67e8d6;border-color:rgba(0,224,198,.28)}
+  .card.old .tag{background:rgba(255,176,46,.12);color:#ffc766;border-color:rgba(255,176,46,.28)}
+  .card.custom .tag{background:rgba(142,107,255,.14);color:#b7a3ff;border-color:rgba(142,107,255,.3)}
+  .card-top h3{font-size:13px;font-weight:600}
+  .code{
+    font-family:var(--mono);font-weight:700;
+    font-size:clamp(22px,4.6vw,30px);
+    letter-spacing:1.5px;color:#fff;
+    margin:10px 0 6px;word-break:break-all;
+    text-shadow:0 0 22px rgba(47,123,255,.35);
+  }
+  .card.alt .code{text-shadow:0 0 22px rgba(0,224,198,.3)}
+  .card.old .code{text-shadow:0 0 22px rgba(255,176,46,.28)}
+  .formula{font-family:var(--mono);font-size:11.5px;color:var(--dim);word-break:break-all}
+  .card-foot{display:flex;align-items:center;gap:8px;margin-top:12px}
+  .copy{
+    font-size:11.5px;padding:5px 11px;border-radius:7px;
+    background:#0a0e15;
+  }
+  .copy.done{color:var(--accent-2);border-color:rgba(0,224,198,.4)}
+  .chip{flex:0 0 auto;white-space:nowrap;font-family:var(--mono);font-size:11.5px;letter-spacing:.4px}
+
+  /* ===== 全天表 ===== */
+  .table-wrap{overflow-x:auto;margin-top:4px;border:1px solid var(--line);border-radius:12px}
+  table{border-collapse:collapse;width:100%;font-size:12.5px;min-width:520px}
+  thead th{
+    background:#0d121a;color:var(--dim);font-weight:500;font-size:11.5px;
+    text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap;
+  }
+  tbody td{padding:8px 12px;border-bottom:1px solid rgba(34,43,57,.55);white-space:nowrap}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:rgba(47,123,255,.06)}
+  tbody tr.now-row{background:rgba(0,224,198,.07)}
+  td.mono{font-family:var(--mono);letter-spacing:.6px;color:#fff}
+  .mini-copy{
+    font-family:var(--mono);font-size:11px;padding:2px 8px;border-radius:6px;
+    background:#0a0e15;border:1px solid var(--line);color:var(--dim);cursor:pointer;
+  }
+  .mini-copy:hover{color:var(--txt);border-color:#33415a}
+
+  /* ===== 采样记录 ===== */
+  .rec-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;align-items:end;margin-bottom:16px}
+  .rec-form .field input{font-family:var(--mono);font-size:12px}
+  .hit{
+    font-size:11px;padding:2px 8px;border-radius:6px;white-space:nowrap;
+    border:1px solid transparent;
+  }
+  .hit.ok{background:rgba(0,224,198,.12);color:#67e8d6;border-color:rgba(0,224,198,.3)}
+  .hit.no{background:rgba(255,90,95,.1);color:#ff8b8f;border-color:rgba(255,90,95,.28)}
+  .empty{
+    text-align:center;color:var(--dim);font-size:12.5px;
+    padding:22px 12px;border:1px dashed var(--line);border-radius:12px;
+  }
+  .del{color:var(--danger);background:transparent;border:1px solid rgba(255,90,95,.28);padding:3px 9px;font-size:11px}
+  .del:hover{background:rgba(255,90,95,.12);border-color:rgba(255,90,95,.5)}
+
+  /* ===== 提示 ===== */
+  .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:4px}
+  .note{
+    background:#0c111a;border:1px solid var(--line);border-left:3px solid var(--warn);
+    border-radius:10px;padding:12px 14px;font-size:12.5px;color:#c6d0de;
+  }
+  .note b{color:var(--warn);font-weight:600;display:block;margin-bottom:4px;font-size:12px}
+  .note.red{border-left-color:var(--danger)}
+  .note.red b{color:var(--danger)}
+  .note.blue{border-left-color:var(--accent)}
+  .note.blue b{color:#7fa9ff}
+
+  footer{text-align:center;font-size:11.5px;color:#5f6c80;margin-top:26px;line-height:1.8}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="head-in">
+    <div class="logo">LY</div>
+    <div class="head-txt">
+      <h1>领克车机拨号时间规则计算器</h1>
+      <span>LYNK &amp; CO · 工程模式动态拨号串推导</span>
+    </div>
+    <div class="head-badge">非官方 · 民间经验公式</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- ===== 01 输入 ===== -->
+  <section>
+    <div class="sec-title"><span class="idx">01</span><h2>选择时间与规则</h2></div>
+    <p class="sec-desc">拨号串随「月 / 日 / 小时」动态变化，先定好时间基准，再对照车型试算。</p>
+
+    <div class="grid-form">
+      <div class="field">
+        <label for="inDate">日期</label>
+        <input type="date" id="inDate">
+      </div>
+      <div class="field">
+        <label for="inTime">时间</label>
+        <input type="time" id="inTime">
+      </div>
+      <div class="field">
+        <label for="inModel">车型 / 车机平台</label>
+        <select id="inModel">
+          <option value="flyme">Flyme Auto（08 / 07 / Z 系列等）</option>
+          <option value="e02">E02 老平台（06 / 早期 03+ 等）</option>
+          <option value="lynkos">LYNK OS（部分批次）</option>
+          <option value="unknown">不确定 / 都试</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="inHourMode">小时编码</label>
+        <select id="inHourMode">
+          <option value="12">12 小时制（1–12，最常见）</option>
+          <option value="24">24 小时制（0–23）</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row-tools">
+      <button class="primary" id="btnNow">用当前时间</button>
+      <button id="btnNoon0">中午 / 零点编码：12 ⇄ 0</button>
+      <label class="switch"><input type="checkbox" id="optSuffix"><span>末尾补「#*」</span></label>
+      <label class="switch"><input type="checkbox" id="optPad"><span>月 / 日补前导零</span></label>
+    </div>
+  </section>
+
+  <!-- ===== 02 结果 ===== -->
+  <section>
+    <div class="sec-title"><span class="idx">02</span><h2>候选拨号串</h2></div>
+    <p class="sec-desc" id="ctxLine">—</p>
+    <div class="cards" id="cards"></div>
+  </section>
+
+  <!-- ===== 03 全天对照 ===== -->
+  <section>
+    <div class="sec-title"><span class="idx">03</span><h2>当天 24 小时对照表</h2></div>
+    <p class="sec-desc">选定日期的每个整点对应拨号串。建议按「当前时间」现场逐个试，命中率高且不用记公式。</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>时间</th><th>规则 A（月+5）</th><th>规则 B（月+10）</th><th>06 变体（#*7）</th></tr>
+        </thead>
+        <tbody id="hourBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ===== 04 采样反推 ===== -->
+  <section>
+    <div class="sec-title"><span class="idx">04</span><h2>采样记录 · 反推公式</h2></div>
+    <p class="sec-desc">试成功后把「时间 + 成功的那串」记下来，系统自动比对命中了哪条规则；记录保存在本机浏览器。</p>
+
+    <div class="rec-form">
+      <div class="field"><label for="recDate">成功日期</label><input type="date" id="recDate"></div>
+      <div class="field"><label for="recTime">成功时间</label><input type="time" id="recTime"></div>
+      <div class="field"><label for="recCode">成功拨号串</label><input type="text" id="recCode" placeholder="如 162310"></div>
+      <div class="field"><label for="recNote">备注</label><input type="text" id="recNote" placeholder="白天主题 / 已恢复出厂 等"></div>
+      <div class="field"><button class="primary" id="btnAddRec">添加记录</button></div>
+    </div>
+
+    <div id="recArea"></div>
+  </section>
+
+  <!-- ===== 05 提示 ===== -->
+  <section>
+    <div class="sec-title"><span class="idx">05</span><h2>使用前必读</h2></div>
+    <div class="notes">
+      <div class="note blue">
+        <b>时间基准要准</b>
+        车机系统时间必须与北京时间一致，时区错、时间偏差大，公式算对也进不去。
+      </div>
+      <div class="note">
+        <b>可能还有附加校验</b>
+        部分版本要求白天 / 夜间主题匹配、车机处于特定页面；还有少数版本掺入序列号或版本号，不只看日期时间。
+      </div>
+      <div class="note red">
+        <b>有失效与风险</b>
+        这是民间流传的工程入口，非官方文档；OTA 升级后经常直接封堵。误改工程参数可能导致车机异常、OTA 失败，并可能影响相关质保。
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    本页仅做公式换算与记录工具，不提供、也不保证任何车型的工程入口有效性。<br>
+    所有试算结果请自行判断风险，出现异常请到授权门店处理。
+  </footer>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var $ = function(id){ return document.getElementById(id); };
+  var pad2 = function(n){ return String(n).padStart(2,'0'); };
+
+  var state = {
+    hourMode: '12',
+    noonZero: false,   // 中午/零点编码用 0 还是 12
+    suffix: false,     // 末尾补 #*
+    pad: false         // 月日补零
+  };
+
+  var STORE_KEY = 'lynk_dial_records_v1';
+
+  /* ---------- 基础公式 ---------- */
+  function h12(h24){
+    var h = h24 % 12;
+    if (h === 0) return state.noonZero ? 0 : 12;
+    return h;
+  }
+  function hourCode(h24){
+    return state.hourMode === '24' ? h24 : h12(h24);
+  }
+  function md(month, day){
+    return state.pad ? pad2(month) + pad2(day) : String(month) + String(day);
+  }
+  function tail(){
+    return state.suffix ? '#*' : '';
+  }
+
+  function codeA(month, day, h24){
+    return '#*' + (month + 5) + md(month, day) + hourCode(h24) + tail();
+  }
+  function codeB(month, day, h24){
+    return '#*' + (month + 10) + md(month, day) + hourCode(h24) + tail();
+  }
+  function code06(month, day, h24){
+    return '#*7' + md(month, day) + hourCode(h24) + tail();
+  }
+
+  var STATIC = ['#*32279', '#*#32279', '#*4636#*#*', '#*#4636#*#*', '#*8888#', '#*#*#2846579#*#*'];
+
+  /* ---------- 读取输入 ---------- */
+  function readInput(){
+    var dv = $('inDate').value;
+    var tv = $('inTime').value || '00:00';
+    var d = dv ? new Date(dv + 'T' + tv + ':00') : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    return {
+      date: dv || (d.getFullYear() + '-' + pad2(d.getMonth()+1) + '-' + pad2(d.getDate())),
+      time: tv,
+      month: d.getMonth() + 1,
+      day: d.getDate(),
+      hour: d.getHours(),
+      y: d.getFullYear()
+    };
+  }
+
+  /* ---------- 渲染候选卡 ---------- */
+  function scrollCards(){
+    var i = readInput();
+    $('ctxLine').innerHTML = '当前换算基准：<b>' + i.y + ' 年 ' + i.month + ' 月 ' + i.day + ' 日 '
+      + pad2(i.hour) + ':00</b> ｜ 小时编码 ' + (state.hourMode === '12' ? '12 小时制 → ' : '24 小时制 → ')
+      + '<b>' + hourCode(i.hour) + '</b>'
+
+      + (state.suffix ? ' ｜ 已补尾缀' : '');
+
+    var model = $('inModel').value;
+    var list = [];
+
+    list.push({
+      cls:'', tag:'规则 A', title:'月度偏移 +5（最常试）',
+      code: codeA(i.month, i.day, i.hour),
+      formula: '#* + (月+' + 5 + ') + 日 + 小时 → #*' + (i.month+5) + md(i.month,i.day) + hourCode(i.hour) + tail()
+    });
+    list.push({
+      cls:'alt', tag:'规则 B', title:'月度偏移 +10（备用）',
+      code: codeB(i.month, i.day, i.hour),
+      formula: '#* + (月+' + 10 + ') + 日 + 小时 → #*' + (i.month+10) + md(i.month,i.day) + hourCode(i.hour) + tail()
+    });
+    list.push({
+      cls:'old', tag:'06 变体', title:'#*7 固定前缀（部分老车机）',
+      code: code06(i.month, i.day, i.hour),
+      formula: '#*7 + 日 + 小时 → #*7' + md(i.month,i.day) + hourCode(i.hour) + tail()
+    });
+
+    var html = list.map(function(c){
+      return '<div class="card ' + c.cls + '">'
+        + '<div class="card-top"><span class="tag">' + c.tag + '</span><span>' + c.title + '</span></div>'
+        + '<div class="code">' + esc(c.code) + '</div>'
+        + '<div class="formula">' + esc(c.formula) + '</div>'
+        + '<div class="card-foot"><button class="copy" data-code="' + esc(c.code) + '">复制</button></div>'
+        + '</div>';
+    }).join('');
+
+    // 固定码参考卡
+    html += '<div class="card custom">'
+      + '<div class="card-top"><span class="tag">固定码</span><span>不依赖时间，老版本 / 部分 LYNK OS</span></div>'
+      + '<div class="formula" style="margin:8px 0 12px">不同车型固定码不同，以下仅为社区流传样例，点一下即复制。</div>'
+      + '<div style="display:flex;flex-wrap:wrap;gap:8px">'
+      + STATIC.map(function(s){
+          return '<button class="copy chip" data-code="' + esc(s) + '">' + esc(s) + '</button>';
+        }).join('')
+      + '</div></div>';
+
+    $('cards').innerHTML = html;
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-code]'), function(btn){
+      btn.addEventListener('click', function(){
+        copyText(btn.getAttribute('data-code'), btn);
+      });
+    });
+
+    renderHours(i);
+  }
+
+  function esc(s){
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function copyText(text, btn){
+    var ok = function(){
+      var old = btn.textContent;
+      btn.textContent = '已复制';
+      btn.classList.add('done');
+      setTimeout(function(){ btn.textContent = old; btn.classList.remove('done'); }, 1200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(ok).catch(function(){ fallbackCopy(text, ok); });
+    } else {
+      fallbackCopy(text, ok);
+    }
+  }
+  function fallbackCopy(text, cb){
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); cb(); } catch(e){}
+    document.body.removeChild(ta);
+  }
+
+  /* ---------- 全天表 ---------- */
+  function renderHours(i){
+    var now = new Date();
+    var isToday = (now.getFullYear() === i.y && now.getMonth()+1 === i.month && now.getDate() === i.day);
+    var rows = [];
+    for (var h = 0; h < 24; h++){
+      var a = codeA(i.month, i.day, h);
+      var b = codeB(i.month, i.day, h);
+      var c = code06(i.month, i.day, h);
+      var cls = (isToday && now.getHours() === h) ? ' class="now-row"' : '';
+      rows.push('<tr' + cls + '>'
+        + '<td class="mono">' + pad2(h) + ':00' + (isToday && now.getHours() === h ? ' · 当前' : '') + '</td>'
+        + '<td><span class="mono" style="letter-spacing:.6px">' + esc(a) + '</span> <button class="mini-copy" data-code="' + esc(a) + '">复制</button></td>'
+        + '<td><span class="mono" style="letter-spacing:.6px">' + esc(b) + '</span> <button class="mini-copy" data-code="' + esc(b) + '">复制</button></td>'
+        + '<td class="mono">' + esc(c) + '</td>'
+        + '</tr>');
+    }
+    $('hourBody').innerHTML = rows.join('');
+    Array.prototype.forEach.call($('hourBody').querySelectorAll('[data-code]'), function(btn){
+      btn.addEventListener('click', function(){ copyText(btn.getAttribute('data-code'), btn); });
+    });
+  }
+
+  /* ---------- 采样记录 ---------- */
+  function loadRecs(){
+    try { return JSON.parse(localStorage.getItem(STORE_KEY) || '[]'); } catch(e){ return []; }
+  }
+  function saveRecs(list){
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch(e){}
+  }
+
+  function normCode(s){
+    return String(s || '').replace(/\s/g,'').replace(/#\*$/,'');
+  }
+
+  function matchRule(rec){
+    var d = new Date(rec.date + 'T' + (rec.time || '00:00') + ':00');
+    if (isNaN(d.getTime())) return null;
+    var m = d.getMonth() + 1, day = d.getDate(), h = d.getHours();
+    var target = normCode(rec.code);
+    var cands = [
+      { name:'规则 A', v: codeA(m, day, h) },
+      { name:'规则 B', v: codeB(m, day, h) },
+      { name:'06 变体', v: code06(m, day, h) }
+    ];
+    for (var k = 0; k < cands.length; k++){
+      if (normCode(cands[k].v) === target) return cands[k].name;
+    }
+    return null;
+  }
+
+  function renderRecs(){
+    var list = loadRecs();
+    var area = $('recArea');
+
+    if (!list.length){
+      area.innerHTML = '<div class="empty">还没有记录。试成功一次后，把时间与拨号串填进上方表单，系统会自动判断属于哪条规则。</div>';
+      return;
+    }
+
+    var rows = list.map(function(r, idx){
+      var hit = matchRule(r);
+      var hitHtml = hit
+        ? '<span class="hit ok">命中 ' + esc(hit) + '</span>'
+        : '<span class="hit no">未匹配任一公式</span>';
+      return '<tr>'
+        + '<td class="mono">' + esc(r.date || '—') + '</td>'
+        + '<td class="mono">' + esc((r.time || '—').slice(0,5)) + '</td>'
+        + '<td class="mono" style="color:#fff">' + esc(r.code) + '</td>'
+        + '<td>' + hitHtml + '</td>'
+        + '<td style="color:#8a97ab;white-space:normal;max-width:220px">' + esc(r.note || '') + '</td>'
+        + '<td><button class="del" data-del="' + idx + '">删除</button></td>'
+        + '</tr>';
+    }).join('');
+
+    // 结论行
+    var counts = {};
+    list.forEach(function(r){
+      var h = matchRule(r);
+      if (h) counts[h] = (counts[h] || 0) + 1;
+    });
+    var best = Object.keys(counts).sort(function(a,b){ return counts[b]-counts[a]; })[0];
+    var summary = best
+      ? '<div class="note blue" style="margin-bottom:14px"><b>初步结论</b>已录 ' + list.length + ' 条记录，其中 <b>' + best + '</b> 命中 ' + counts[best] + ' 次，优先继续试这条规则。</div>'
+      : '<div class="note" style="margin-bottom:14px"><b>初步结论</b>已有 ' + list.length + ' 条记录，但都未匹配内置三条公式 —— 说明你这台车可能掺了额外校验（序列号 / 主题 / 版本号），或小时编码方式不同，试着切换「12 / 24 小时制」与「12 ⇄ 0」再对比。</div>';
+
+    area.innerHTML = summary
+      + '<div class="table-wrap"><table><thead><tr>'
+      + '<th>日期</th><th>时间</th><th>成功拨号串</th><th>公式比对</th><th>备注</th><th></th>'
+      + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
+
+    Array.prototype.forEach.call(area.querySelectorAll('[data-del]'), function(btn){
+      btn.addEventListener('click', function(){
+        var l = loadRecs();
+        l.splice(parseInt(btn.getAttribute('data-del'), 10), 1);
+        saveRecs(l);
+        renderRecs();
+      });
+    });
+  }
+
+  /* ---------- 初始化 ---------- */
+  function fillNow(){
+    var n = new Date();
+    $('inDate').value = n.getFullYear() + '-' + pad2(n.getMonth()+1) + '-' + pad2(n.getDate());
+    $('inTime').value = pad2(n.getHours()) + ':' + pad2(n.getMinutes());
+    $('recDate').value = $('inDate').value;
+    $('recTime').value = $('inTime').value;
+  }
+
+  function init(){
+    fillNow();
+
+    $('btnNow').addEventListener('click', function(){ fillNow(); scrollCards(); });
+
+    $('inDate').addEventListener('change', scrollCards);
+    $('inTime').addEventListener('change', scrollCards);
+    $('inModel').addEventListener('change', scrollCards);
+    $('inHourMode').addEventListener('change', function(){
+      state.hourMode = this.value;
+      scrollCards();
+    });
+    $('optSuffix').addEventListener('change', function(){ state.suffix = this.checked; scrollCards(); });
+    $('optPad').addEventListener('change', function(){ state.pad = this.checked; scrollCards(); });
+
+    $('btnNoon0').addEventListener('click', function(){
+      state.noonZero = !state.noonZero;
+      this.textContent = '中午 / 零点编码：' + (state.noonZero ? '0' : '12') + ' ⇄ ' + (state.noonZero ? '12' : '0');
+      scrollCards();
+    });
+
+    $('btnAddRec').addEventListener('click', function(){
+      var date = $('recDate').value;
+      var time = $('recTime').value;
+      var code = $('recCode').value.trim();
+      if (!date || !time || !code){
+        $('recCode').style.borderColor = 'var(--danger)';
+        setTimeout(function(){ $('recCode').style.borderColor = ''; }, 1400);
+        return;
+      }
+      var list = loadRecs();
+      list.unshift({ date: date, time: time, code: code, note: $('recNote').value.trim() });
+      saveRecs(list);
+      $('recCode').value = '';
+      $('recNote').value = '';
+      renderRecs();
+    });
+
+    scrollCards();
+    renderRecs();
+  }
+
+  if (document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
