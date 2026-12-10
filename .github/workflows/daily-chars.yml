@@ -1,0 +1,73 @@
+name: 每日十字
+
+# 每天从「指定字体」里抽 10 个常用汉字，写进 data/daily/ 后提交。
+# 注意：用 GITHUB_TOKEN 推的提交不会触发 pages-deploy，所以最后要显式派发一次发布。
+#
+# 想换字体 / 换字数 / 换字池：改 data/daily/config.json，不用动这个文件。
+# 想同时推到飞书、钉钉或 Bark：在仓库 Settings → Secrets 里加一个
+# DAILY_WEBHOOK，值就是那个机器人的 webhook 地址。
+
+on:
+  schedule:
+    # GitHub 的 cron 一律按 UTC 算。01:10 UTC = 北京时间 09:10。
+    # 定时任务可能被排队推迟几分钟到几十分钟，这个精度的需求不用管。
+    - cron: '10 1 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: '补某一天（YYYY-MM-DD），留空取北京时间今天'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: daily-chars
+  cancel-in-progress: false
+
+jobs:
+  pick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 取字
+        env:
+          DAILY_WEBHOOK: ${{ secrets.DAILY_WEBHOOK }}
+        run: |
+          if [ -n "${{ inputs.date }}" ]; then
+            node scripts/daily-chars.mjs --date "${{ inputs.date }}"
+          else
+            node scripts/daily-chars.mjs
+          fi
+
+      - name: 提交
+        id: commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/daily
+          if git diff --cached --quiet; then
+            echo "今天的数据和上次一样，跳过提交"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "chore(daily): 今日十字 $(TZ=Asia/Shanghai date +%F)"
+            git push
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 用 GITHUB_TOKEN 推上去的提交不会触发别的 workflow，pages-deploy 不会自己醒过来。
+      # workflow_dispatch 是官方放行的唯一例外，所以这里显式派发一次发布。
+      - name: 触发发布
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run pages-deploy.yml --ref main

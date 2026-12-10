@@ -1,0 +1,7 @@
+{
+  "font": "方正小篆体.woff",
+  "count": 10,
+  "includeExtA": false,
+  "exclude": "",
+  "_说明": "font 填 fonts/fonts.json 里的 file 名或中文名都认；想用别的字体（不在内置库里）就填 fontPath，本地相对路径或 http 地址均可；exclude 里的字不会被抽到。产物给 tools/daily.html 用"
+}

@@ -1,0 +1,83 @@
+/**
+ * 今日十字页
+ *
+ * 一页只放十个格子，没有页头、导航、页脚和说明文字。
+ * 白底、居中，嵌进 iframe、截图、投屏都干净。
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: #fff;
+  color: #111;
+  font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.daily {
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  gap: 22px 26px;
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.cell img {
+  width: 200px;
+  height: 200px;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.cell span {
+  font-size: 12px;
+  line-height: 1;
+  color: #98a1b0;
+  letter-spacing: .04em;
+}
+
+.daily-empty {
+  margin: 0;
+  font-size: 13px;
+  color: #98a1b0;
+}
+
+.daily-empty[hidden] {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  body {
+    padding: 20px;
+  }
+
+  .daily {
+    grid-template-columns: repeat(2, auto);
+    gap: 18px 20px;
+  }
+
+  .cell img {
+    width: 120px;
+    height: 120px;
+  }
+}
