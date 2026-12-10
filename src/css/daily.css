@@ -2,7 +2,16 @@
  * 今日十字页
  *
  * 一页只放十个格子，没有页头、导航、页脚和说明文字。
- * 白底、居中，嵌进 iframe、截图、投屏都干净。
+ * 网格直接吃满视口：5 列 2 行，每格 1fr，页面不滚动。
+ *
+ * 两处必须守的规矩：
+ *
+ * 1. 图片用 object-fit: contain，不能用 fill。字形是方的、格子多半是扁的或竖的，
+ *    拉满会把小篆的圆转变形成尖角；contain 让字贴着格子的短边撑到最大，
+ *    多出来的部分是 PNG 自带的透明边，看着仍然是一个满格的字。
+ * 2. 字和字名要绑在一起。格子的行高远大于字本身，如果让字居中、字名贴格子底，
+ *    两者会隔着几百像素。所以外层 .cell 建了尺寸容器，内层 .stack 的宽度取
+ *    格子的短边（min(cqw, cqh)），字和字名挤在这个正方形里，字名永远贴着字。
  */
 
 *,
@@ -13,50 +22,73 @@
 
 html,
 body {
+  height: 100%;
   margin: 0;
 }
 
 body {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 28px;
   background: #fff;
   color: #111;
   font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
+  overflow: hidden;   /* 十格正好铺满，不该出现滚动条 */
 }
 
 .daily {
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;     /* 手机浏览器地址栏收起时按真实可视高度算 */
   display: grid;
-  grid-template-columns: repeat(5, auto);
-  gap: 22px 26px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
 }
 
 .cell {
+  container-type: size;   /* 让下面能用 cqw / cqh 拿到格子自身尺寸 */
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+
+.stack {
+  width: 100%;            /* 不支持容器查询时的退路 */
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: .9vmin;
 }
 
-.cell img {
-  width: 200px;
-  height: 200px;
+@supports (width: 1cqw) {
+  .stack {
+    /* 取格子的短边，再留出字名那一行的高度 */
+    width: min(100cqw, calc(100cqh - 2.4vmin));
+  }
+}
+
+.stack img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
   display: block;
   user-select: none;
   -webkit-user-drag: none;
 }
 
-.cell span {
-  font-size: 12px;
+.stack span {
+  font-size: 11px;
   line-height: 1;
-  color: #98a1b0;
-  letter-spacing: .04em;
+  color: #b9c0cc;
+  letter-spacing: .06em;
+  user-select: none;
 }
 
 .daily-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
   margin: 0;
   font-size: 13px;
   color: #98a1b0;
@@ -66,18 +98,14 @@ body {
   display: none;
 }
 
+/* 窄屏：竖着排更合算，2 列 5 行，照样铺满 */
 @media (max-width: 760px) {
-  body {
-    padding: 20px;
-  }
-
   .daily {
-    grid-template-columns: repeat(2, auto);
-    gap: 18px 20px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(5, minmax(0, 1fr));
   }
 
-  .cell img {
-    width: 120px;
-    height: 120px;
+  .stack span {
+    font-size: 10px;
   }
 }

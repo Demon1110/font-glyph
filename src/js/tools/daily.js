@@ -101,6 +101,9 @@ async function main() {
     const cell = document.createElement('div');
     cell.className = 'cell';
 
+    const stack = document.createElement('div');
+    stack.className = 'stack';
+
     const img = document.createElement('img');
     img.alt = ch;
     img.draggable = false;
@@ -108,7 +111,8 @@ async function main() {
     const label = document.createElement('span');
     label.textContent = ch;
 
-    cell.append(img, label);
+    stack.append(img, label);
+    cell.append(stack);
     return { cell, img, ch };
   });
 
