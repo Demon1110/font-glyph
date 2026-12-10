@@ -85,8 +85,17 @@ async function glyphPng(font, ch) {
 }
 
 async function main() {
-  const res = await fetch(`${SITE_ROOT}data/daily/latest.json`, { cache: 'no-cache' });
-  if (!res.ok) throw new Error(`取字数据 ${res.status}`);
+  // ?date=2026-12-12 看某一天，不带就用最新那份
+  const want = (new URLSearchParams(location.search).get('date') || '').trim();
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(want) ? want : '';
+  const file = date ? `${date}.json` : 'latest.json';
+
+  const res = await fetch(`${SITE_ROOT}data/daily/${file}`, { cache: 'no-cache' });
+  if (!res.ok) {
+    // 指定的那天还没生成过，说清楚是哪天，别让人以为是整站坏了
+    if (date && empty) empty.textContent = `${date} 这天没有抽字`;
+    throw new Error(`取字数据 ${res.status}（${file}）`);
+  }
   const data = await res.json();
 
   const chars = Array.isArray(data && data.chars) ? data.chars.filter(Boolean) : [];
