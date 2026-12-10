@@ -98,11 +98,28 @@ body {
   display: none;
 }
 
-/* 窄屏：竖着排更合算，2 列 5 行，照样铺满 */
+/* 窄屏：一行一个。
+ *
+ * 十行字放不进一块手机屏——硬塞的话每格 84px 高，字只剩 60px，看不清。
+ * 所以这里不再铺满视口，改成单列纵排、每格正方形，页面自己滚动。
+ * 想连滚动都不要：把 .daily 的 height 改回 100dvh、加
+ * grid-template-rows: repeat(10, minmax(0, 1fr))，接受字变小即可。
+ */
 @media (max-width: 760px) {
+  body {
+    overflow: auto;
+  }
+
   .daily {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(5, minmax(0, 1fr));
+    height: auto;
+    min-height: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-auto-rows: auto;
+  }
+
+  .cell {
+    aspect-ratio: 1 / 1;   /* 一行一个，每格是正方形 */
   }
 
   .stack span {
