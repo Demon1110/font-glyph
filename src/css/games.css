@@ -1,0 +1,46 @@
+/* 小游戏导航页：整页壳子与卡片墙复用 home.css，这里只补游戏自己的差异 */
+
+.games .hero {
+  background:
+    radial-gradient(560px 220px at 88% -40%, rgba(255, 255, 255, 0.36), transparent 70%),
+    linear-gradient(118deg, #4c5cf5, #7c3aed 78%);
+  box-shadow: 0 14px 34px -18px rgba(91, 60, 232, 0.9);
+}
+
+.games .hero-cta { color: #4b32cf; }
+
+/* 只有两款，卡片给宽一点、整排别摊到屏幕边缘，描述读得完整 */
+.games .grid {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+  max-width: 880px;
+}
+
+.games .tool {
+  padding: 18px 18px 15px;
+  scroll-margin-top: 18px;
+}
+
+.games .tool-name {
+  flex: 1;
+}
+
+.games .tool-desc {
+  font-size: 13px;
+}
+
+/* 「新」标记：跟上一次加进来的游戏区分开 */
+.game-new {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fff1f2;
+  color: #e11d48;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+@media (max-width: 560px) {
+  .games .grid { grid-template-columns: 1fr; }
+}
