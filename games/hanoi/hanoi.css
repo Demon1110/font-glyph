@@ -579,21 +579,29 @@
   color: #fff;
 }
 
+/* ---------- 纵向分布 ---------- */
+
+/* 一屏就玩完的页面，内容贴着页头顶会显得上重下轻：把容器撑满可视高度，
+   游戏页在剩余空间里居中（手机端改成贴底，见响应式）。
+   76 = base.css 里 body 的上下 padding（28 + 48），减掉才不撑出滚动条。 */
+.hn-app {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 76px);
+}
+
+#viewGame:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+}
+
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 560px) {
-  /* 单手可及：整块游戏内容沉到屏幕下方，拇指不用往上够。
-     76 = base.css 里 body 的上下 padding（28 + 48），减掉才不撑出滚动条。 */
-  .hn-app {
-    display: flex;
-    flex-direction: column;
-    min-height: calc(100dvh - 76px);
-  }
-
+  /* 单手可及：整块游戏内容再往下沉，拇指不用往上够 */
   #viewGame:not([hidden]) {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
     justify-content: flex-end;
     padding-bottom: 10px;
   }
