@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>汉诺塔 · 把这一摞搬到终点</title>
+  <meta name="description" content="汉诺塔（Tower of Hanoi）纯前端小游戏：8 关 3~10 个盘，星级按最少步数判定，支持撤销、金币提示、键盘操作，进度与成绩存在本机浏览器。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234c5cf5'/%3E%3Cg fill='%23fff'%3E%3Crect x='5' y='22' width='22' height='3.4' rx='1.7'/%3E%3Crect x='9' y='17' width='14' height='3.4' rx='1.7'/%3E%3Crect x='13' y='12' width='6' height='3.4' rx='1.7'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../../src/css/base.css?v=20261231-1726">
+  <link rel="stylesheet" href="../../src/css/components.css?v=20261231-1726">
+  <link rel="stylesheet" href="./hanoi.css?v=20261231-1726">
+</head>
+<body>
+<div class="app hn-app">
+
+  <!-- 顶栏：返回 / 标题 / 金币 / 玩法 -->
+  <header class="hn-topbar">
+    <button id="btnBack" class="hn-icon-btn" type="button" title="回到关卡" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h1 class="hn-title" id="hnTitle">汉诺塔</h1>
+    <div class="hn-top-actions">
+      <span class="hn-coin" id="coinBadge" title="金币：提示要用">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.4v9.2M9.4 9.6h4a1.9 1.9 0 0 1 0 3.8h-2.8a1.9 1.9 0 0 0 0 3.8h4" stroke-linecap="round"/></svg>
+        <b id="coins">0</b>
+      </span>
+      <button id="btnHelpTop" class="hn-icon-btn" type="button" title="玩法说明">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.6 2.43c-.8.34-1.1.9-1.1 1.87"/><circle cx="12" cy="16.8" r="0.6" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 关卡列表 -->
+  <section id="viewMenu" class="hn-view">
+    <div class="hn-summary">
+      <div class="hn-summary-cell">
+        <span>已通关</span>
+        <b id="sumCleared">0 / 8</b>
+      </div>
+      <div class="hn-summary-cell">
+        <span>星星</span>
+        <b id="sumStars">0 / 24</b>
+      </div>
+      <div class="hn-summary-cell">
+        <span>金币</span>
+        <b id="sumCoins">0</b>
+      </div>
+    </div>
+    <div class="hn-progress"><i id="progressBar"></i></div>
+    <div id="levelGrid" class="hn-level-grid"></div>
+    <p class="hn-footnote">盘数越多越吃步数：n 个盘最少要搬 2<sup>n</sup> − 1 次。成绩与解锁进度都存在这台浏览器里。</p>
+  </section>
+
+  <!-- 游戏页 -->
+  <section id="viewGame" class="hn-view" hidden>
+    <div class="hn-meta">
+      <div class="hn-meta-item">第 <b id="levelNo">1</b> 关 · <b id="diskNo">3</b> 盘</div>
+      <div class="hn-meta-item hn-clock" id="timer">00:00</div>
+      <div class="hn-meta-item">步数 <b id="steps">0</b> / 最少 <b id="optimal">7</b></div>
+    </div>
+
+    <div class="hn-stage" id="stage">
+      <div class="hn-pegs">
+        <div class="hn-peg" data-peg="0"><i class="hn-rod"></i><span class="hn-peg-name">起点</span></div>
+        <div class="hn-peg" data-peg="1"><i class="hn-rod"></i><span class="hn-peg-name">中转</span></div>
+        <div class="hn-peg" data-peg="2"><i class="hn-rod"></i><span class="hn-peg-name">终点</span></div>
+      </div>
+      <div class="hn-disks" id="disks"></div>
+      <div class="hn-floor"></div>
+    </div>
+
+    <div class="hn-toolbar">
+      <button class="hn-tool" id="btnUndo" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7H5V3"/><path d="M5 7a8 8 0 1 1-1.6 6.6"/></svg>
+        撤销
+      </button>
+      <button class="hn-tool" id="btnRestart" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4h-4"/></svg>
+        重开
+      </button>
+      <button class="hn-tool" id="btnHint" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5a5.4 5.4 0 0 0-3.2 9.7c.5.4.8 1 .8 1.6v.7h4.8v-.7c0-.6.3-1.2.8-1.6A5.4 5.4 0 0 0 12 3.5z"/><path d="M10.4 18.4h3.2M11.2 20.6h1.6"/></svg>
+        提示 <span class="hn-cost" id="hintCost">6</span>
+      </button>
+      <button class="hn-tool" id="btnHelp" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.6 2.43c-.8.34-1.1.9-1.1 1.87"/><circle cx="12" cy="16.8" r="0.6" fill="currentColor"/></svg>
+        规则
+      </button>
+    </div>
+
+    <p class="hn-tip" id="tipLine">点一根柱子拿起最上面的盘，再点另一根放下；大盘不能压小盘。</p>
+  </section>
+</div>
+
+<!-- 玩法说明 -->
+<div class="modal" id="modalHelp" hidden>
+  <div class="modal-backdrop" data-close="modalHelp"></div>
+  <div class="modal-body">
+    <button class="modal-close" type="button" data-close="modalHelp" aria-label="关闭">×</button>
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">汉诺塔怎么玩</div>
+        <div class="modal-sub">Tower of Hanoi</div>
+      </div>
+    </div>
+    <div class="modal-scroll">
+      <ul class="hn-help-list">
+        <li>目标：把起点柱上的一摞盘整体搬到终点柱，形状不能变——大的在下、小的在上。</li>
+        <li>一次只能搬一个盘，而且只能搬某根柱子<b>最上面</b>的那个；大盘不能压在小盘上。</li>
+        <li>操作：点一根柱子拿起顶盘（盘会上浮），再点另一根柱子放下；点回原柱或按 Esc 放回。键盘 <b>1 / 2 / 3</b> 等价于点三根柱子，<b>U</b> 撤销、<b>R</b> 重开。</li>
+        <li>步数：n 个盘的理论最少步数是 2<sup>n</sup> − 1。踩着最少步数通关得 <b>三星</b>，多花 15%（至少 2 步）以内两星，其余一星。</li>
+        <li>金币：过关按星级发 6 / 4 / 2 枚，第一次通关另加 3 枚；「提示」花 <b id="helpHintCost">6</b> 枚，会说出当前局面下的最优下一步。</li>
+        <li>撤销不额外计步，但每一步都会被算进步数里，所以刷星靠的是想清楚再动手。</li>
+      </ul>
+    </div>
+    <div class="modal-actions">
+      <button class="btn hn-btn-primary" type="button" data-close="modalHelp">知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 结算 -->
+<div class="modal" id="modalResult" hidden>
+  <div class="modal-backdrop" data-close="modalResult"></div>
+  <div class="modal-body hn-result">
+    <div class="hn-result-title" id="resultTitle">过关</div>
+    <div class="hn-stars hn-result-stars" id="resultStars"></div>
+    <div class="hn-result-sub" id="resultSub">第 1 关 · 3 个盘</div>
+    <div class="hn-result-stats">
+      <div class="hn-result-stat"><span>步数</span><b id="resultSteps">0</b></div>
+      <div class="hn-result-stat"><span>最少步数</span><b id="resultOptimal">7</b></div>
+      <div class="hn-result-stat"><span>用时</span><b id="resultTime">00:00</b></div>
+    </div>
+    <div class="hn-result-coin" id="resultCoin">金币 +6</div>
+    <div class="modal-actions hn-result-actions">
+      <button class="btn hn-btn-ghost" type="button" id="btnResultMenu">回到关卡</button>
+      <button class="btn hn-btn-ghost" type="button" id="btnResultRetry">再来一遍</button>
+      <button class="btn hn-btn-primary" type="button" id="btnResultNext">下一关</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./hanoi.js?v=20261231-1726"></script>
+</body>
+</html>
