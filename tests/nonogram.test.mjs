@@ -7,6 +7,7 @@ import {
   buildPuzzle,
   generatePuzzle,
   cluesOf,
+  patternFromSeed,
   rowSolved,
   colSolved,
   autoCrossSolved,
@@ -137,31 +138,36 @@ eq('首尾分段', computeClues([1, 0, 1, 1, 0, 1]), [1, 2, 1]);
   ok('注入 rnd 可复现长度', fixed.length === 25);
 }
 
-/* 4d. 内置大棋盘关卡库校验 */
+/* 4d. 内置关卡库校验：20~100 每个边长 100 个种子，还原图案可复现、墨量与线索维度合法 */
 {
   const bankDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'games', 'nonogram', 'puzzles');
-  const banks = [
-    ['dashi-30.json', 30, 30],
-    ['wangzhe-40.json', 40, 40]
-  ];
-  for (const [file, rows, cols] of banks) {
-    const bank = JSON.parse(readFileSync(join(bankDir, file), 'utf8'));
-    eq(`${file} 关卡数为 100`, bank.puzzles.length, 100);
-    let badLen = 0;
-    let badRatio = 0;
-    let badClue = 0;
-    for (const p of bank.puzzles) {
-      if (typeof p.solution !== 'string' || p.solution.length !== rows * cols) badLen++;
-      const sol = Uint8Array.from([...p.solution].map((c) => (c === '1' ? 1 : 0)));
+  const bank = JSON.parse(readFileSync(join(bankDir, 'banks.json'), 'utf8'));
+  const sizes = Object.keys(bank.sizes).map(Number).sort((a, b) => a - b);
+  eq('内置边长数量为 81', sizes.length, 81);
+  eq('最小边长 20', sizes[0], 20);
+  eq('最大边长 100', sizes[sizes.length - 1], 100);
+
+  let badSeeds = 0;
+  let badRatio = 0;
+  let badClue = 0;
+  let badDeterminism = 0;
+  for (const n of sizes) {
+    const entry = bank.sizes[String(n)];
+    if (entry.seeds.length !== 100) badSeeds++;
+    for (const seed of entry.seeds) {
+      const sol = patternFromSeed(n, n, entry.density, seed);
+      const again = patternFromSeed(n, n, entry.density, seed);
+      if (sol.some((v, i) => v !== again[i])) badDeterminism++;
       const ratio = sol.reduce((a, b) => a + b, 0) / sol.length;
       if (ratio < 0.18 || ratio > 0.62) badRatio++;
-      const { rowClues, colClues } = cluesOf(sol, rows, cols);
-      if (rowClues.length !== rows || colClues.length !== cols) badClue++;
+      const { rowClues, colClues } = cluesOf(sol, n, n);
+      if (rowClues.length !== n || colClues.length !== n) badClue++;
     }
-    ok(`${file} 答案长度全部正确`, badLen === 0, { badLen });
-    ok(`${file} 墨量均在合理区间`, badRatio === 0, { badRatio });
-    ok(`${file} 行 / 列线索维度一致`, badClue === 0, { badClue });
   }
+  ok('每个边长均为 100 个种子', badSeeds === 0, { badSeeds });
+  ok('种子还原结果可复现', badDeterminism === 0, { badDeterminism });
+  ok('还原图案墨量均在区间', badRatio === 0, { badRatio });
+  ok('行 / 列线索维度一致', badClue === 0, { badClue });
 }
 
 /* 5. 时间格式化 */

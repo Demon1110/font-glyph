@@ -47,6 +47,40 @@ export function buildPuzzle(rows, cols, density, rnd = Math.random) {
   return sol;
 }
 
+/** 可复现的 32 位伪随机数发生器（mulberry32），同一 seed 序列固定 */
+export function mulberry32(a) {
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 由种子还原一道内置题答案；墨量落在 18%~62% 区间，越界则换下一个派生种子重试。
+ * 与题库生成脚本共用本函数，保证运行时还原出的图案与入库时一致。
+ */
+export function patternFromSeed(rows, cols, density, seed) {
+  const total = rows * cols;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const rnd = mulberry32((seed + attempt * 7919) | 0);
+    const sol = new Uint8Array(total);
+    let filled = 0;
+    for (let i = 0; i < total; i++) {
+      const on = rnd() < density ? 1 : 0;
+      sol[i] = on;
+      filled += on;
+    }
+    if (filled / total >= 0.18 && filled / total <= 0.62) return sol;
+  }
+  const rnd = mulberry32(seed | 0);
+  const sol = new Uint8Array(total);
+  for (let i = 0; i < total; i++) sol[i] = rnd() < density ? 1 : 0;
+  return sol;
+}
+
 /** 由答案图案反推全部行列线索；空线索归一为 []（solvePuzzle 不认 [0]） */
 export function cluesOf(solution, rows, cols) {
   const rowClues = [];

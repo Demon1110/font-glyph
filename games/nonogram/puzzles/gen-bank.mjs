@@ -1,74 +1,44 @@
 /**
  * 数织内置关卡库生成器（Node 运行，可重复执行）。
  *
- * 大棋盘（30×30 / 40×40）不做唯一解证明，改为预置 100 道确定性图案写进 JSON，
- * 页面运行时按关卡编号取题。答案以扁平 0/1 字符串存储，行 / 列提示由页面 cluesOf 反推。
+ * 20×20 ~ 100×100 每个正方形边长各预置 100 道题。仓库只存确定性种子，
+ * 运行时由 nonogram-core 的 patternFromSeed 按固定算法还原图案，避免入库全量网格。
+ * 行 / 列提示同样由页面 cluesOf 反推。
  *
  * 跑法：node games/nonogram/puzzles/gen-bank.mjs
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { patternFromSeed } from '../nonogram-core.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-const TIERS = [
-  { key: 'dashi', rows: 30, cols: 30, density: 0.40, seed: 1101 },
-  { key: 'wangzhe', rows: 40, cols: 40, density: 0.38, seed: 2202 }
-];
-
+const MIN_N = 20;
+const MAX_N = 100;
 const COUNT = 100;
-const RATIO_MIN = 0.18;
-const RATIO_MAX = 0.62;
 
-/** 可复现的 32 位伪随机数发生器 */
-function mulberry32(a) {
-  return function () {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/** 边长越大墨量略降：20×20 → 0.42，100×100 → 0.36 */
+function densityFor(n) {
+  return 0.42 - ((n - MIN_N) * 0.06) / (MAX_N - MIN_N);
 }
 
-function makePuzzle(rows, cols, density, seed) {
-  const total = rows * cols;
-  for (let attempt = 0; attempt < 60; attempt++) {
-    const rnd = mulberry32(seed + attempt * 7919);
-    let filled = 0;
-    const bits = new Array(total);
-    for (let i = 0; i < total; i++) {
-      const on = rnd() < density ? 1 : 0;
-      bits[i] = on;
-      filled += on;
-    }
-    const ratio = filled / total;
-    if (ratio >= RATIO_MIN && ratio <= RATIO_MAX) {
-      return { solution: bits.join('') };
-    }
-  }
-  // 兜底：理论上不会走到；返回最后一次图案
-  const rnd = mulberry32(seed);
-  const bits = new Array(total);
-  for (let i = 0; i < total; i++) bits[i] = rnd() < density ? 1 : 0;
-  return { solution: bits.join('') };
-}
-
-for (const tier of TIERS) {
-  const puzzles = [];
+const sizes = {};
+for (let n = MIN_N; n <= MAX_N; n++) {
+  const density = densityFor(n);
+  const seeds = [];
   for (let i = 0; i < COUNT; i++) {
-    puzzles.push(makePuzzle(tier.rows, tier.cols, tier.density, tier.seed + i * 131));
+    const seed = n * 100000 + i + 1;
+    // 还原一次，确认墨量落在合理区间（patternFromSeed 内部已做越界重试）
+    const sol = patternFromSeed(n, n, density, seed);
+    const ratio = sol.reduce((a, b) => a + b, 0) / sol.length;
+    if (ratio < 0.18 || ratio > 0.62) throw new Error(`关卡种子越界 n=${n} i=${i} ratio=${ratio}`);
+    seeds.push(seed);
   }
-  const bank = {
-    key: tier.key,
-    rows: tier.rows,
-    cols: tier.cols,
-    count: puzzles.length,
-    puzzles
-  };
-  const out = join(HERE, `${tier.key}-${tier.rows}.json`);
-  mkdirSync(HERE, { recursive: true });
-  writeFileSync(out, JSON.stringify(bank), 'utf8');
-  console.log(`${tier.key} ${tier.rows}×${tier.cols}: ${puzzles.length} 关 -> ${out}`);
+  sizes[String(n)] = { rows: n, cols: n, density: +density.toFixed(3), seeds };
 }
+
+const bank = { version: 1, count: COUNT, minN: MIN_N, maxN: MAX_N, sizes };
+mkdirSync(HERE, { recursive: true });
+writeFileSync(join(HERE, 'banks.json'), JSON.stringify(bank), 'utf8');
+console.log(`内置题库：${MIN_N}~${MAX_N} 共 ${Object.keys(sizes).length} 个边长 × ${COUNT} 关 -> banks.json`);
