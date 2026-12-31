@@ -259,7 +259,10 @@
 
 .hn-stage {
   position: relative;
-  height: clamp(320px, 52vh, 520px);
+
+  /* 舞台高度跟着盘数走（--hn-disks 由 JS 写）：3 盘不必留 520px 的空，10 盘也不至于挤成一坨。
+     手机端另有一套更宽松的取值，见底部响应式。 */
+  height: clamp(240px, calc(122px + var(--hn-disks, 3) * 42px), 520px);
   margin-bottom: 14px;
   border: 1px solid var(--line);
   border-radius: 18px;
@@ -579,12 +582,28 @@
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 560px) {
+  /* 单手可及：整块游戏内容沉到屏幕下方，拇指不用往上够。
+     76 = base.css 里 body 的上下 padding（28 + 48），减掉才不撑出滚动条。 */
+  .hn-app {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 76px);
+  }
+
+  #viewGame:not([hidden]) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding-bottom: 10px;
+  }
+
   .hn-summary { gap: 8px; }
   .hn-summary-cell { padding: 9px 11px; }
   .hn-summary-cell span { font-size: 11px; }
   .hn-summary-cell b { font-size: 13.5px; }
   .hn-level-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
-  .hn-stage { height: clamp(300px, 46vh, 420px); }
+  .hn-stage { height: clamp(300px, calc(90px + var(--hn-disks, 3) * 40px), 46dvh); }
   .hn-meta { font-size: 12px; }
   .hn-tool { height: 42px; font-size: 12px; gap: 4px; }
   .hn-tool svg { width: 16px; height: 16px; }

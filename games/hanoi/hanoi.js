@@ -260,8 +260,8 @@ function startLevel(level) {
   el.timer.textContent = '00:00';
   el.tipLine.textContent = TIP_DEFAULT;
 
-  // 舞台高度跟着盘数走：3 盘不必留 500px 的空，10 盘也不至于挤成一坨
-  el.stage.style.height = `${Math.round(Math.max(240, Math.min(520, 26 + n * 42 + 96)))}px`;
+  // 舞台高度交给 CSS：只把盘数写进 --hn-disks，桌面 / 手机各有一套取值
+  el.stage.style.setProperty('--hn-disks', String(n));
 
   buildDisks();
   openView('game');
