@@ -56,6 +56,7 @@ const el = {
   stage: $('stage'),
   board: $('board'),
   toolbar: $('toolbar'),
+  btnHint: $('btnHint'),
   btnHelp: $('btnHelp'),
   rowCustom: $('rowCustom'),
   custRows: $('custRows'),
@@ -400,6 +401,27 @@ function commitChange() {
   checkWin();
 }
 
+/* 提示：自动补对一格，不扣金币、不限次数（先免费开放；后续要收费再加金币校验）。 */
+function hint() {
+  if (!G || G.over) return;
+  if (!G.started) {
+    G.started = true;
+    startTimer();
+  }
+  let target = -1;
+  for (let i = 0; i < G.solution.length; i++) {
+    const want = G.solution[i];
+    const correct = want === 1 ? G.player[i] === 1 : G.player[i] === 2;
+    if (!correct) { target = i; break; }
+  }
+  if (target < 0) {
+    toastLazy('本局已全部填对');
+    return;
+  }
+  G.player[target] = G.solution[target] === 1 ? 1 : 2;
+  commitChange();
+}
+
 function applyCell(x, y, button, allowToggle = true) {
   if (!G || G.over) return;
   if (!G.started) {
@@ -654,6 +676,7 @@ document.querySelectorAll('[data-close]').forEach((btn) => {
   btn.addEventListener('click', () => closeModal(btn.dataset.close));
 });
 
+el.btnHint.addEventListener('click', hint);
 el.btnHelp.addEventListener('click', () => openModal('modalHelp'));
 el.btnHelpTop.addEventListener('click', () => openModal('modalHelp'));
 

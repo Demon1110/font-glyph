@@ -6,9 +6,9 @@
   <title>数织 · 经典逻辑拼图</title>
   <meta name="description" content="按行列数字提示还原隐藏图案的经典数织（Nonogram）游戏：七档难度 + 自定义 1×1 到 100×100，无限关卡，本地记录最佳成绩。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2322304a'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23fff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%23fff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../../src/css/base.css?v=20261231-1828">
-  <link rel="stylesheet" href="../../src/css/components.css?v=20261231-1828">
-  <link rel="stylesheet" href="./nonogram.css?v=20261231-1828">
+  <link rel="stylesheet" href="../../src/css/base.css?v=20261231-1842">
+  <link rel="stylesheet" href="../../src/css/components.css?v=20261231-1842">
+  <link rel="stylesheet" href="./nonogram.css?v=20261231-1842">
 </head>
 <body>
 <div class="app ng-app">
@@ -74,6 +74,11 @@
         <span class="ng-tool-ico ng-ico-eraser">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l5 5L8.5 20.5H3.5V15.5L16 3z"/><path d="M11 8l5 5"/></svg>
         </span>橡皮
+      </button>
+      <button class="ng-tool" type="button" id="btnHint">
+        <span class="ng-tool-ico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5a5.4 5.4 0 0 0-3.2 9.7c.5.4.8 1 .8 1.6v.7h4.8v-.7c0-.6.3-1.2.8-1.6A5.4 5.4 0 0 0 12 3.5z"/><path d="M10.4 18.4h3.2M11.2 20.6h1.6"/></svg>
+        </span>提示
       </button>
       <button class="ng-tool" type="button" id="btnHelp">
         <span class="ng-tool-ico ng-ico-book">
@@ -141,6 +146,7 @@
       <ul class="ng-help-list">
         <li>每行、每列旁边的数字，表示这一行（列）里连续填色格子的段长，数字按从左到右、从上到下的顺序对应；多段之间至少隔一个空格。</li>
         <li>用「填色」把确定要涂黑的格子画上；用「标空」把确定没有颜色的格子打叉；「待定」打问号做临时标记，「橡皮」清除格子上的标记。</li>
+        <li>「提示」会自动补对一格，不限次数、不消耗金币。</li>
         <li>右键（或双指轻点）格子等价于「标空」；按住拖动可以连续涂同一格。</li>
         <li>把本该留白的格子填成黑色会记一次错误，达到容错次数本关失败；全部涂黑格子与答案一致即过关。</li>
         <li>行列数字变灰表示这一行 / 列已经完成。</li>
@@ -170,6 +176,6 @@
   </div>
 </div>
 
-<script type="module" src="./nonogram.js?v=20261231-1828"></script>
+<script type="module" src="./nonogram.js?v=20261231-1842"></script>
 </body>
 </html>
