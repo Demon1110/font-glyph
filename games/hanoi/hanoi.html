@@ -6,9 +6,9 @@
   <title>汉诺塔 · 把这一摞搬到终点</title>
   <meta name="description" content="汉诺塔（Tower of Hanoi）纯前端小游戏：8 关 3~10 个盘，星级按最少步数判定，支持撤销、金币提示、键盘操作，进度与成绩存在本机浏览器。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234c5cf5'/%3E%3Cg fill='%23fff'%3E%3Crect x='5' y='22' width='22' height='3.4' rx='1.7'/%3E%3Crect x='9' y='17' width='14' height='3.4' rx='1.7'/%3E%3Crect x='13' y='12' width='6' height='3.4' rx='1.7'/%3E%3C/g%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../../src/css/base.css?v=20261231-1745">
-  <link rel="stylesheet" href="../../src/css/components.css?v=20261231-1745">
-  <link rel="stylesheet" href="./hanoi.css?v=20261231-1745">
+  <link rel="stylesheet" href="../../src/css/base.css?v=20261231-1753">
+  <link rel="stylesheet" href="../../src/css/components.css?v=20261231-1753">
+  <link rel="stylesheet" href="./hanoi.css?v=20261231-1753">
 </head>
 <body>
 <div class="app hn-app">
@@ -20,7 +20,7 @@
     </button>
     <h1 class="hn-title" id="hnTitle">汉诺塔</h1>
     <div class="hn-top-actions">
-      <span class="hn-coin" id="coinBadge" title="金币：提示要用">
+      <span class="hn-coin" id="coinBadge" title="金币：过关奖励，提示暂不收费">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.4v9.2M9.4 9.6h4a1.9 1.9 0 0 1 0 3.8h-2.8a1.9 1.9 0 0 0 0 3.8h4" stroke-linecap="round"/></svg>
         <b id="coins">0</b>
       </span>
@@ -82,6 +82,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5a5.4 5.4 0 0 0-3.2 9.7c.5.4.8 1 .8 1.6v.7h4.8v-.7c0-.6.3-1.2.8-1.6A5.4 5.4 0 0 0 12 3.5z"/><path d="M10.4 18.4h3.2M11.2 20.6h1.6"/></svg>
         提示 <span class="hn-cost" id="hintCost">6</span>
       </button>
+      <button class="hn-tool" id="btnAuto" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.6v12.8l10-6.4z"/></svg>
+        <span id="autoLabel">自动玩</span>
+      </button>
       <button class="hn-tool" id="btnHelp" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.6 2.43c-.8.34-1.1.9-1.1 1.87"/><circle cx="12" cy="16.8" r="0.6" fill="currentColor"/></svg>
         规则
@@ -109,7 +113,8 @@
         <li>一次只能搬一个盘，而且只能搬某根柱子<b>最上面</b>的那个；大盘不能压在小盘上。</li>
         <li>操作：点一根柱子拿起顶盘（盘会上浮），再点另一根柱子放下；点回原柱或按 Esc 放回。键盘 <b>1 / 2 / 3</b> 等价于点三根柱子，<b>U</b> 撤销、<b>R</b> 重开。</li>
         <li>步数：n 个盘的理论最少步数是 2<sup>n</sup> − 1。踩着最少步数通关得 <b>三星</b>，多花 15%（至少 2 步）以内两星，其余一星。</li>
-        <li>金币：过关按星级发 6 / 4 / 2 枚，第一次通关另加 3 枚；「提示」花 <b id="helpHintCost">6</b> 枚，会说出当前局面下的最优下一步。</li>
+        <li>金币：过关按星级发 6 / 4 / 2 枚，第一次通关另加 3 枚；<span id="helpHintNote">「提示」现在免费，会说出当前局面下的最优下一步。</span></li>
+        <li>「自动玩」会按最优路线把这摞盘自己搬完，一步一格看得清；想中途接手，点一下「暂停」或直接点柱子。</li>
         <li>撤销不额外计步，但每一步都会被算进步数里，所以刷星靠的是想清楚再动手。</li>
       </ul>
     </div>
@@ -140,6 +145,6 @@
   </div>
 </div>
 
-<script type="module" src="./hanoi.js?v=20261231-1745"></script>
+<script type="module" src="./hanoi.js?v=20261231-1753"></script>
 </body>
 </html>

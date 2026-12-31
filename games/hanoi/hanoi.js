@@ -30,6 +30,10 @@ import {
 
 const LEVELS = [3, 4, 5, 6, 7, 8, 9, 10];
 const HINT_COST = 6;
+/* 提示先免费：自己玩的时候不想被金币卡住。扣币那条路留着，把这里改回 false 就恢复收费，
+   顶栏价签、说明文案、金币判定都跟着 HINT_FREE 走。 */
+const HINT_FREE = true;
+const AUTO_DELAY = 300;
 const STORE_KEY = 'fontglyph-hanoi:v1';
 const TIP_DEFAULT = '点一根柱子拿起最上面的盘，再点另一根放下；大盘不能压小盘。';
 
@@ -39,6 +43,7 @@ if (!record.levels) record.levels = {};
 /** 本局状态 */
 let G = null;
 let tick = null;
+let autoTimer = null;
 
 const el = {
   viewMenu: $('viewMenu'),
@@ -63,6 +68,8 @@ const el = {
   btnUndo: $('btnUndo'),
   btnRestart: $('btnRestart'),
   btnHint: $('btnHint'),
+  btnAuto: $('btnAuto'),
+  autoLabel: $('autoLabel'),
   btnHelp: $('btnHelp'),
   tipLine: $('tipLine'),
   resultTitle: $('resultTitle'),
@@ -239,6 +246,7 @@ function stopTimer() {
 
 function startLevel(level) {
   stopTimer();
+  stopAuto();
   const n = LEVELS[level - 1];
   G = {
     level,
@@ -289,8 +297,23 @@ function flashPeg(peg) {
   setTimeout(() => nodes.classList.remove('is-flash'), 1600);
 }
 
+/** 走一步合法搬运：点柱子与自动玩共用一条路——记历史、计步、开表、判胜负 */
+function moveDisk(from, to) {
+  const disk = applyMove(G.pos, from, to);
+  G.history.push([from, to, disk]);
+  G.steps++;
+  if (!G.started) {
+    G.started = true;
+    startTimer();
+  }
+  el.steps.textContent = String(G.steps);
+  paint();
+  if (isSolved(G.pos, GOAL)) win();
+}
+
 function tapPeg(peg) {
   if (!G || G.over) return;
+  stopAuto();
 
   if (!G.picked) {
     const top = topDisk(G.pos, peg);
@@ -318,23 +341,14 @@ function tapPeg(peg) {
     return;
   }
 
-  const disk = applyMove(G.pos, from, peg);
-  G.history.push([from, peg, disk]);
-  G.steps++;
   G.picked = 0;
-  if (!G.started) {
-    G.started = true;
-    startTimer();
-  }
-  el.steps.textContent = String(G.steps);
   el.tipLine.textContent = TIP_DEFAULT;
-  paint();
-
-  if (isSolved(G.pos, GOAL)) win();
+  moveDisk(from, peg);
 }
 
 function undo() {
   if (!G || G.over) return;
+  stopAuto();
   const last = G.history.pop();
   if (!last) {
     toastLazy('还没有可以撤销的步');
@@ -351,7 +365,8 @@ function undo() {
 
 function hint() {
   if (!G || G.over) return;
-  if (record.coins < HINT_COST) {
+  stopAuto();
+  if (!HINT_FREE && record.coins < HINT_COST) {
     toastLazy(`金币不够，提示要 ${HINT_COST} 枚`, true);
     return;
   }
@@ -360,9 +375,11 @@ function hint() {
     toastLazy('已经全部归位了');
     return;
   }
-  record.coins -= HINT_COST;
-  saveRecord();
-  updateCoins();
+  if (!HINT_FREE) {
+    record.coins -= HINT_COST;
+    saveRecord();
+    updateCoins();
+  }
 
   const [from, to, disk] = mv;
   G.picked = 0;
@@ -372,12 +389,55 @@ function hint() {
   el.tipLine.textContent = `提示：把 ${disk} 号盘从${PEG_NAMES[from]}柱搬到${PEG_NAMES[to]}柱`;
 }
 
+/* ---------- 自动玩 ---------- */
+
+/* 从当前局面按最优路线一路搬到底，每 AUTO_DELAY 毫秒一步，肉眼能看清怎么走。
+   任何手动动作（点柱子、撤销、提示、重开、返回）都会先把它停掉。 */
+function autoTick() {
+  if (!G || G.over) return stopAuto();
+  const mv = nextMove(G.pos, GOAL);
+  if (!mv) return stopAuto();
+  G.picked = 0;
+  moveDisk(mv[0], mv[1]);
+  if (G.over) stopAuto();
+}
+
+function stopAuto() {
+  if (autoTimer) clearInterval(autoTimer);
+  autoTimer = null;
+  el.btnAuto.classList.remove('is-on');
+  el.btnAuto.setAttribute('aria-pressed', 'false');
+  el.autoLabel.textContent = '自动玩';
+}
+
+function startAuto() {
+  if (!G || G.over) return;
+  G.picked = 0;
+  el.tipLine.textContent = '自动玩中：按最优路线一步一步搬，想接手就点「暂停」';
+  paint();
+  el.btnAuto.classList.add('is-on');
+  el.btnAuto.setAttribute('aria-pressed', 'true');
+  el.autoLabel.textContent = '暂停';
+  autoTimer = setInterval(autoTick, AUTO_DELAY);
+  autoTick();
+}
+
+function toggleAuto() {
+  if (autoTimer) {
+    stopAuto();
+    if (G && !G.over) el.tipLine.textContent = '已暂停，接着自己搬';
+    return;
+  }
+  startAuto();
+}
+
 /* ---------- 过关 ---------- */
 
 function win() {
   if (!G || G.over) return;
   G.over = true;
   stopTimer();
+  stopAuto();
   G.picked = 0;
   paint();
 
@@ -448,6 +508,7 @@ el.levelGrid.addEventListener('click', (e) => {
 
 el.btnBack.addEventListener('click', () => {
   stopTimer();
+  stopAuto();
   if (G) G.over = true;
   renderMenu();
   openView('menu');
@@ -458,6 +519,7 @@ el.btnRestart.addEventListener('click', () => {
   if (G) startLevel(G.level);
 });
 el.btnHint.addEventListener('click', hint);
+el.btnAuto.addEventListener('click', toggleAuto);
 el.btnHelp.addEventListener('click', () => openModal('modalHelp'));
 el.btnHelpTop.addEventListener('click', () => openModal('modalHelp'));
 
@@ -513,8 +575,12 @@ window.addEventListener('resize', () => {
 
 /* ---------- 初始化 ---------- */
 
-$('helpHintCost').textContent = String(HINT_COST);
+/* 提示免费时藏掉顶栏价签，说明文案跟着改口径；HINT_FREE 改回 false，两处一起恢复收费 */
 $('hintCost').textContent = String(HINT_COST);
+$('hintCost').hidden = HINT_FREE;
+if (!HINT_FREE) {
+  $('helpHintNote').textContent = `「提示」花 ${HINT_COST} 枚，会说出当前局面下的最优下一步。`;
+}
 
 renderMenu();
 updateCoins();
