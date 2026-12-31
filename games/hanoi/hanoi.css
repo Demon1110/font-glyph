@@ -248,6 +248,8 @@
   font-size: 13px;
   color: var(--text-dim);
   font-variant-numeric: tabular-nums;
+  /* 步数上千（第 8 关 1023 步）时这一行也不许折行，否则又会让版面跳一下 */
+  white-space: nowrap;
 }
 
 .hn-meta b { color: var(--text); font-weight: 650; }
@@ -479,13 +481,21 @@
   font-weight: 600;
 }
 
+/* 提示行固定占两行高：拿起盘时文案会从长句缩成短句，
+   不锁高度的话整块内容会跟着上下跳 20px（手机上点一下就抖一下）。 */
 .hn-tip {
-  min-height: 20px;
+  height: 3.2em;
+  max-height: 3.2em;
   margin-top: 12px;
   font-size: 12.5px;
   line-height: 1.6;
   color: var(--text-mute);
   text-align: center;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 
 /* ---------- 弹窗 ---------- */

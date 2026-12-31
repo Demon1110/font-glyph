@@ -459,7 +459,7 @@ function stopAuto() {
 function startAuto() {
   if (!G || G.over) return;
   G.picked = 0;
-  el.tipLine.textContent = '自动玩中：按最优路线一步一步搬，想接手就点「暂停」';
+  el.tipLine.textContent = '自动玩中：按最优路线走，点「暂停」能接手';
   paint();
   el.btnAuto.classList.add('is-on');
   el.btnAuto.setAttribute('aria-pressed', 'true');
