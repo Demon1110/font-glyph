@@ -184,7 +184,7 @@ function clueFontSize(cell) {
 
 function fitCanvas() {
   const stagePad = 16;
-  const availW = el.stage.clientWidth || 320;
+  const availW = Math.max(120, (el.stage.clientWidth || 320) - stagePad * 2);
   const availH = Math.max(120, (el.stage.clientHeight || 280) - stagePad * 2);
   // 先用估算格宽选定提示字号，再按该字号量提示区宽度，避免大格时数字被压
   const estCell = Math.min(availW / G.cfg.cols, availH / G.cfg.rows);
