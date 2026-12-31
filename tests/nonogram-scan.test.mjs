@@ -18,7 +18,10 @@ import {
   suggestClue,
   fitEquidistant,
   otsu,
-  binarize
+  binarize,
+  darkBinarize,
+  lineSpans,
+  analyzeImage
 } from '../games/nonogram-scan/nonogram-scan-core.js';
 
 let pass = 0;
@@ -268,6 +271,89 @@ const t = otsu(gray);
 ok('Otsu 阈值不高估白底', t < 200, { t });
 const mask = binarize(gray, t);
 ok('二值化后竖线位置为墨', mask[10 * w + 20] === 1 && mask[10 * w + 19] === 0);
+
+/* ---------------- 浅色网格 / App 截图风格 ---------------- */
+
+// 模拟数织 App 截图：极浅灰网格线、几乎无外框、上方顶栏、线索数字是深灰块。
+// 数字用实心块代替（本用例只验证几何与切块，不验字形），顶栏块用来验裁剪。
+function makeAppShot({ cols = 8, rows = 8, step = 25, x0 = 60, y0 = 120 } = {}) {
+  const w = x0 + cols * step + 20;
+  const h = y0 + rows * step + 20;
+  const g = new Uint8Array(w * h).fill(248);
+  const put = (x, y, val) => {
+    if (x >= 0 && y >= 0 && x < w && y < h) g[y * w + x] = val;
+  };
+  const block = (x, y, rw, rh, val) => {
+    for (let j = 0; j < rh; j++) for (let i = 0; i < rw; i++) put(x + i, y + j, val);
+  };
+  // 网格线：只比底色暗 15，Otsu 会直接丢掉，必须靠 darkBinarize 兜住
+  for (let c = 0; c <= cols; c++) block(Math.round(x0 + c * step), y0, 1, rows * step, 233);
+  for (let r = 0; r <= rows; r++) block(x0, Math.round(y0 + r * step), cols * step, 1, 233);
+  // 列线索：第 c 列有 1+(c%3) 个数字，从贴网格侧往上一路排
+  for (let c = 0; c < cols; c++) {
+    const n = 1 + (c % 3);
+    for (let k = 0; k < n; k++) block(x0 + c * step + 8, y0 - 22 - k * 20, 9, 10, 70);
+  }
+  // 行线索：第 r 行有 1+(r%2) 个数字
+  for (let r = 0; r < rows; r++) {
+    const n = 1 + (r % 2);
+    for (let k = 0; k < n; k++) block(x0 - 22 - k * 20, y0 + r * step + 8, 9, 10, 70);
+  }
+  // 顶栏：横跨最左几列，与最近一个数字间隔 38px，应当被列线索裁剪甩掉
+  for (let c = 0; c < 4; c++) block(x0 + c * step + 8, 8, 9, 10, 70);
+  return { gray: g, w, h };
+}
+
+const shot = makeAppShot();
+const shotRes = analyzeImage(shot.gray, shot.w, shot.h);
+ok('App 风格截图能识别出网格', shotRes.ok === true, { reason: shotRes.reason });
+if (shotRes.ok) {
+  eq('App 风格截图 8×8', [shotRes.grid.cols, shotRes.grid.rows], [8, 8]);
+  ok('浅色网格走 dark 判据', shotRes.mode === 'dark', { mode: shotRes.mode });
+  const wantCols = Array.from({ length: 8 }, (_, c) => 1 + (c % 3));
+  const wantRows = Array.from({ length: 8 }, (_, r) => 1 + (r % 2));
+  eq('列线索条数正确', shotRes.colBoxes.map((b) => b.length), wantCols);
+  eq('行线索条数正确', shotRes.rowBoxes.map((b) => b.length), wantRows);
+  ok('顶栏文字被裁掉（最左列不含 y<40 的块）',
+    shotRes.colBoxes[0].every((b) => b.y > 40), { boxes: shotRes.colBoxes[0] });
+}
+
+// 线索带不能让开太多：数字紧贴网格线时仍要能被切到
+const tight = makeAppShot({ y0: 120 });
+for (let c = 0; c < 8; c++) {
+  // 把每列最下面那个数字往下挪，底边贴到网格线上
+  const y = 120 - 12;
+  for (let j = 0; j < 10; j++) for (let i = 0; i < 9; i++) tight.gray[(y + j) * tight.w + 60 + c * 25 + 8 + i] = 70;
+}
+const tightRes = analyzeImage(tight.gray, tight.w, tight.h);
+ok('紧贴网格线的数字仍被计入', tightRes.ok === true && tightRes.colBoxes.every((b, c) => b.length >= 1 + (c % 3)),
+  { ok: tightRes.ok, counts: tightRes.ok ? tightRes.colBoxes.map((b) => b.length) : null });
+
+/* ---------------- darkBinarize / 断线容忍 ---------------- */
+
+const dw = 30;
+const dh = 10;
+const darkGray = new Uint8Array(dw * dh).fill(250);
+for (let y = 0; y < dh; y++) {
+  darkGray[y * dw + 10] = 240; // 只比底色暗 10，超过 delta 判据
+  darkGray[y * dw + 20] = 200;
+}
+const dm = darkBinarize(darkGray, dw, dh);
+ok('darkBinarize 过阈值位置为墨', dm[5 * dw + 20] === 1);
+ok('darkBinarize 保留略暗的线', dm[5 * dw + 10] === 1);
+
+// 一条竖线在中间断 3px：gapMax=3 应视为连续，gapMax=0 应断成两段
+const gw = 20;
+const gh = 20;
+const gm = new Uint8Array(gw * gh);
+for (let y = 0; y < gh; y++) {
+  if (y >= 8 && y < 11) continue;
+  gm[y * gw + 5] = 1;
+}
+const joined = lineSpans(gm, gw, gh, 'v', 3)[5];
+const split = lineSpans(gm, gw, gh, 'v', 0)[5];
+ok('gapMax=3 跨过 3px 断口', joined.len === 20, { len: joined.len });
+ok('gapMax=0 时断口不跨', split.len < 20, { len: split.len });
 
 /* ---------------- 结果 ---------------- */
 

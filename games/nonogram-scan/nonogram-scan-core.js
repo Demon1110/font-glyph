@@ -113,6 +113,35 @@ export function adaptiveBinarize(gray, w, h, win = 9, delta = 6) {
   return out;
 }
 
+/**
+ * 按「比底色暗」判墨：阈值取灰度中位数减 delta。
+ *
+ * 数织 App 的网格线常是 #eee 级浅灰，Otsu 会把它们丢成背景。用全局背景做参照而不是
+ * 邻域均值，好处是判据只看单个像素，线条在交叉点不会因为邻域变暗而断开——
+ * 这正是局部自适应阈值在这种密集网格上的死穴。
+ */
+export function darkBinarize(gray, w, h, delta = 8) {
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
+
+  // 背景 = 灰度中位数：数织图上绝大部分像素是底色
+  let acc = 0;
+  let bg = 255;
+  const half = gray.length * 0.5;
+  for (let v = 255; v >= 0; v--) {
+    acc += hist[v];
+    if (acc >= half) {
+      bg = v;
+      break;
+    }
+  }
+
+  const t = Math.min(250, bg - delta);
+  const out = new Uint8Array(gray.length);
+  for (let i = 0; i < gray.length; i++) out[i] = gray[i] <= t ? 1 : 0;
+  return out;
+}
+
 /** 行/列墨量投影 */
 export function projections(mask, w, h) {
   const col = new Uint32Array(w);
@@ -160,8 +189,11 @@ export function findStrongRuns(proj, size, minRatio = 0.5) {
 /**
  * 每条候选线的最长连续墨段。网格线贯穿整个棋盘，线索区外框只贯穿线索区，
  * 两者的墨量可能都很大，但「长度」不同——这是把外框剔除出去最可靠的依据。
+ *
+ * gapMax 允许跨过少量断口：淡色网格线在交叉点、抗锯齿处常断一两个像素，
+ * 直接算「严格连续」会把一条贯穿线切成一堆几百像素的碎片。
  */
-export function lineSpans(mask, w, h, axis) {
+export function lineSpans(mask, w, h, axis, gapMax = 3) {
   const n = axis === 'v' ? w : h;
   const m = axis === 'v' ? h : w;
   const out = new Array(n);
@@ -170,20 +202,27 @@ export function lineSpans(mask, w, h, axis) {
     let bestStart = -1;
     let run = 0;
     let start = -1;
+    let gap = 0;
     for (let j = 0; j < m; j++) {
       const on = axis === 'v' ? mask[j * w + i] : mask[i * w + j];
       if (on) {
-        if (!run) start = j;
-        run++;
+        if (start < 0) start = j;
+        run += gap + 1;
+        gap = 0;
         if (run > bestLen) {
           bestLen = run;
           bestStart = start;
         }
-      } else {
-        run = 0;
+      } else if (start >= 0) {
+        gap++;
+        if (gap > gapMax) {
+          run = 0;
+          start = -1;
+          gap = 0;
+        }
       }
     }
-    out[i] = { len: bestLen, start: bestStart, end: bestStart + bestLen - 1 };
+    out[i] = { len: bestLen, start: bestStart, end: bestStart < 0 ? -1 : bestStart + bestLen - 1 };
   }
   return out;
 }
@@ -299,31 +338,49 @@ export function fitEquidistant(centers, opts = {}) {
  */
 export function analyzeImage(gray, w, h) {
   const threshold = otsu(gray);
+
+  // 网格必须占图面足够大的比例，否则多半是把文字笔画误当成了线
+  // （App 截图里字体粗、笔画密，Otsu 下很容易凑出几条等距假线）。
+  const good = (det) => {
+    if (!det.ok) return false;
+    const area = (det.x1 - det.x0) * (det.y1 - det.y0);
+    return area / (w * h) >= 0.12;
+  };
+
   let mask = binarize(gray, threshold);
   let det = detectGrid(mask, w, h);
-  let adaptive = false;
-  let adaptiveReason = null;
+  let mode = 'otsu';
 
-  // 网格线是极浅的灰时，全局 Otsu 会把它们当背景，整条链路直接找不到线。
-  // 这时换局部自适应阈值重找一遍。
-  if (!det.ok) {
-    const amask = adaptiveBinarize(gray, w, h);
-    const adet = detectGrid(amask, w, h);
-    if (adet.ok) {
-      det = adet;
-      mask = amask;
-      adaptive = true;
-    } else {
-      adaptiveReason = adet.reason;
+  // 浅灰网格线会被全局阈值丢成背景：依次换「比底色暗」和「比邻域暗」两种判据再找
+  if (!good(det)) {
+    const attempts = [
+      ['dark', darkBinarize(gray, w, h)],
+      ['adaptive', adaptiveBinarize(gray, w, h)]
+    ];
+    let lastReason = det.ok ? '网格区域太小，像是把文字当成了线' : det.reason;
+    let found = false;
+    for (const [name, mk] of attempts) {
+      const d = detectGrid(mk, w, h);
+      if (good(d)) {
+        det = d;
+        mask = mk;
+        mode = name;
+        found = true;
+        break;
+      }
+      lastReason = d.ok ? '网格区域太小，像是把文字当成了线' : d.reason;
     }
+    if (!found) return { ok: false, reason: lastReason };
   }
-  if (!det.ok) return { ok: false, reason: adaptiveReason || det.reason };
 
   const { x0, y0, stepX, stepY, x1, y1, cols, rows, lineWidth } = det;
 
-  // 行线索区：左上（y0..y1 区间内），列线索区：上方（x0..x1 区间内）
-  const rowsBox = { x: 0, y: Math.max(0, Math.round(y0)), w: Math.max(1, Math.round(x0)), h: Math.round(y1 - y0) };
-  const colsBox = { x: Math.round(x0), y: 0, w: Math.round(x1 - x0), h: Math.max(1, Math.round(y0)) };
+  // 行线索区：左上（y0..y1 区间内），列线索区：上方（x0..x1 区间内）。
+  // 线索带的贴网格侧要让开网格线本身：数字常常紧贴边框，band 多含一行线就会
+  // 让「数字 + 那条线」粘成贯穿整带的墨块，被当成外框整块剔掉。
+  const gutter = Math.max(1, Math.round(lineWidth) + 1);
+  const rowsBox = { x: 0, y: Math.max(0, Math.round(y0)), w: Math.max(1, Math.round(x0) - gutter), h: Math.round(y1 - y0) };
+  const colsBox = { x: Math.round(x0), y: 0, w: Math.round(x1 - x0), h: Math.max(1, Math.round(y0) - gutter) };
 
   const rowBoxes = [];
   for (let r = 0; r < rows; r++) {
@@ -339,18 +396,36 @@ export function analyzeImage(gray, w, h) {
     colBoxes.push(segmentDigits(mask, w, h, colsBox, { x0: left, x1: right, y0: 0, y1: colsBox.h }, 'y'));
   }
 
+  // 列线索底部对齐、行线索右对齐，所以从贴网格的一侧往里收，遇到大间距就停。
+  // 这样能自动甩掉 App 顶栏、金币、计时、工具栏里的文字，不用去猜界面结构。
+  const trimTail = (groups, gapLimit) =>
+    groups.map((boxes) => {
+      if (boxes.length <= 1) return boxes;
+      const keep = [];
+      let i = boxes.length - 1;
+      keep.unshift(boxes[i]);
+      while (i > 0 && boxes[i].gapBefore <= gapLimit) {
+        i--;
+        keep.unshift(boxes[i]);
+      }
+      return keep;
+    });
+
+  const trimmedRows = trimTail(rowBoxes, stepX * 1.2);
+  const trimmedCols = trimTail(colBoxes, stepY * 1.2);
+
   return {
     ok: true,
     threshold,
-    adaptive,
+    mode,
     mask,
     width: w,
     height: h,
     grid: { x0, y0, stepX, stepY, cols, rows, x1, y1 },
     vLines: det.vLines,
     hLines: det.hLines,
-    rowBoxes,
-    colBoxes,
+    rowBoxes: trimmedRows,
+    colBoxes: trimmedCols,
     lineWidth
   };
 }
@@ -367,23 +442,34 @@ function detectGrid(mask, w, h) {
     return { ok: false, reason: '找不到网格线，可能是图片太暗、线条太细，或者格子少于 2×2' };
   }
 
-  // 剔除「只贯穿线索区」的外框线：网格线的连续墨段应当和最长的那批一样长
+  // 排除过宽的「墨块」：App 里当前行/列的高亮带、卡片边框会整片判墨，
+  // 它们比网格线宽一个量级，混进来会把等距拟合带偏。
+  const widthLimit = Math.max(8, Math.round(Math.min(w, h) * 0.03));
+  vRuns = vRuns.filter((r) => r.width <= widthLimit);
+  hRuns = hRuns.filter((r) => r.width <= widthLimit);
+  if (vRuns.length < 3 || hRuns.length < 3) {
+    return { ok: false, reason: '网格线被大片墨块盖住了，截一张只含棋盘的图试试' };
+  }
+
+  // 剔除「跨度不合群」的线：网格线的连续墨段长度彼此接近，而线索区外框只贯穿线索区、
+  // App 的卡片边框又往往比棋盘还长。基准取中位数而不是最大值——否则一条更长的界面线
+  // 会把所有真正的网格线判成"太短"而整批删掉。
   const vSpans = lineSpans(mask, w, h, 'v');
   const hSpans = lineSpans(mask, w, h, 'h');
-  const keepFullSpans = (runs, spans, limit) => {
-    let longest = 0;
-    for (const r of runs) {
-      const s = spans[Math.min(spans.length - 1, Math.max(0, Math.round(r.center)))];
-      if (s.len > longest) longest = s.len;
-    }
-    if (longest < limit) return runs;
+  const keepConsistentSpans = (runs, spans) => {
+    if (!runs.length) return runs;
+    const lens = runs
+      .map((r) => spans[Math.min(spans.length - 1, Math.max(0, Math.round(r.center)))].len)
+      .sort((a, b) => a - b);
+    const med = lens[lens.length >> 1];
+    if (med < 12) return runs;
     return runs.filter((r) => {
-      const s = spans[Math.min(spans.length - 1, Math.max(0, Math.round(r.center)))];
-      return s.len >= longest * 0.85;
+      const len = spans[Math.min(spans.length - 1, Math.max(0, Math.round(r.center)))].len;
+      return len >= med * 0.85 && len <= med * 1.15;
     });
   };
-  vRuns = keepFullSpans(vRuns, vSpans, 12);
-  hRuns = keepFullSpans(hRuns, hSpans, 12);
+  vRuns = keepConsistentSpans(vRuns, vSpans);
+  hRuns = keepConsistentSpans(hRuns, hSpans);
   if (vRuns.length < 3 || hRuns.length < 3) {
     return { ok: false, reason: '网格线太短或图里有干扰，换一张只截棋盘的图试试' };
   }
@@ -482,9 +568,11 @@ function segmentDigits(mask, w, h, area, band, axis) {
   }
   if (boxes.length < 2) return boxes;
 
-  // 字高取块高的中位数，用来定「间距阈值」与「粘连阈值」
-  const heights = boxes.map((b) => (axis === 'x' ? b.h : b.w)).sort((a, b) => a - b);
-  const glyphSize = heights[Math.floor(heights.length / 2)];
+  // 主轴尺寸的中位数 = 一个数字沿排列方向有多长，用来定「粘连阈值」。
+  // 注意必须取主轴（行线索取宽、列线索取高），取横向宽度会让高瘦的「1」「3」
+  // 因为「高 16 > 宽 10 × 1.55」被误判成两个粘连数字劈开。
+  const lens = boxes.map((b) => (axis === 'x' ? b.w : b.h)).sort((a, b) => a - b);
+  const glyphSize = lens[Math.floor(lens.length / 2)];
 
   // 连通数字拆分：宽度明显超过 1.55 倍字高，说明两个数字贴在一起
   const split = [];
@@ -522,7 +610,7 @@ function splitByThinnest(mask, w, h, box, axis, glyphSize) {
     }
   }
   const lo = Math.floor(glyphSize * 0.55);
-  const hi = Math.floor(box.w * 0.95) - 1;
+  const hi = Math.floor(n * 0.95) - 1;
   let cut = -1;
   let minInk = Infinity;
   for (let i = Math.max(1, lo); i <= Math.min(n - 2, hi); i++) {
