@@ -80,8 +80,9 @@ const dpr = Math.min(2, window.devicePixelRatio || 1);
 const MIN_CELL = 5;
 const MAX_CELL = 120;
 
-/* 唯一解证明：格数超过上限的棋盘求解代价过高，不再跑求解器，退回随机出题 */
-const PROVE_MAX_CELLS = 100;
+/* 唯一解证明：格数超过上限的棋盘求解代价过高，不再跑求解器，退回随机出题。
+   探针实测 ≤12×12 出题平均个位数毫秒、最坏十几毫秒；15×15 重试最坏可达秒级，故排除。 */
+const PROVE_MAX_CELLS = 144;
 const SOLVER_DEADLINE_MS = 400;
 const GEN_ATTEMPTS = 24;
 
