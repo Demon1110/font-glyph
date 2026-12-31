@@ -73,6 +73,46 @@ export function binarize(gray, threshold) {
   return out;
 }
 
+/**
+ * 局部自适应二值化：像素比「邻域均值 - delta」暗就算墨。
+ *
+ * 数织 App / 网页版的网格线常常是 #eee 这种极浅的灰，全局 Otsu 只会把深色数字
+ * 判成墨、把网格线丢成背景，于是整条检测链路找不到贯穿棋盘的线。局部阈值只看
+ * 邻域，细线的微弱灰度差也能捞出来，同时大片纯色区域（包括浅色高亮带）不受影响。
+ */
+export function adaptiveBinarize(gray, w, h, win = 9, delta = 6) {
+  const half = win >> 1;
+  const W1 = w + 1;
+  // 积分图：sum[(y)*(w+1) + x] 是左上角 (0,0)-(x-1,y-1) 的灰度和
+  const sum = new Float64Array(W1 * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let rowSum = 0;
+    const base = (y + 1) * W1;
+    const prev = y * W1;
+    for (let x = 0; x < w; x++) {
+      rowSum += gray[y * w + x];
+      sum[base + x + 1] = sum[prev + x + 1] + rowSum;
+    }
+  }
+
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const y0 = y - half < 0 ? 0 : y - half;
+    const y1 = y + half + 1 > h ? h : y + half + 1;
+    const areaY = y1 - y0;
+    for (let x = 0; x < w; x++) {
+      const x0 = x - half < 0 ? 0 : x - half;
+      const x1 = x + half + 1 > w ? w : x + half + 1;
+      const area = areaY * (x1 - x0);
+      const s =
+        sum[y1 * W1 + x1] - sum[y0 * W1 + x1] - sum[y1 * W1 + x0] + sum[y0 * W1 + x0];
+      const mean = s / area;
+      out[y * w + x] = gray[y * w + x] < mean - delta ? 1 : 0;
+    }
+  }
+  return out;
+}
+
 /** 行/列墨量投影 */
 export function projections(mask, w, h) {
   const col = new Uint32Array(w);
@@ -259,7 +299,66 @@ export function fitEquidistant(centers, opts = {}) {
  */
 export function analyzeImage(gray, w, h) {
   const threshold = otsu(gray);
-  const mask = binarize(gray, threshold);
+  let mask = binarize(gray, threshold);
+  let det = detectGrid(mask, w, h);
+  let adaptive = false;
+  let adaptiveReason = null;
+
+  // 网格线是极浅的灰时，全局 Otsu 会把它们当背景，整条链路直接找不到线。
+  // 这时换局部自适应阈值重找一遍。
+  if (!det.ok) {
+    const amask = adaptiveBinarize(gray, w, h);
+    const adet = detectGrid(amask, w, h);
+    if (adet.ok) {
+      det = adet;
+      mask = amask;
+      adaptive = true;
+    } else {
+      adaptiveReason = adet.reason;
+    }
+  }
+  if (!det.ok) return { ok: false, reason: adaptiveReason || det.reason };
+
+  const { x0, y0, stepX, stepY, x1, y1, cols, rows, lineWidth } = det;
+
+  // 行线索区：左上（y0..y1 区间内），列线索区：上方（x0..x1 区间内）
+  const rowsBox = { x: 0, y: Math.max(0, Math.round(y0)), w: Math.max(1, Math.round(x0)), h: Math.round(y1 - y0) };
+  const colsBox = { x: Math.round(x0), y: 0, w: Math.round(x1 - x0), h: Math.max(1, Math.round(y0)) };
+
+  const rowBoxes = [];
+  for (let r = 0; r < rows; r++) {
+    const top = y0 + r * stepY + lineWidth;
+    const bottom = y0 + (r + 1) * stepY - lineWidth;
+    rowBoxes.push(segmentDigits(mask, w, h, rowsBox, { x0: 0, x1: rowsBox.w, y0: top, y1: bottom }, 'x'));
+  }
+
+  const colBoxes = [];
+  for (let c = 0; c < cols; c++) {
+    const left = x0 + c * stepX + lineWidth;
+    const right = x0 + (c + 1) * stepX - lineWidth;
+    colBoxes.push(segmentDigits(mask, w, h, colsBox, { x0: left, x1: right, y0: 0, y1: colsBox.h }, 'y'));
+  }
+
+  return {
+    ok: true,
+    threshold,
+    adaptive,
+    mask,
+    width: w,
+    height: h,
+    grid: { x0, y0, stepX, stepY, cols, rows, x1, y1 },
+    vLines: det.vLines,
+    hLines: det.hLines,
+    rowBoxes,
+    colBoxes,
+    lineWidth
+  };
+}
+
+/**
+ * 在一张二值图上找等距网格线。成功返回网格几何与拟合残差，失败返回原因。
+ */
+function detectGrid(mask, w, h) {
   const { col, row } = projections(mask, w, h);
 
   let vRuns = findStrongRuns(col, w, 0.5);
@@ -301,46 +400,24 @@ export function analyzeImage(gray, w, h) {
     return { ok: false, reason: `识别到 ${cols}×${rows} 格，超出 2~60 的支持范围` };
   }
 
-  const x0 = vFit.start;
-  const y0 = hFit.start;
   const stepX = vFit.step;
   const stepY = hFit.step;
-  const x1 = vFit.start + vFit.step * cols;
-  const y1 = hFit.start + hFit.step * rows;
-
   const lineWidth = Math.round(
     (vRuns.concat(hRuns).reduce((a, r) => a + r.width, 0) / (vRuns.length + hRuns.length)) || 1
   );
 
-  // 行线索区：左上（y0..y1 区间内），列线索区：上方（x0..x1 区间内）
-  const rowsBox = { x: 0, y: Math.max(0, Math.round(y0)), w: Math.max(1, Math.round(x0)), h: Math.round(y1 - y0) };
-  const colsBox = { x: Math.round(x0), y: 0, w: Math.round(x1 - x0), h: Math.max(1, Math.round(y0)) };
-
-  const rowBoxes = [];
-  for (let r = 0; r < rows; r++) {
-    const top = y0 + r * stepY + lineWidth;
-    const bottom = y0 + (r + 1) * stepY - lineWidth;
-    rowBoxes.push(segmentDigits(mask, w, h, rowsBox, { x0: 0, x1: rowsBox.w, y0: top, y1: bottom }, 'x'));
-  }
-
-  const colBoxes = [];
-  for (let c = 0; c < cols; c++) {
-    const left = x0 + c * stepX + lineWidth;
-    const right = x0 + (c + 1) * stepX - lineWidth;
-    colBoxes.push(segmentDigits(mask, w, h, colsBox, { x0: left, x1: right, y0: 0, y1: colsBox.h }, 'y'));
-  }
-
   return {
     ok: true,
-    threshold,
-    mask,
-    width: w,
-    height: h,
-    grid: { x0, y0, stepX, stepY, cols, rows, x1, y1 },
+    x0: vFit.start,
+    y0: hFit.start,
+    stepX,
+    stepY,
+    x1: vFit.start + stepX * cols,
+    y1: hFit.start + stepY * rows,
+    cols,
+    rows,
     vLines: vFit.lines,
     hLines: hFit.lines,
-    rowBoxes,
-    colBoxes,
     lineWidth
   };
 }
