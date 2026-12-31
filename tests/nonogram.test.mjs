@@ -4,6 +4,7 @@ import {
   buildPuzzle,
   rowSolved,
   colSolved,
+  autoCrossSolved,
   isSolved,
   fmtTime
 } from '../games/nonogram/nonogram-core.js';
@@ -81,6 +82,26 @@ eq('首尾分段', computeClues([1, 0, 1, 1, 0, 1]), [1, 2, 1]);
   ok('行判定：次行未完成', !rowSolved(sol, p2, cols, 1));
   ok('列判定：首列未完成', !colSolved(sol, p2, cols, rows, 0));
   ok('列判定：次列已完成', colSolved(sol, p2, cols, rows, 1));
+}
+
+/* 4b. 已完成行 / 列自动打叉 */
+{
+  const sol = Uint8Array.from([1, 0, 1, 0, 1, 0]); // 2 行 3 列
+  const player = Uint8Array.from([1, 0, 1, 0, 0, 0]);
+  const changed = autoCrossSolved(sol, player, 3, 2);
+  ok('自动打叉有改动', changed);
+  eq('完成行列剩余空格自动打叉', Array.from(player), [1, 2, 1, 2, 0, 2]);
+
+  // 问号被替换成叉号，已有标记不被覆盖
+  const p2 = Uint8Array.from([1, 3, 1, 0, 0, 0]);
+  autoCrossSolved(sol, p2, 3, 2);
+  eq('问号转叉号', Array.from(p2), [1, 2, 1, 2, 0, 2]);
+
+  // 全盘未完成时不改动
+  const p3 = Uint8Array.from([0, 0, 0, 0, 0, 0]);
+  const ch3 = autoCrossSolved(sol, p3, 3, 2);
+  ok('全空时不改动', !ch3);
+  eq('全空保持原样', Array.from(p3), [0, 0, 0, 0, 0, 0]);
 }
 
 /* 5. 时间格式化 */

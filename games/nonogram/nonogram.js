@@ -15,6 +15,7 @@ import {
   buildPuzzle,
   rowSolved,
   colSolved,
+  autoCrossSolved,
   isSolved,
   fmtTime
 } from './nonogram-core.js';
@@ -353,6 +354,13 @@ function updateMistakeLabel() {
   el.mistake.textContent = `${G.mistakes}/${G.cfg.maxMistakes}`;
 }
 
+function commitChange() {
+  // 已完成的行 / 列自动把剩余空格打成叉号，再重绘并判定过关
+  autoCrossSolved(G.solution, G.player, G.cfg.cols, G.cfg.rows);
+  draw();
+  checkWin();
+}
+
 function applyCell(x, y, button) {
   if (!G || G.over) return;
   if (!G.started) {
@@ -366,8 +374,7 @@ function applyCell(x, y, button) {
   if (activeTool === 'eraser') {
     if (cur !== 0) {
       G.player[i] = 0;
-      draw();
-      checkWin();
+      commitChange();
     }
     return;
   }
@@ -375,8 +382,7 @@ function applyCell(x, y, button) {
   const next = { fill: 1, cross: 2, question: 3 }[activeTool];
   if (cur === next) {
     G.player[i] = 0;
-    draw();
-    checkWin();
+    commitChange();
     return;
   }
 
@@ -403,8 +409,7 @@ function applyCell(x, y, button) {
   } else {
     G.player[i] = next;
   }
-  draw();
-  checkWin();
+  commitChange();
 }
 
 function checkWin() {

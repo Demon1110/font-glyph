@@ -65,6 +65,29 @@ export function colSolved(solution, player, cols, rows, x) {
   return true;
 }
 
+/**
+ * 已完成的行 / 列：把答案为 0、尚未标记的格子自动打成叉号（2）。
+ * 填色（1）与已有叉号（2）不动；问号（3）会被替换成叉号。直接改 player，返回是否有改动。
+ */
+export function autoCrossSolved(solution, player, cols, rows) {
+  let changed = false;
+  const mark = (i) => {
+    if (solution[i] === 0 && player[i] !== 1 && player[i] !== 2) {
+      player[i] = 2;
+      changed = true;
+    }
+  };
+  for (let y = 0; y < rows; y++) {
+    if (!rowSolved(solution, player, cols, y)) continue;
+    for (let x = 0; x < cols; x++) mark(y * cols + x);
+  }
+  for (let x = 0; x < cols; x++) {
+    if (!colSolved(solution, player, cols, rows, x)) continue;
+    for (let y = 0; y < rows; y++) mark(y * cols + x);
+  }
+  return changed;
+}
+
 /** 全盘是否过关：填色集合与答案完全一致 */
 export function isSolved(solution, player) {
   for (let i = 0; i < solution.length; i++) {
