@@ -29,8 +29,8 @@ const DIFFS = [
   { key: 'zhong',    label: '中等', n: 10, density: 0.48, mistakes: 3 },
   { key: 'kun',      label: '困难', n: 15, density: 0.45, mistakes: 5 },
   { key: 'zhuanjia', label: '专家', n: 20, density: 0.42, mistakes: 5 },
-  { key: 'dashi',    label: '大师', n: 30, density: 0.40, mistakes: 5 },
-  { key: 'wangzhe',  label: '王者', n: 40, density: 0.38, mistakes: 5 }
+  { key: 'dashi',    label: '大师', n: 30, density: 0.40, mistakes: 5, builtin: true },
+  { key: 'wangzhe',  label: '王者', n: 40, density: 0.38, mistakes: 5, builtin: true }
 ];
 
 const STORE_KEY = 'fontglyph-nonogram:v1';
@@ -92,6 +92,33 @@ function makeSolver(rows, cols) {
     solvePuzzle(rowClues, colClues, { maxSolutions: 2, deadlineMs: SOLVER_DEADLINE_MS });
 }
 
+/* 大棋盘内置关卡库：首次进入对应难度时 fetch 一次并缓存；取题失败再回退随机出题。 */
+const BANKS = {
+  dashi: { url: './puzzles/dashi-30.json', data: undefined },
+  wangzhe: { url: './puzzles/wangzhe-40.json', data: undefined }
+};
+
+async function ensureBank(key) {
+  const b = BANKS[key];
+  if (!b) return null;
+  if (b.data !== undefined) return b.data;
+  try {
+    const res = await fetch(b.url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    b.data = await res.json();
+  } catch (err) {
+    b.data = null;
+  }
+  return b.data;
+}
+
+/** 扁平 0/1 字符串 → Uint8Array 答案 */
+function decodeSolution(str, rows, cols) {
+  const sol = new Uint8Array(rows * cols);
+  for (let i = 0; i < sol.length; i++) sol[i] = str[i] === '1' ? 1 : 0;
+  return sol;
+}
+
 /* ---------- 本局状态 ---------- */
 
 let G = null;
@@ -126,16 +153,24 @@ function diffConfig(d) {
     rows: d.n,
     cols: d.n,
     density: d.density,
-    maxMistakes: d.mistakes
+    maxMistakes: d.mistakes,
+    builtin: !!d.builtin
   };
 }
 
-function startGame(cfg) {
+async function startGame(cfg) {
   stopTimer();
-  const solution = generatePuzzle(cfg.rows, cfg.cols, cfg.density, {
-    solver: makeSolver(cfg.rows, cfg.cols),
-    maxAttempts: GEN_ATTEMPTS
-  });
+  let solution;
+  const bank = cfg.builtin ? await ensureBank(cfg.diffKey) : null;
+  if (bank && Array.isArray(bank.puzzles) && bank.puzzles.length) {
+    const idx = (((cfg.level - 1) % bank.puzzles.length) + bank.puzzles.length) % bank.puzzles.length;
+    solution = decodeSolution(bank.puzzles[idx].solution, cfg.rows, cfg.cols);
+  } else {
+    solution = generatePuzzle(cfg.rows, cfg.cols, cfg.density, {
+      solver: makeSolver(cfg.rows, cfg.cols),
+      maxAttempts: GEN_ATTEMPTS
+    });
+  }
   const { rowClues, colClues } = cluesOf(solution, cfg.rows, cfg.cols);
   G = {
     cfg,

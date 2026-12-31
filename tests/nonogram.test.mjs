@@ -1,4 +1,7 @@
 // games/nonogram/nonogram-core.js 的 node 断言测试：出题、提示、完成判定、时间格式化。跑法：node tests/nonogram.test.mjs
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   computeClues,
   buildPuzzle,
@@ -132,6 +135,33 @@ eq('首尾分段', computeClues([1, 0, 1, 1, 0, 1]), [1, 2, 1]);
   const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const fixed = generatePuzzle(5, 5, 0.5, { rnd });
   ok('注入 rnd 可复现长度', fixed.length === 25);
+}
+
+/* 4d. 内置大棋盘关卡库校验 */
+{
+  const bankDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'games', 'nonogram', 'puzzles');
+  const banks = [
+    ['dashi-30.json', 30, 30],
+    ['wangzhe-40.json', 40, 40]
+  ];
+  for (const [file, rows, cols] of banks) {
+    const bank = JSON.parse(readFileSync(join(bankDir, file), 'utf8'));
+    eq(`${file} 关卡数为 100`, bank.puzzles.length, 100);
+    let badLen = 0;
+    let badRatio = 0;
+    let badClue = 0;
+    for (const p of bank.puzzles) {
+      if (typeof p.solution !== 'string' || p.solution.length !== rows * cols) badLen++;
+      const sol = Uint8Array.from([...p.solution].map((c) => (c === '1' ? 1 : 0)));
+      const ratio = sol.reduce((a, b) => a + b, 0) / sol.length;
+      if (ratio < 0.18 || ratio > 0.62) badRatio++;
+      const { rowClues, colClues } = cluesOf(sol, rows, cols);
+      if (rowClues.length !== rows || colClues.length !== cols) badClue++;
+    }
+    ok(`${file} 答案长度全部正确`, badLen === 0, { badLen });
+    ok(`${file} 墨量均在合理区间`, badRatio === 0, { badRatio });
+    ok(`${file} 行 / 列线索维度一致`, badClue === 0, { badClue });
+  }
 }
 
 /* 5. 时间格式化 */
