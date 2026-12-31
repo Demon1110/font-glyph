@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>数织识别 · 截图变解答</title>
+  <meta name="description" content="把数织（Nonogram）题目的截图丢进来，自动认出网格与行列线索，纯前端求解并画出答案；认错了可以直接改数字，5×5 到 50×50 都行。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f9ba8'/%3E%3Crect x='6' y='6' width='8' height='8' fill='%23fff'/%3E%3Crect x='18' y='18' width='8' height='8' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../../src/css/base.css?v=20261231-1930">
+  <link rel="stylesheet" href="../../src/css/components.css?v=20261231-1930">
+  <link rel="stylesheet" href="./nonogram-scan.css?v=20261231-1930">
+</head>
+<body>
+<div class="app sc-app">
+
+  <!-- 顶栏 -->
+  <header class="sc-topbar">
+    <a class="sc-icon-btn" href="../../games.html" title="返回小游戏">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </a>
+    <h1 class="sc-title">数织识别</h1>
+    <button id="btnHelp" class="sc-icon-btn" type="button" title="怎么用">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.6 2.43c-.8.34-1.1.9-1.1 1.87"/><circle cx="12" cy="16.8" r="0.6" fill="currentColor"/></svg>
+    </button>
+  </header>
+
+  <!-- 1. 图片来源 -->
+  <section class="sc-card">
+    <div class="sc-card-head">
+      <h2>1 · 题目图片</h2>
+      <span class="sc-hint">截图 / 拍照都行，摆正即可</span>
+    </div>
+
+    <div id="dropZone" class="sc-drop" role="button" tabindex="0">
+      <div class="sc-drop-empty" id="dropEmpty">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16.5V19h16v-2.5"/><path d="M12 4v10"/><path d="M8 7.5 12 4l4 3.5"/></svg>
+        <b>点击选图，或把图片拖进来</b>
+        <span>也可以直接 Ctrl+V 粘贴截图</span>
+      </div>
+      <img id="shot" class="sc-shot" alt="待识别的题目" hidden>
+      <canvas id="overlay" class="sc-overlay" hidden></canvas>
+      <input id="fileInput" type="file" accept="image/*" hidden>
+    </div>
+
+    <div class="sc-actions">
+      <button id="btnDemo" class="btn btn-ghost" type="button">载入示例题</button>
+      <button id="btnManual" class="btn btn-ghost" type="button">手动录入</button>
+      <button id="btnClear" class="btn btn-ghost" type="button">清空</button>
+    </div>
+
+    <div class="sc-manual" id="manualBox" hidden>
+      <label class="sc-field">
+        <span>行数</span>
+        <input id="manualRows" type="number" min="2" max="50" value="15">
+      </label>
+      <label class="sc-field">
+        <span>列数</span>
+        <input id="manualCols" type="number" min="2" max="50" value="15">
+      </label>
+      <button id="btnManualBuild" class="btn" type="button">生成空白表</button>
+    </div>
+  </section>
+
+  <!-- 2. 线索确认 -->
+  <section class="sc-card" id="cardClues" hidden>
+    <div class="sc-card-head">
+      <h2>2 · 线索确认</h2>
+      <span class="sc-hint" id="clueHint">识别结果可以直接改</span>
+    </div>
+
+    <div class="sc-legend">
+      <span><i class="sc-dot is-low"></i>识别不确定</span>
+      <span><i class="sc-dot is-bad"></i>线索不合法</span>
+      <span>空格分隔，例如 <code>2 5</code>；整行空填 <code>0</code></span>
+    </div>
+
+    <div class="sc-clue-block">
+      <div class="sc-clue-title">行线索 · 从上到下</div>
+      <div class="sc-clue-grid" id="rowClueGrid"></div>
+    </div>
+    <div class="sc-clue-block">
+      <div class="sc-clue-title">列线索 · 从左到右</div>
+      <div class="sc-clue-grid" id="colClueGrid"></div>
+    </div>
+
+    <div class="sc-solve-bar">
+      <button id="btnSolve" class="btn btn-primary" type="button">求解</button>
+      <button id="btnDiagnose" class="btn btn-ghost" type="button" hidden>定位错线索</button>
+      <span class="sc-status" id="solveStatus"></span>
+    </div>
+    <div class="sc-diag" id="diagBox" hidden></div>
+  </section>
+
+  <!-- 3. 解答 -->
+  <section class="sc-card" id="cardAnswer" hidden>
+    <div class="sc-card-head">
+      <h2>3 · 解答</h2>
+      <span class="sc-hint" id="answerHint"></span>
+    </div>
+    <div class="sc-stage">
+      <canvas id="answer" class="sc-answer"></canvas>
+    </div>
+    <div class="sc-actions">
+      <button id="btnSavePng" class="btn btn-ghost" type="button">下载解答图</button>
+      <button id="btnCopyClues" class="btn btn-ghost" type="button">复制线索文本</button>
+    </div>
+  </section>
+
+  <p class="sc-footnote">识别全部在本机完成，图片不会上传；求解在识别失败时也能用——手改数字即可。</p>
+</div>
+
+<!-- 用法说明 -->
+<div class="modal" id="modalHelp" hidden>
+  <div class="modal-backdrop" data-close="modalHelp"></div>
+  <div class="modal-body">
+    <button class="modal-close" type="button" data-close="modalHelp" aria-label="关闭">×</button>
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">怎么用</div>
+        <div class="modal-sub">数织 / Nonogram / Picross</div>
+      </div>
+    </div>
+    <div class="modal-scroll">
+      <ul class="sc-help-list">
+        <li>把题目的<strong>正面截图</strong>丢进来（手机拍也行，尽量摆正、别带倾斜）。页面先找网格线，定出几行几列，再把行线索、列线索读出来。</li>
+        <li>识别完会画出蓝色网格叠加在原图上，方便你核对是否对上了；线索表里的数字可以直接改，<span class="sc-inline-low">黄色</span>是识别不太确定的。</li>
+        <li>点「求解」：给出唯一解会直接画出来；多解会给出其中一个并标注；无解说明线索有误，点「定位错线索」会列出可疑的行列。</li>
+        <li>线索本身也能全手动填：行线索按从上到下、列线索按从左到右，一行一条，数字之间用空格分开，整行留白就填 <code>0</code>。</li>
+        <li>当前支持 2×2 ~ 50×50，行列可以不等；超过这个规模建议直接手动录入后求解。</li>
+      </ul>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" type="button" data-close="modalHelp">知道了</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="./nonogram-scan.js?v=20261231-1930"></script>
+</body>
+</html>

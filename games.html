@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>小游戏 · 汉诺塔 / 数织 —— 字体工具集</title>
-  <meta name="description" content="字体工具集里的小游戏：汉诺塔 8 关 3~10 盘，星级按最少步数判定；数织七档难度加自定义棋盘。两款都是纯前端页面，进度存在本机浏览器，断网也能玩。">
+  <title>小游戏 · 汉诺塔 / 数织 / 数织识别 —— 字体工具集</title>
+  <meta name="description" content="字体工具集里的小游戏与解题助手：汉诺塔 8 关 3~10 盘，星级按最少步数判定；数织七档难度加自定义棋盘；数织识别把题目截图变成答案，纯前端识别求解。进度都存在本机浏览器，断网也能玩。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234c5cf5'/%3E%3Ctext x='16' y='23.5' font-size='19' text-anchor='middle' fill='%23fff' font-family='PingFang SC,Microsoft YaHei,sans-serif'%3E游%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="./src/css/base.css?v=20261231-1726">
   <link rel="stylesheet" href="./src/css/home.css?v=20261231-1726">
@@ -42,11 +42,12 @@
           <rect x="2.5" y="7.5" width="19" height="10" rx="3.4"/><path d="M7 10.6v4M5 12.6h4"/><circle cx="15.4" cy="11.4" r="1"/><circle cx="17.8" cy="13.8" r="1"/>
         </svg>
         小游戏
-        <span class="nav-count">2</span>
+        <span class="nav-count">3</span>
       </a>
       <div class="nav-sub">
         <a href="#hanoi">汉诺塔</a>
         <a href="#nonogram">数织</a>
+        <a href="#nonogram-scan">数织识别</a>
       </div>
     </nav>
 
@@ -117,7 +118,37 @@
       </div>
     </section>
 
-    <div class="footnote">两款游戏都是纯静态页面，没有后端也没有第三方脚本 · <a href="./index.html">回到字体工具集</a></div>
+    <section class="group" id="helpers">
+      <div class="group-head">
+        <h2>解题助手</h2>
+        <span class="group-desc">不想自己推的时候用</span>
+      </div>
+      <div class="grid">
+
+        <a class="tool" id="nonogram-scan" href="./games/nonogram-scan/nonogram-scan.html" style="--tone:#7c3aed;--tone-bg:#f3ecfe">
+          <div class="tool-top">
+            <span class="tool-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 8V5.6A1.6 1.6 0 0 1 5.6 4H8"/><path d="M16 4h2.4A1.6 1.6 0 0 1 20 5.6V8"/>
+                <path d="M20 16v2.4a1.6 1.6 0 0 1-1.6 1.6H16"/><path d="M8 20H5.6A1.6 1.6 0 0 1 4 18.4V16"/>
+                <rect x="9.2" y="9.2" width="2.6" height="2.6" fill="currentColor" stroke="none"/>
+                <rect x="13.2" y="13.2" width="2.6" height="2.6" fill="currentColor" stroke="none"/>
+              </svg>
+            </span>
+            <span class="tool-name">数织识别</span>
+            <span class="game-new">新</span>
+          </div>
+          <p class="tool-desc"><b>截图求解</b>｜把题目截图丢进来，自动认出网格与行列线索，纯前端求解并把答案画出来；5×5 到 50×50 都认</p>
+          <div class="tool-meta">
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16.5V19h16v-2.5"/><path d="M12 4v10"/><path d="M8 7.5 12 4l4 3.5"/></svg>图片识别</span>
+            <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6l7-3z"/></svg>图片不外传</span>
+          </div>
+        </a>
+
+      </div>
+    </section>
+
+    <div class="footnote">三个页面都是纯静态，没有后端也没有第三方脚本 · <a href="./index.html">回到字体工具集</a></div>
 
   </main>
 </div>

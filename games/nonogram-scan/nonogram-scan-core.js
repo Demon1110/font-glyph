@@ -1,0 +1,942 @@
+/**
+ * nonogram-scan-core.js
+ * 数织（Nonogram）截图识别的纯逻辑层：灰度化、Otsu 二值化、网格线检测、
+ * 线索数字切块与归一化、行列约束求解、错线索定位。
+ *
+ * 全部是纯函数，不碰 DOM。数字的「字体模板匹配」放在页面层做（需要 canvas 渲染字形），
+ * 这里只提供归一化后的墨迹特征与距离度量。
+ *
+ * 单元格状态：BLACK=1 实心 / WHITE=0 空白 / UNKNOWN=2 未定
+ */
+
+export const BLACK = 1;
+export const WHITE = 0;
+export const UNKNOWN = 2;
+
+/* ============================ 1. 图像预处理 ============================ */
+
+/** RGBA 像素 → 灰度（透明区域按白纸合成，避免右上角透明蒙层被当成墨） */
+export function toGray(rgba, w, h) {
+  const n = w * h;
+  const out = new Uint8Array(n);
+  for (let i = 0, p = 0; i < n; i++, p += 4) {
+    let r = rgba[p];
+    let g = rgba[p + 1];
+    let b = rgba[p + 2];
+    const a = rgba[p + 3];
+    if (a < 255) {
+      const k = 255 - a;
+      r = (r * a + 255 * k) / 255;
+      g = (g * a + 255 * k) / 255;
+      b = (b * a + 255 * k) / 255;
+    }
+    // BT.601 定点近似
+    out[i] = (r * 77 + g * 150 + b * 29) >> 8;
+  }
+  return out;
+}
+
+/** Otsu 全局阈值。数织题目基本是白底黑线，双峰很明显，够用且快 */
+export function otsu(gray) {
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < gray.length; i++) hist[gray[i]]++;
+  const total = gray.length;
+  if (!total) return 128;
+  let sum = 0;
+  for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sumB = 0;
+  let wB = 0;
+  let best = 128;
+  let bestVar = -1;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t];
+    if (!wB) continue;
+    const wF = total - wB;
+    if (!wF) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB;
+    const mF = (sum - sumB) / wF;
+    const v = wB * wF * (mB - mF) * (mB - mF);
+    if (v > bestVar) {
+      bestVar = v;
+      best = t;
+    }
+  }
+  return best;
+}
+
+/** 二值化：1 表示墨（暗） */
+export function binarize(gray, threshold) {
+  const t = threshold == null ? otsu(gray) : threshold;
+  const out = new Uint8Array(gray.length);
+  for (let i = 0; i < out.length; i++) out[i] = gray[i] <= t ? 1 : 0;
+  return out;
+}
+
+/** 行/列墨量投影 */
+export function projections(mask, w, h) {
+  const col = new Uint32Array(w);
+  const row = new Uint32Array(h);
+  for (let y = 0; y < h; y++) {
+    const base = y * w;
+    for (let x = 0; x < w; x++) {
+      if (mask[base + x]) {
+        col[x]++;
+        row[y]++;
+      }
+    }
+  }
+  return { col, row };
+}
+
+/* ============================ 2. 网格线检测 ============================ */
+
+/**
+ * 找「贯穿整幅图」的长直线。数织的网格线跨越整个棋盘，而线索数字的笔画只有字高那么长，
+ * 用墨量相对峰值就能把两类分开。
+ * axis='v' 找竖线（沿 x 投影），'h' 找横线。
+ */
+export function findStrongRuns(proj, size, minRatio = 0.5) {
+  let max = 0;
+  for (let i = 0; i < size; i++) if (proj[i] > max) max = proj[i];
+  if (!max) return [];
+  const limit = Math.max(4, max * minRatio);
+  const runs = [];
+  let start = -1;
+  for (let i = 0; i <= size; i++) {
+    const on = i < size && proj[i] >= limit;
+    if (on && start < 0) {
+      start = i;
+    } else if (!on && start >= 0) {
+      let peak = 0;
+      for (let k = start; k < i; k++) if (proj[k] > peak) peak = proj[k];
+      runs.push({ start, end: i - 1, center: (start + i - 1) / 2, width: i - start, ink: peak });
+      start = -1;
+    }
+  }
+  return runs;
+}
+
+/**
+ * 每条候选线的最长连续墨段。网格线贯穿整个棋盘，线索区外框只贯穿线索区，
+ * 两者的墨量可能都很大，但「长度」不同——这是把外框剔除出去最可靠的依据。
+ */
+export function lineSpans(mask, w, h, axis) {
+  const n = axis === 'v' ? w : h;
+  const m = axis === 'v' ? h : w;
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) {
+    let bestLen = 0;
+    let bestStart = -1;
+    let run = 0;
+    let start = -1;
+    for (let j = 0; j < m; j++) {
+      const on = axis === 'v' ? mask[j * w + i] : mask[i * w + j];
+      if (on) {
+        if (!run) start = j;
+        run++;
+        if (run > bestLen) {
+          bestLen = run;
+          bestStart = start;
+        }
+      } else {
+        run = 0;
+      }
+    }
+    out[i] = { len: bestLen, start: bestStart, end: bestStart + bestLen - 1 };
+  }
+  return out;
+}
+
+/**
+ * 把一组线位置拟合成等差数列，容忍中间漏检（按步长插值补回）。
+ *
+ * 这里是识别成败的关键：截图里每 5 格有一条 3px 粗线，如果按"相邻差分"直接推格宽，
+ * 会把粗线当成一格，格宽算成 5 倍。用"run 中心 + 等差最优拟合"就不会踩这个坑。
+ *
+ * 返回 { step, start, count, lines, residual } 或 null。
+ */
+export function fitEquidistant(centers, opts = {}) {
+  const tol = opts.tol || 0.3;
+  const list = Array.from(centers).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (list.length < 2) return null;
+
+  const diffs = [];
+  for (let i = 1; i < list.length; i++) {
+    const d = list[i] - list[i - 1];
+    if (d > 1.5) diffs.push(d);
+  }
+  if (!diffs.length) return null;
+
+  // 候选步长：相邻差本身，以及它的 1/k（应对中间漏掉了线）
+  const cand = new Set();
+  for (const d of diffs) {
+    for (let k = 1; k <= 5; k++) cand.add(+(d / k).toFixed(3));
+  }
+
+  let best = null;
+  const last = list[list.length - 1];
+  for (const step of cand) {
+    if (step < 5) continue; // 25×25 的格宽也不会低于 5px
+    for (const origin of list) {
+      const hits = [];
+      let residual = 0;
+      for (let k = 0; k < 64; k++) {
+        const target = origin + k * step;
+        if (target > last + step * tol) break;
+        let nearest = -1;
+        let nd = Infinity;
+        for (let i = 0; i < list.length; i++) {
+          const dd = Math.abs(list[i] - target);
+          if (dd < nd) {
+            nd = dd;
+            nearest = i;
+          }
+        }
+        if (nearest >= 0 && nd <= step * tol) {
+          if (!hits.includes(nearest)) hits.push(nearest);
+          residual += nd;
+        }
+      }
+      if (hits.length < 2) continue;
+      hits.sort((a, b) => a - b);
+      const first = list[hits[0]];
+      const end = list[hits[hits.length - 1]];
+      const count = Math.round((end - first) / step) + 1;
+      // 解释率：跨这么多格里，实际观测到几条。步长取小了会让 count 虚高、解释率骤降，
+      // 这正是"16 条线配 57 个格"的欠拟合，必须排除。
+      const explain = hits.length / count;
+      if (explain < 0.65) continue;
+      const avgRes = residual / hits.length;
+      if (avgRes > step * 0.2) continue;
+      // 主项是「有效解释量」= 命中数 × 解释率：
+      // 把恰好落在等距延长线上的线索区外框混进来时，hits 会多 1 但 count 会虚增，
+      // explain 下降，乘起来反而变低，于是正解胜出。
+      const score = hits.length * explain * 100 + Math.min(step, 60) * 0.05 - (avgRes / step) * 20;
+      if (!best || score > best.score) {
+        best = { score, step, originIndex: hits[0], lastIndex: hits[hits.length - 1], hits: hits.length };
+      }
+    }
+  }
+  if (!best) return null;
+
+  const start = list[best.originIndex];
+  const end = list[best.lastIndex];
+  const count = Math.round((end - start) / best.step) + 1;
+  if (count < 2) return null;
+  const step = (end - start) / (count - 1);
+  const lines = [];
+  for (let i = 0; i < count; i++) lines.push(start + i * step);
+
+  // 残差复核：每条线附近都得有真实观测，否则说明拟合歪了
+  let miss = 0;
+  let maxRes = 0;
+  for (const line of lines) {
+    let nd = Infinity;
+    for (const c of list) nd = Math.min(nd, Math.abs(c - line));
+    if (nd > step * 0.28) miss++;
+    if (nd > maxRes) maxRes = nd;
+  }
+  if (miss > Math.max(1, Math.floor(count * 0.15))) return null;
+
+  return { step, start, count, lines, maxResidual: maxRes };
+}
+
+/**
+ * 图像分析主入口。
+ * 输入已灰度化的 Uint8Array，返回网格几何 + 每行/每列线索数字的包围盒。
+ * 数字识别（字体模板）由页面层完成。
+ *
+ * 返回：
+ * {
+ *   ok: true,
+ *   threshold, mask, width, height,
+ *   grid: { x0, y0, stepX, stepY, cols, rows, x1, y1 },
+ *   rowBoxes: [[{x,y,w,h}, ...], ...],   // 长度 rows
+ *   colBoxes: [[...], ...],              // 长度 cols
+ *   lineWidth: 外框/网格线平均宽度
+ * }
+ */
+export function analyzeImage(gray, w, h) {
+  const threshold = otsu(gray);
+  const mask = binarize(gray, threshold);
+  const { col, row } = projections(mask, w, h);
+
+  let vRuns = findStrongRuns(col, w, 0.5);
+  let hRuns = findStrongRuns(row, h, 0.5);
+  if (vRuns.length < 3 || hRuns.length < 3) {
+    return { ok: false, reason: '找不到网格线，可能是图片太暗、线条太细，或者格子少于 2×2' };
+  }
+
+  // 剔除「只贯穿线索区」的外框线：网格线的连续墨段应当和最长的那批一样长
+  const vSpans = lineSpans(mask, w, h, 'v');
+  const hSpans = lineSpans(mask, w, h, 'h');
+  const keepFullSpans = (runs, spans, limit) => {
+    let longest = 0;
+    for (const r of runs) {
+      const s = spans[Math.min(spans.length - 1, Math.max(0, Math.round(r.center)))];
+      if (s.len > longest) longest = s.len;
+    }
+    if (longest < limit) return runs;
+    return runs.filter((r) => {
+      const s = spans[Math.min(spans.length - 1, Math.max(0, Math.round(r.center)))];
+      return s.len >= longest * 0.85;
+    });
+  };
+  vRuns = keepFullSpans(vRuns, vSpans, 12);
+  hRuns = keepFullSpans(hRuns, hSpans, 12);
+  if (vRuns.length < 3 || hRuns.length < 3) {
+    return { ok: false, reason: '网格线太短或图里有干扰，换一张只截棋盘的图试试' };
+  }
+
+  const vFit = fitEquidistant(vRuns.map((r) => r.center));
+  const hFit = fitEquidistant(hRuns.map((r) => r.center));
+  if (!vFit || !hFit) {
+    return { ok: false, reason: '网格线不是等间距的，图片可能被拉伸或倾斜，换一张正向截图试试' };
+  }
+
+  const cols = vFit.count - 1;
+  const rows = hFit.count - 1;
+  if (cols < 2 || rows < 2 || cols > 60 || rows > 60) {
+    return { ok: false, reason: `识别到 ${cols}×${rows} 格，超出 2~60 的支持范围` };
+  }
+
+  const x0 = vFit.start;
+  const y0 = hFit.start;
+  const stepX = vFit.step;
+  const stepY = hFit.step;
+  const x1 = vFit.start + vFit.step * cols;
+  const y1 = hFit.start + hFit.step * rows;
+
+  const lineWidth = Math.round(
+    (vRuns.concat(hRuns).reduce((a, r) => a + r.width, 0) / (vRuns.length + hRuns.length)) || 1
+  );
+
+  // 行线索区：左上（y0..y1 区间内），列线索区：上方（x0..x1 区间内）
+  const rowsBox = { x: 0, y: Math.max(0, Math.round(y0)), w: Math.max(1, Math.round(x0)), h: Math.round(y1 - y0) };
+  const colsBox = { x: Math.round(x0), y: 0, w: Math.round(x1 - x0), h: Math.max(1, Math.round(y0)) };
+
+  const rowBoxes = [];
+  for (let r = 0; r < rows; r++) {
+    const top = y0 + r * stepY + lineWidth;
+    const bottom = y0 + (r + 1) * stepY - lineWidth;
+    rowBoxes.push(segmentDigits(mask, w, h, rowsBox, { x0: 0, x1: rowsBox.w, y0: top, y1: bottom }, 'x'));
+  }
+
+  const colBoxes = [];
+  for (let c = 0; c < cols; c++) {
+    const left = x0 + c * stepX + lineWidth;
+    const right = x0 + (c + 1) * stepX - lineWidth;
+    colBoxes.push(segmentDigits(mask, w, h, colsBox, { x0: left, x1: right, y0: 0, y1: colsBox.h }, 'y'));
+  }
+
+  return {
+    ok: true,
+    threshold,
+    mask,
+    width: w,
+    height: h,
+    grid: { x0, y0, stepX, stepY, cols, rows, x1, y1 },
+    vLines: vFit.lines,
+    hLines: hFit.lines,
+    rowBoxes,
+    colBoxes,
+    lineWidth
+  };
+}
+
+/**
+ * 在一条线（行或列）的区域内按主轴投影切出数字块。
+ *
+ * area/band 都是整图坐标；axis='x' 表示数字横向排列（行线索），'y' 表示纵向排列（列线索）。
+ * 切完再做一次宽度复核：明显过宽的块视为两个数字粘连，从最细的一列劈开。
+ */
+function segmentDigits(mask, w, h, area, band, axis) {
+  const bx = Math.max(0, Math.round(band.x0));
+  const bw = Math.max(1, Math.round(band.x1) - bx);
+  const by = Math.max(0, Math.round(band.y0));
+  const bh = Math.max(1, Math.round(band.y1) - by);
+  if (bw < 3 || bh < 3) return [];
+
+  // 主轴投影：axis='x' 时按列统计
+  const n = axis === 'x' ? bw : bh;
+  const m = axis === 'x' ? bh : bw;
+  const proj = new Uint32Array(n);
+  const inkTop = new Int32Array(n).fill(-1);
+  const inkBottom = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < m; j++) {
+      const px = axis === 'x' ? bx + i : bx + j;
+      const py = axis === 'x' ? by + j : by + i;
+      if (px < 0 || py < 0 || px >= w || py >= h) continue;
+      if (mask[py * w + px]) {
+        proj[i]++;
+        if (inkTop[i] < 0) inkTop[i] = j;
+        inkBottom[i] = j;
+      }
+    }
+  }
+
+  const boxes = [];
+  // 线索区外框、网格边框本身也是墨，它们会在切块里冒出来，特征是在「垂直于排列轴」的方向
+  // 占满整条带（数字只占字高那么一点）。按这个比例剔除。
+  const crossLimit = (axis === 'x' ? bh : bw) * 0.9;
+  let start = -1;
+  for (let i = 0; i <= n; i++) {
+    const on = i < n && proj[i] > 0;
+    if (on && start < 0) {
+      start = i;
+    } else if (!on && start >= 0) {
+      let top = Infinity;
+      let bottom = -1;
+      for (let k = start; k < i; k++) {
+        if (inkTop[k] >= 0) top = Math.min(top, inkTop[k]);
+        bottom = Math.max(bottom, inkBottom[k]);
+      }
+      if (bottom >= 0 && top !== Infinity) {
+        const box = axis === 'x'
+          ? { x: bx + start, y: by + top, w: i - start, h: bottom - top + 1, gapBefore: 0 }
+          : { x: bx + top, y: by + start, w: bottom - top + 1, h: i - start, gapBefore: 0 };
+        const cross = axis === 'x' ? box.h : box.w;
+        if (cross < crossLimit) boxes.push(box);
+      }
+      start = -1;
+    }
+  }
+  if (boxes.length < 2) return boxes;
+
+  // 字高取块高的中位数，用来定「间距阈值」与「粘连阈值」
+  const heights = boxes.map((b) => (axis === 'x' ? b.h : b.w)).sort((a, b) => a - b);
+  const glyphSize = heights[Math.floor(heights.length / 2)];
+
+  // 连通数字拆分：宽度明显超过 1.55 倍字高，说明两个数字贴在一起
+  const split = [];
+  for (const b of boxes) {
+    const len = axis === 'x' ? b.w : b.h;
+    if (len <= glyphSize * 1.55) {
+      split.push(b);
+      continue;
+    }
+    const parts = splitByThinnest(mask, w, h, b, axis, glyphSize);
+    if (parts.length > 1) split.push(...parts);
+    else split.push(b);
+  }
+
+  // 填 Gap：同一条线内相邻块的间距，用于判别「数字之间」还是「数字内部」
+  for (let i = 1; i < split.length; i++) {
+    const prev = split[i - 1];
+    split[i].gapBefore = axis === 'x'
+      ? split[i].x - (prev.x + prev.w)
+      : split[i].y - (prev.y + prev.h);
+  }
+  return split;
+}
+
+/** 在最细的列/行处把粘连块劈成两半（用于「11」「10」这类贴一起的双位数字） */
+function splitByThinnest(mask, w, h, box, axis, glyphSize) {
+  const n = axis === 'x' ? box.w : box.h;
+  const m = axis === 'x' ? box.h : box.w;
+  const proj = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < m; j++) {
+      const px = axis === 'x' ? box.x + i : box.x + j;
+      const py = axis === 'x' ? box.y + j : box.y + i;
+      if (mask[py * w + px]) proj[i]++;
+    }
+  }
+  const lo = Math.floor(glyphSize * 0.55);
+  const hi = Math.floor(box.w * 0.95) - 1;
+  let cut = -1;
+  let minInk = Infinity;
+  for (let i = Math.max(1, lo); i <= Math.min(n - 2, hi); i++) {
+    if (proj[i] < minInk) {
+      minInk = proj[i];
+      cut = i;
+    }
+  }
+  if (cut <= 0 || minInk > m * 0.5) return [box];
+
+  if (axis === 'x') {
+    return [
+      { ...box, w: cut, gapBefore: 0 },
+      { ...box, x: box.x + cut, w: box.w - cut, gapBefore: 0 }
+    ];
+  }
+  return [
+    { ...box, h: cut, gapBefore: 0 },
+    { ...box, y: box.y + cut, h: box.h - cut, gapBefore: 0 }
+  ];
+}
+
+/* ============================ 3. 字形特征 ============================ */
+
+/**
+ * 把一个数字块重采样成 gw×gh 的墨迹覆盖率网格（0~1）。
+ *
+ * 关键：必须保持宽高比再居中，不能把 bbox 直接拉满整个网格。
+ * 直接拉伸会把「1」这种只有三四个像素宽的窄字形横向拉成一块实心，和「2」「5」撞车；
+ * 等比缩放后窄字形仍居中留白，形状信息才保得住。
+ */
+export function glyphFeature(mask, w, h, box, gw = 10, gh = 14) {
+  const out = new Float32Array(gw * gh);
+  const bw = box.w;
+  const bh = box.h;
+  if (bw < 1 || bh < 1) return out;
+
+  const scale = Math.min(gw / bw, gh / bh);
+  const ox = (gw - bw * scale) / 2;
+  const oy = (gh - bh * scale) / 2;
+
+  for (let gy = 0; gy < gh; gy++) {
+    const ya = (gy - oy) / scale;
+    const yb = (gy + 1 - oy) / scale;
+    const iy0 = Math.max(0, ya);
+    const iy1 = Math.min(bh, yb);
+    if (iy1 <= iy0) continue;
+    for (let gx = 0; gx < gw; gx++) {
+      const xa = (gx - ox) / scale;
+      const xb = (gx + 1 - ox) / scale;
+      const ix0 = Math.max(0, xa);
+      const ix1 = Math.min(bw, xb);
+      if (ix1 <= ix0) continue;
+
+      const px0 = Math.max(0, Math.floor(box.x + ix0));
+      const px1 = Math.min(w, Math.ceil(box.x + ix1));
+      const py0 = Math.max(0, Math.floor(box.y + iy0));
+      const py1 = Math.min(h, Math.ceil(box.y + iy1));
+      let sum = 0;
+      let cnt = 0;
+      for (let y = py0; y < py1; y++) {
+        for (let x = px0; x < px1; x++) {
+          sum += mask[y * w + x];
+          cnt++;
+        }
+      }
+      if (cnt) out[gy * gw + gx] = sum / cnt;
+    }
+  }
+  return out;
+}
+
+/** 特征距离：L1 平均差，宽高比只做轻微 tie-break（形状已经在特征里保留） */
+export function glyphDistance(a, b, ratioA, ratioB) {
+  if (!a.length || a.length !== b.length) return 1;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d += Math.abs(a[i] - b[i]);
+  const shape = d / a.length;
+  const ratioPenalty = ratioA && ratioB ? Math.min(1, Math.abs(Math.log(ratioA / ratioB))) * 0.05 : 0;
+  return shape + ratioPenalty;
+}
+
+/* ============================ 4. 线索文本 ============================ */
+
+/** "2 5" / "2,5" / "0" → [2,5] / []；含非法字符返回 null */
+export function parseClue(text) {
+  const s = String(text == null ? '' : text).trim();
+  if (!s) return [];
+  if (/^0+$/.test(s)) return [];
+  const parts = s.split(/[^\d]+/).filter(Boolean);
+  const nums = [];
+  for (const p of parts) {
+    const v = parseInt(p, 10);
+    if (!Number.isFinite(v) || v > 99) return null;
+    if (v > 0) nums.push(v);
+  }
+  return nums;
+}
+
+/** [2,5] → "2 5"；空线索显示 "0" */
+export function formatClue(clue) {
+  return clue && clue.length ? clue.join(' ') : '0';
+}
+
+/** 一条线索至少要占多少格（含段间空格） */
+export function spanLength(clue) {
+  if (!clue || !clue.length) return 0;
+  let s = 0;
+  for (const v of clue) s += v;
+  return s + clue.length - 1;
+}
+
+/** 由 0/1 单元格序列反推线索（导出 / 校验用） */
+export function cluesFromBits(bits) {
+  const out = [];
+  let run = 0;
+  for (let i = 0; i < bits.length; i++) {
+    if (bits[i] === BLACK || bits[i] === 1) {
+      run++;
+    } else if (run) {
+      out.push(run);
+      run = 0;
+    }
+  }
+  if (run) out.push(run);
+  return out;
+}
+
+/** 由完整解反推全部行列线索 */
+export function cluesFromGrid(grid, rows, cols) {
+  const rowClues = [];
+  for (let r = 0; r < rows; r++) rowClues.push(cluesFromBits(grid.subarray(r * cols, r * cols + cols)));
+  const colClues = [];
+  for (let c = 0; c < cols; c++) {
+    const bits = new Uint8Array(rows);
+    for (let r = 0; r < rows; r++) bits[r] = grid[r * cols + c];
+    colClues.push(cluesFromBits(bits));
+  }
+  return { rowClues, colClues };
+}
+
+/* ============================ 5. 单线求解 ============================ */
+
+/**
+ * 单线约束传播：算出这条线上每个格子「在所有合法排布里」的取值。
+ * 前后缀 DP，复杂度 O(n²·k)，n ≤ 60 时微不足道。
+ *
+ * 返回 Uint8Array(n)，值为 BLACK/WHITE/UNKNOWN；线索与本线已知格冲突时返回 null。
+ */
+export function lineSolve(n, clue, known) {
+  const k = clue.length;
+  const out = new Uint8Array(n);
+
+  // 空线索：整行必须全白
+  if (k === 0) {
+    for (let i = 0; i < n; i++) {
+      if (known[i] === BLACK) return null;
+      out[i] = WHITE;
+    }
+    return out;
+  }
+
+  // 奇数格快速否决
+  let need = k - 1;
+  for (const v of clue) need += v;
+  if (need > n) return null;
+
+  // 前缀可行表 ok[i*(k+1)+j]：前 i 格恰好排完前 j 段（j 段结束时是否已跳过间隔由转移保证）
+  const ok = new Uint8Array((n + 1) * (k + 1));
+  const rk = new Uint8Array((n + 1) * (k + 1));
+  const idx = (i, j) => i * (k + 1) + j;
+
+  ok[idx(0, 0)] = 1;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= k; j++) {
+      if (!ok[idx(i, j)]) continue;
+      // 放一格白的
+      if (known[i] !== BLACK) ok[idx(i + 1, j)] = 1;
+      // 从 i 开始放第 j 段（前提是这一格能黑）
+      if (j < k && known[i] !== WHITE) {
+        const len = clue[j];
+        const end = i + len;
+        if (end <= n) {
+          let bad = false;
+          for (let t = i; t < end; t++) {
+            if (known[t] === WHITE) {
+              bad = true;
+              break;
+            }
+          }
+          if (!bad) {
+            if (end === n) {
+              ok[idx(n, j + 1)] = 1;
+            } else if (known[end] !== BLACK) {
+              ok[idx(end + 1, j + 1)] = 1;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 后缀可行表 rk[idx(i,j)]：从 i 开始放完第 j..k-1 段
+  rk[idx(n, k)] = 1;
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = k; j >= 0; j--) {
+      let v = 0;
+      if (known[i] !== BLACK && rk[idx(i + 1, j)]) v = 1;
+      if (!v && j < k && known[i] !== WHITE) {
+        const len = clue[j];
+        const end = i + len;
+        if (end <= n) {
+          let bad = false;
+          for (let t = i; t < end; t++) {
+            if (known[t] === WHITE) {
+              bad = true;
+              break;
+            }
+          }
+          if (!bad) {
+            if (end === n) {
+              if (j + 1 === k) v = 1;
+            } else if (known[end] !== BLACK && rk[idx(end + 1, j + 1)]) {
+              v = 1;
+            }
+          }
+        }
+      }
+      rk[idx(i, j)] = v;
+    }
+  }
+
+  if (!ok[idx(n, k)]) return null;
+
+  // 汇总：某格为黑的条件是「存在一个合法解把它覆盖」
+  const canBlack = new Uint8Array(n);
+  const canWhite = new Uint8Array(n);
+
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= k; j++) {
+      if (!ok[idx(i, j)]) continue;
+      // 这一格放白
+      if (known[i] !== BLACK && rk[idx(i + 1, j)]) {
+        canWhite[i] = 1;
+        break;
+      }
+    }
+  }
+
+  for (let j = 0; j < k; j++) {
+    const len = clue[j];
+    for (let i = 0; i + len <= n; i++) {
+      if (!ok[idx(i, j)]) continue;
+      if (known[i] === WHITE) continue;
+      const end = i + len;
+      let bad = false;
+      for (let t = i; t < end; t++) {
+        if (known[t] === WHITE) {
+          bad = true;
+          break;
+        }
+      }
+      if (bad) continue;
+      let rest;
+      if (end === n) {
+        rest = j + 1 === k;
+      } else {
+        rest = known[end] !== BLACK && rk[idx(end + 1, j + 1)] === 1;
+      }
+      if (!rest) continue;
+      for (let t = i; t < end; t++) canBlack[t] = 1;
+      if (end < n) canWhite[end] = 1;
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    if (canBlack[i] && canWhite[i]) out[i] = UNKNOWN;
+    else if (canBlack[i]) out[i] = BLACK;
+    else if (canWhite[i]) out[i] = WHITE;
+    else return null; // 既不能黑也不能白 → 矛盾
+  }
+  return out;
+}
+
+/* ============================ 6. 整题求解 ============================ */
+
+const nowMs = () =>
+  typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+
+/**
+ * 求解整题。
+ * opts: { deadlineMs = 5000, maxSolutions = 2, skipRow, skipCol }
+ * 返回 { status, grid, solutions, ms, logicOnly, reason }
+ * status: 'solved' | 'multi' | 'contradiction' | 'timeout' | 'invalid'
+ *
+ * skipRow/skipCol 用于「定位错线索」：忽略某条线再求解，能解通就说明这条线可疑。
+ */
+export function solvePuzzle(rowClues, colClues, opts = {}) {
+  const rows = rowClues.length;
+  const cols = colClues.length;
+  const deadlineMs = opts.deadlineMs || 5000;
+  const maxSolutions = opts.maxSolutions || 2;
+  const skipRow = opts.skipRow == null ? -1 : opts.skipRow;
+  const skipCol = opts.skipCol == null ? -1 : opts.skipCol;
+  const t0 = nowMs();
+
+  // 线索本身是否放得下
+  for (let r = 0; r < rows; r++) {
+    if (spanLength(rowClues[r]) > cols) {
+      return { status: 'invalid', grid: null, solutions: 0, ms: 0, reason: `第 ${r + 1} 行线索放不下 ${cols} 格` };
+    }
+  }
+  for (let c = 0; c < cols; c++) {
+    if (spanLength(colClues[c]) > rows) {
+      return { status: 'invalid', grid: null, solutions: 0, ms: 0, reason: `第 ${c + 1} 列线索放不下 ${rows} 格` };
+    }
+  }
+
+  const propagate = (grid) => {
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let r = 0; r < rows; r++) {
+        if (r === skipRow) continue;
+        const line = grid.subarray(r * cols, r * cols + cols);
+        const res = lineSolve(cols, rowClues[r], line);
+        if (!res) return false;
+        for (let c = 0; c < cols; c++) {
+          if (line[c] === UNKNOWN && res[c] !== UNKNOWN) {
+            line[c] = res[c];
+            changed = true;
+          }
+        }
+      }
+      for (let c = 0; c < cols; c++) {
+        if (c === skipCol) continue;
+        const line = new Uint8Array(rows);
+        for (let r = 0; r < rows; r++) line[r] = grid[r * cols + c];
+        const res = lineSolve(rows, colClues[c], line);
+        if (!res) return false;
+        for (let r = 0; r < rows; r++) {
+          if (grid[r * cols + c] === UNKNOWN && res[r] !== UNKNOWN) {
+            grid[r * cols + c] = res[r];
+            changed = true;
+          }
+        }
+      }
+      if (nowMs() - t0 > deadlineMs) return true; // 超时先返回，交给外层判定
+    }
+    return true;
+  };
+
+  const solutions = [];
+  let timedOut = false;
+
+  const search = (grid) => {
+    if (solutions.length >= maxSolutions || timedOut) return;
+    if (nowMs() - t0 > deadlineMs) {
+      timedOut = true;
+      return;
+    }
+    // 挑未知格最少的一行/一列做分支
+    let bestType = null;
+    let bestIndex = -1;
+    let bestCount = Infinity;
+    for (let r = 0; r < rows; r++) {
+      if (r === skipRow) continue;
+      let cnt = 0;
+      for (let c = 0; c < cols; c++) if (grid[r * cols + c] === UNKNOWN) cnt++;
+      if (cnt > 0 && cnt < bestCount) {
+        bestCount = cnt;
+        bestType = 'row';
+        bestIndex = r;
+      }
+    }
+    for (let c = 0; c < cols; c++) {
+      if (c === skipCol) continue;
+      let cnt = 0;
+      for (let r = 0; r < rows; r++) if (grid[r * cols + c] === UNKNOWN) cnt++;
+      if (cnt > 0 && cnt < bestCount) {
+        bestCount = cnt;
+        bestType = 'col';
+        bestIndex = c;
+      }
+    }
+    if (bestType === null) {
+      solutions.push(Uint8Array.from(grid));
+      return;
+    }
+
+    // 在该线上枚举每一个未知格
+    const cells = [];
+    if (bestType === 'row') {
+      for (let c = 0; c < cols; c++) if (grid[bestIndex * cols + c] === UNKNOWN) cells.push(bestIndex * cols + c);
+    } else {
+      for (let r = 0; r < rows; r++) if (grid[r * cols + bestIndex] === UNKNOWN) cells.push(r * cols + bestIndex);
+    }
+
+    for (const idx of cells) {
+      for (const value of [BLACK, WHITE]) {
+        const next = Uint8Array.from(grid);
+        next[idx] = value;
+        if (propagate(next)) {
+          search(next);
+        }
+        if (solutions.length >= maxSolutions || timedOut) return;
+      }
+    }
+  };
+
+  const grid = new Uint8Array(rows * cols).fill(UNKNOWN);
+  if (!propagate(grid)) {
+    return { status: 'contradiction', grid: null, solutions: 0, ms: nowMs() - t0, reason: '行列线索互相矛盾' };
+  }
+
+  let unknown = 0;
+  for (let i = 0; i < grid.length; i++) if (grid[i] === UNKNOWN) unknown++;
+
+  if (unknown === 0) {
+    return { status: 'solved', grid, grids: [grid], solutions: 1, ms: nowMs() - t0, logicOnly: true };
+  }
+
+  search(grid);
+
+  if (timedOut && !solutions.length) {
+    return { status: 'timeout', grid, grids: [], solutions: 0, ms: nowMs() - t0, reason: '搜索超时，题目可能多解且约束太弱' };
+  }
+  if (!solutions.length) {
+    return { status: 'contradiction', grid: null, grids: [], solutions: 0, ms: nowMs() - t0, reason: '行列线索互相矛盾' };
+  }
+  return {
+    status: solutions.length > 1 ? 'multi' : 'solved',
+    grid: solutions[0],
+    grids: solutions,
+    solutions: solutions.length,
+    ms: nowMs() - t0,
+    logicOnly: false
+  };
+}
+
+/**
+ * 错线索定位：逐条忽略某一行/列再求解。能解通说明「去掉这条就自洽」，
+ * 因此这条线索多半是识别错了。返回 [{ type:'row'|'col', index }]。
+ */
+export function diagnose(rowClues, colClues, opts = {}) {
+  const out = [];
+  const base = solvePuzzle(rowClues, colClues, { ...opts, maxSolutions: 1 });
+  if (base.status !== 'contradiction' && base.status !== 'invalid') return out;
+
+  for (let r = 0; r < rowClues.length; r++) {
+    const res = solvePuzzle(rowClues, colClues, { ...opts, maxSolutions: 1, skipRow: r });
+    if (res.status === 'solved' || res.status === 'multi') out.push({ type: 'row', index: r });
+  }
+  for (let c = 0; c < colClues.length; c++) {
+    const res = solvePuzzle(rowClues, colClues, { ...opts, maxSolutions: 1, skipCol: c });
+    if (res.status === 'solved' || res.status === 'multi') out.push({ type: 'col', index: c });
+  }
+  return out;
+}
+
+/**
+ * 忽略某条线后求解，反推该线「应该」是什么线索——给错线索一个修正候选。
+ *
+ * 注意：忽略一列后题目往往欠约束、出现多解，此时该列的取值并不唯一，
+ * 直接从第一个解反推会给出似是而非的答案。所以这里取多个解做逐格比对，
+ * 只有该线在所有解里都一致时才返回，否则返回 null（页面提示手动核对）。
+ */
+export function suggestClue(rowClues, colClues, type, index, opts = {}) {
+  const base = { ...opts, maxSolutions: 6, deadlineMs: opts.deadlineMs || 2000 };
+  const res = type === 'row'
+    ? solvePuzzle(rowClues, colClues, { ...base, skipRow: index })
+    : solvePuzzle(rowClues, colClues, { ...base, skipCol: index });
+  if ((res.status !== 'solved' && res.status !== 'multi') || !res.grids || !res.grids.length) return null;
+
+  const grids = res.grids;
+  if (grids.length > 1) {
+    // 该线必须逐一格相同，否则说明这一个解不可信
+    for (let i = 0; i < grids.length; i++) {
+      for (let j = i + 1; j < grids.length; j++) {
+        const a = grids[i];
+        const b = grids[j];
+        const n = type === 'row' ? colClues.length : rowClues.length;
+        for (let t = 0; t < n; t++) {
+          const va = type === 'row' ? a[index * n + t] : a[t * n + index];
+          const vb = type === 'row' ? b[index * n + t] : b[t * n + index];
+          if (va !== vb) return null;
+        }
+      }
+    }
+  }
+
+  const { rowClues: rc, colClues: cc } = cluesFromGrid(grids[0], rowClues.length, colClues.length);
+  return type === 'row' ? rc[index] : cc[index];
+}
