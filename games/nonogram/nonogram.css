@@ -216,7 +216,11 @@ body.ng-game-on .ng-app {
   min-height: 0;
   display: flex;
   overflow: auto;
-  padding: 8px 4px 96px;
+  margin: 4px 0 96px;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
 .ng-board {

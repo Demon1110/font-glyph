@@ -76,7 +76,7 @@ const dpr = Math.min(2, window.devicePixelRatio || 1);
 /* 格尺寸约束：fitCell 是棋盘刚好放进剩余可视区域时的格宽；
    zoom=1 即满视口，放大不超过它（maxZoom=1），缩小不低于 MIN_CELL。 */
 const MIN_CELL = 5;
-const MAX_CELL = 30;
+const MAX_CELL = 120;
 
 /* ---------- 本局状态 ---------- */
 
@@ -173,28 +173,31 @@ function stopTimer() {
 /* ---------- 画布布局 ---------- */
 
 function clueFontSize(cell) {
-  if (cell >= 18) return 13;
-  if (cell >= 11) return 11;
+  if (cell >= 40) return 18;
+  if (cell >= 24) return 15;
+  if (cell >= 14) return 13;
+  if (cell >= 10) return 11;
   return 9;
 }
 
 function fitCanvas() {
-  const stagePadTop = 8;
-  const stagePadBottom = 96;
+  const stagePad = 16;
   const availW = el.stage.clientWidth || 320;
-  const availH = Math.max(120, (el.stage.clientHeight || 280) - stagePadTop - stagePadBottom);
-  const maxCol = Math.max(...G.colClues.map((c) => c.length));
-  const measureFs = 13;
-  ctx.font = `${measureFs}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  const availH = Math.max(120, (el.stage.clientHeight || 280) - stagePad * 2);
+  // 先用估算格宽选定提示字号，再按该字号量提示区宽度，避免大格时数字被压
+  const estCell = Math.min(availW / G.cfg.cols, availH / G.cfg.rows);
+  const fs = clueFontSize(estCell);
+  ctx.font = `${fs}px ui-monospace, SFMono-Regular, Consolas, monospace`;
   // 行提示区按最长一行提示的实际文字宽度留，避免数字压进棋盘
   let bandL = 34;
   for (const runs of G.rowClues) {
     bandL = Math.max(bandL, ctx.measureText(runs.join(' ')).width + 14);
   }
   layout.bandL = bandL;
-  layout.bandT = Math.max(26, maxCol * (measureFs * 1.5) + 10);
+  const maxCol = Math.max(...G.colClues.map((c) => c.length));
+  layout.bandT = Math.max(26, maxCol * (fs * 1.5) + 10);
 
-  // 棋盘刚好放进剩余可视区域时的格宽
+  // 棋盘刚好放进剩余可视区域时的格宽（小棋盘不再被固定上限压小）
   let fitCell = Math.min(
     (availW - layout.bandL) / G.cfg.cols,
     (availH - layout.bandT) / G.cfg.rows,
