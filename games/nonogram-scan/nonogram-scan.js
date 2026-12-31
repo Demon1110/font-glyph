@@ -228,21 +228,33 @@ function recognize(img) {
   state.analysis = analysis;
   state.lowKeys = new Set();
 
+  // 先记下每条线里最不可靠的那个数字的 margin，最后统一判定要不要标黄。
+  // 截图里的字体常常不在模板字体族内，整图的 margin 都会普遍偏低，
+  // 用固定阈值会把一大半线索标黄，真正的疑点反而被淹没，所以阈值按整图中位数自适应。
+  const lineStats = [];
+
   const readLine = (boxes, type, index) => {
     const digits = [];
-    let low = false;
+    let minMargin = 1;
     for (const box of boxes) {
       const feature = glyphFeature(analysis.mask, w, h, box, 10, 14);
       const r = identify(feature, box.w / box.h);
       digits.push(r.digit);
-      if (r.margin < LOW_MARGIN) low = true;
+      if (r.margin < minMargin) minMargin = r.margin;
     }
-    if (low) state.lowKeys.add(`${type}-${index}`);
+    lineStats.push({ key: `${type}-${index}`, minMargin });
     return digits;
   };
 
   state.rowClues = analysis.rowBoxes.map((boxes, i) => readLine(boxes, 'row', i));
   state.colClues = analysis.colBoxes.map((boxes, i) => readLine(boxes, 'col', i));
+
+  const margins = lineStats.map((s) => s.minMargin).sort((a, b) => a - b);
+  const medMargin = margins.length ? margins[Math.floor(margins.length / 2)] : 1;
+  const lowThr = Math.max(0.02, Math.min(LOW_MARGIN, medMargin * 0.5));
+  for (const s of lineStats) {
+    if (s.minMargin < lowThr) state.lowKeys.add(s.key);
+  }
 
   const ms = performance.now() - t0;
   $('clueHint').textContent = `识别到 ${analysis.grid.rows}×${analysis.grid.cols}，用时 ${ms.toFixed(0)}ms，数字可以直接改`;
