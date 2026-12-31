@@ -84,6 +84,7 @@ const MAX_CELL = 120;
 let G = null;
 let tool = 'fill';
 let painting = false;
+let lastPaintKey = '';
 let zoom = 1;
 
 const layout = {
@@ -361,7 +362,7 @@ function commitChange() {
   checkWin();
 }
 
-function applyCell(x, y, button) {
+function applyCell(x, y, button, allowToggle = true) {
   if (!G || G.over) return;
   if (!G.started) {
     G.started = true;
@@ -380,7 +381,9 @@ function applyCell(x, y, button) {
   }
 
   const next = { fill: 1, cross: 2, question: 3 }[activeTool];
+  // 拖动连续落子时不做“再点一次取消”，避免抖动把刚落下的标记清掉
   if (cur === next) {
+    if (!allowToggle) return;
     G.player[i] = 0;
     commitChange();
     return;
@@ -456,19 +459,30 @@ el.board.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   try { el.board.setPointerCapture(e.pointerId); } catch (_) {}
   painting = true;
+  lastPaintKey = '';
   const cell = cellFromEvent(e);
-  if (cell) applyCell(cell.x, cell.y, e.button);
+  if (cell) {
+    lastPaintKey = `${cell.x},${cell.y}`;
+    applyCell(cell.x, cell.y, e.button, true);
+  }
 });
 
 el.board.addEventListener('pointermove', (e) => {
   if (!G) return;
   const cell = cellFromEvent(e);
   G.hover = cell;
-  if (painting && cell) applyCell(cell.x, cell.y, e.button);
-  else draw();
+  if (painting && cell) {
+    const key = `${cell.x},${cell.y}`;
+    if (key !== lastPaintKey) {
+      lastPaintKey = key;
+      applyCell(cell.x, cell.y, e.button, false);
+    }
+  } else {
+    draw();
+  }
 });
 
-const endPaint = () => { painting = false; };
+const endPaint = () => { painting = false; lastPaintKey = ''; };
 el.board.addEventListener('pointerup', endPaint);
 el.board.addEventListener('pointercancel', endPaint);
 el.board.addEventListener('contextmenu', (e) => e.preventDefault());
