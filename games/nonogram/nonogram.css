@@ -2,6 +2,21 @@
 
 .ng-app {
   max-width: 720px;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 游戏页锁定视口高度：棋盘区填满顶栏 / 元信息栏与固定工具栏之间的剩余空间 */
+body.ng-game-on {
+  overflow: hidden;
+  padding-top: 16px;
+  padding-bottom: 16px;
+}
+
+body.ng-game-on .ng-app {
+  height: 100dvh;
+  min-height: 0;
 }
 
 /* author 样式里的 display 会顶掉 [hidden] 的 UA 默认 display:none */
@@ -177,6 +192,13 @@
 
 /* ---------- 游戏页 ---------- */
 
+#viewGame {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
 .ng-game-meta {
   display: flex;
   align-items: center;
@@ -190,14 +212,15 @@
 .ng-timer { font-size: 18px; font-weight: 600; }
 
 .ng-stage {
+  flex: 1;
+  min-height: 0;
   display: flex;
-  justify-content: center;
   overflow: auto;
-  padding: 8px 4px 16px;
-  min-height: 320px;
+  padding: 8px 4px 96px;
 }
 
 .ng-board {
+  margin: auto;
   background: #f7f8fb;
   border-radius: 14px;
   box-shadow: var(--shadow);
@@ -206,14 +229,18 @@
   -webkit-user-select: none;
 }
 
-/* ---------- 底部工具栏 ---------- */
+/* ---------- 底部工具栏（固定在视口最下方） ---------- */
 
 .ng-toolbar {
-  position: sticky;
+  position: fixed;
+  left: 50%;
   bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 20;
   display: flex;
   gap: 6px;
   justify-content: space-between;
+  width: min(720px, calc(100vw - 24px));
   background: var(--card);
   border-radius: 999px;
   box-shadow: var(--shadow);

@@ -73,13 +73,22 @@ const el = {
 const ctx = el.board.getContext('2d');
 const dpr = Math.min(2, window.devicePixelRatio || 1);
 
+/* 格尺寸约束：fitCell 是棋盘刚好放进剩余可视区域时的格宽；
+   zoom=1 即满视口，放大不超过它（maxZoom=1），缩小不低于 MIN_CELL。 */
+const MIN_CELL = 5;
+const MAX_CELL = 30;
+
 /* ---------- 本局状态 ---------- */
 
 let G = null;
 let tool = 'fill';
 let painting = false;
+let zoom = 1;
 
-const layout = { bandL: 40, bandT: 30, cell: 20, w: 0, h: 0 };
+const layout = {
+  bandL: 40, bandT: 30, cell: 20, w: 0, h: 0,
+  fitCell: 20, minZoom: 1, maxZoom: 1
+};
 
 /* ---------- 存储 ---------- */
 
@@ -138,6 +147,7 @@ function startGame(cfg) {
   el.timer.textContent = '00:00';
   el.coins.textContent = String(record.coins);
   updateMistakeLabel();
+  zoom = 1;
   openView('game');
   fitCanvas();
   draw();
@@ -162,36 +172,45 @@ function stopTimer() {
 
 /* ---------- 画布布局 ---------- */
 
-function clueFontSize() {
-  const stageW = el.stage.clientWidth || 320;
-  const estCell = stageW / Math.max(G.cfg.cols, G.cfg.rows);
-  if (estCell >= 18) return 13;
-  if (estCell >= 11) return 11;
+function clueFontSize(cell) {
+  if (cell >= 18) return 13;
+  if (cell >= 11) return 11;
   return 9;
 }
 
 function fitCanvas() {
-  const stageW = el.stage.clientWidth || 320;
-  const stageH = Math.max(280, window.innerHeight - 250);
+  const stagePadTop = 8;
+  const stagePadBottom = 96;
+  const availW = el.stage.clientWidth || 320;
+  const availH = Math.max(120, (el.stage.clientHeight || 280) - stagePadTop - stagePadBottom);
   const maxCol = Math.max(...G.colClues.map((c) => c.length));
-  const fs = clueFontSize();
-  ctx.font = `${fs}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  const measureFs = 13;
+  ctx.font = `${measureFs}px ui-monospace, SFMono-Regular, Consolas, monospace`;
   // 行提示区按最长一行提示的实际文字宽度留，避免数字压进棋盘
   let bandL = 34;
   for (const runs of G.rowClues) {
     bandL = Math.max(bandL, ctx.measureText(runs.join(' ')).width + 14);
   }
   layout.bandL = bandL;
-  layout.bandT = Math.max(26, maxCol * (fs * 1.5) + 10);
-  let cell = Math.min(
-    (stageW - layout.bandL) / G.cfg.cols,
-    (stageH - layout.bandT) / G.cfg.rows,
-    30
+  layout.bandT = Math.max(26, maxCol * (measureFs * 1.5) + 10);
+
+  // 棋盘刚好放进剩余可视区域时的格宽
+  let fitCell = Math.min(
+    (availW - layout.bandL) / G.cfg.cols,
+    (availH - layout.bandT) / G.cfg.rows,
+    MAX_CELL
   );
-  cell = Math.max(4, cell);
-  layout.cell = cell;
-  layout.w = layout.bandL + cell * G.cfg.cols;
-  layout.h = layout.bandT + cell * G.cfg.rows;
+  fitCell = Math.max(3, fitCell);
+  layout.fitCell = fitCell;
+
+  // 缩放区间：放大不超过满视口，缩小格宽不低于 MIN_CELL
+  layout.maxZoom = 1;
+  layout.minZoom = Math.min(1, MIN_CELL / fitCell);
+  zoom = Math.min(layout.maxZoom, Math.max(layout.minZoom, zoom));
+  layout.cell = fitCell * zoom;
+
+  layout.w = layout.bandL + layout.cell * G.cfg.cols;
+  layout.h = layout.bandT + layout.cell * G.cfg.rows;
   el.board.width = Math.round(layout.w * dpr);
   el.board.height = Math.round(layout.h * dpr);
   el.board.style.width = `${Math.round(layout.w)}px`;
@@ -243,7 +262,7 @@ function drawGrid(ctx) {
 }
 
 function drawClues(ctx) {
-  const fs = clueFontSize();
+  const fs = clueFontSize(layout.cell);
   ctx.font = `${fs}px ui-monospace, SFMono-Regular, Consolas, monospace`;
 
   for (let y = 0; y < G.cfg.rows; y++) {
@@ -446,6 +465,20 @@ el.board.addEventListener('pointerup', endPaint);
 el.board.addEventListener('pointercancel', endPaint);
 el.board.addEventListener('contextmenu', (e) => e.preventDefault());
 
+/* 滚轮缩放：向上滚放大、向下滚缩小；上限满视口，下限格宽 MIN_CELL */
+el.stage.addEventListener('wheel', (e) => {
+  if (!G) return;
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.09 : 1 / 1.09;
+  zoom = Math.min(layout.maxZoom, Math.max(layout.minZoom, zoom * factor));
+  const cx = el.stage.scrollLeft + el.stage.clientWidth / 2;
+  const cy = el.stage.scrollTop + el.stage.clientHeight / 2;
+  fitCanvas();
+  draw();
+  el.stage.scrollLeft = cx - el.stage.clientWidth / 2;
+  el.stage.scrollTop = cy - el.stage.clientHeight / 2;
+}, { passive: false });
+
 /* ---------- 视图导航 ---------- */
 
 function openView(name) {
@@ -457,6 +490,7 @@ function openView(name) {
   el.btnHelpTop.hidden = name !== 'game';
   el.btnHistory.hidden = name === 'history';
   el.ngTitle.textContent = name === 'history' ? '记录' : '数织';
+  document.body.classList.toggle('ng-game-on', name === 'game');
 }
 
 function renderMenu() {
