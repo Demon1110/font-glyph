@@ -12,6 +12,7 @@ import {
   cluesFromBits,
   cluesFromGrid,
   lineSolve,
+  enumerateLineMasks,
   solvePuzzle,
   diagnose,
   suggestClue,
@@ -119,6 +120,49 @@ for (let trial = 0; trial < 400; trial++) {
 }
 ok(`lineSolve 与暴力枚举对拍 ${lineCases} 组`, lineMismatch === 0, { lineMismatch });
 
+/* ---------------- 排布枚举 vs 暴力枚举 ---------------- */
+
+function bruteMasks(n, clue, known) {
+  const out = [];
+  for (let m = 0; m < 1 << n; m++) {
+    const bits = [];
+    let clash = false;
+    for (let i = 0; i < n; i++) {
+      const b = (m >> i) & 1;
+      bits.push(b);
+      if (known[i] === BLACK && b !== 1) clash = true;
+      if (known[i] === WHITE && b !== 0) clash = true;
+    }
+    if (clash) continue;
+    if (JSON.stringify(cluesFromBits(bits)) !== JSON.stringify(clue)) continue;
+    out.push(bits.join(''));
+  }
+  return out.sort();
+}
+
+let maskMismatch = 0;
+let maskCases = 0;
+for (let trial = 0; trial < 400; trial++) {
+  const n = 3 + Math.floor(rnd() * 7);
+  const pattern = [];
+  for (let i = 0; i < n; i++) pattern.push(rnd() < 0.45 ? 1 : 0);
+  const clue = cluesFromBits(pattern);
+  const known = new Array(n).fill(UNKNOWN);
+  for (let i = 0; i < n; i++) {
+    const r = rnd();
+    if (r < 0.35) known[i] = pattern[i] ? BLACK : WHITE;
+    else if (r < 0.45) known[i] = pattern[i] ? WHITE : BLACK;
+  }
+  const got = enumerateLineMasks(n, clue, known).map((m) => m.join('')).sort();
+  const want = bruteMasks(n, clue, known);
+  maskCases++;
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    maskMismatch++;
+    if (maskMismatch <= 3) fail.push(`enumerateLineMasks 不一致 n=${n} clue=${JSON.stringify(clue)} known=${JSON.stringify(known)} got=${got} want=${want}`);
+  }
+}
+ok(`enumerateLineMasks 与暴力枚举对拍 ${maskCases} 组`, maskMismatch === 0, { maskMismatch });
+
 /* ---------------- 真实题目：唯一解 ---------------- */
 
 const ROWS = [
@@ -201,6 +245,17 @@ ok('外框线不干扰拟合', fit2 && fit2.count === 16 && Math.abs(fit2.start 
 const holey = trueLines.filter((_, i) => i !== 7);
 const fit3 = fitEquidistant(holey);
 ok('漏检一条线能插值补回', fit3 && fit3.count === 16, { count: fit3 && fit3.count });
+
+/* ---------------- 弱线索快速失败 ---------------- */
+
+// 50×50 每条线都是 10 个「1」：排布数上亿，靠搜索不可能解出来，
+// 应当立刻判定 weak 而不是卡满 deadline
+const weakRows = Array.from({ length: 50 }, () => [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+const weakCols = Array.from({ length: 50 }, () => [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+const weakRes = solvePuzzle(weakRows, weakCols, { deadlineMs: 2000, maxSolutions: 1 });
+ok('海量排布的弱线索判定为 weak', weakRes.status === 'weak', { status: weakRes.status });
+ok('弱线索快速失败不等到超时', weakRes.ms < 600, { ms: weakRes.ms });
+ok('弱线索原因里带排布数', /排布/.test(weakRes.reason || ''), { reason: weakRes.reason });
 
 /* ---------------- 二值化 ---------------- */
 

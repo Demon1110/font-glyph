@@ -337,7 +337,7 @@ function solve() {
   }
 
   const t0 = performance.now();
-  const res = solvePuzzle(state.rowClues, state.colClues, { deadlineMs: 8000 });
+  const res = solvePuzzle(state.rowClues, state.colClues, { deadlineMs: 2500 });
   const ms = performance.now() - t0;
   state.solveInfo = res;
   state.suspects = [];
@@ -346,6 +346,13 @@ function solve() {
 
   if (res.status === 'invalid') {
     setStatus(res.reason || '线索放不下', true);
+    $('cardAnswer').hidden = true;
+    return;
+  }
+
+  // 线索太弱：所有线的合法排布都海量，搜索等于大海捞针，直接说清楚
+  if (res.status === 'weak') {
+    setStatus((res.reason || '线索太弱，靠搜索解不现实') + '。多半是线索少读了，先核对原图', true);
     $('cardAnswer').hidden = true;
     return;
   }
@@ -363,7 +370,7 @@ function solve() {
       setStatus('搜索超时：题目可能多解、约束太弱，下面是已推出的部分', true);
       showAnswer(res.grid, res, ms);
     } else {
-      setStatus('搜索超时：线索约束太弱或有多解，一格都推不出来。请核对线索，或把大棋盘分行分批试', true);
+      setStatus(`搜索 ${(ms / 1000).toFixed(1)} 秒仍推不出任何一格：线索约束太弱或题有多解。请核对线索，或换更清晰的整图截图`, true);
       $('cardAnswer').hidden = true;
     }
     return;

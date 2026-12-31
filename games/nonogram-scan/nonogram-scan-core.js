@@ -595,9 +595,9 @@ export function cluesFromGrid(grid, rows, cols) {
  *
  * 返回 Uint8Array(n)，值为 BLACK/WHITE/UNKNOWN；线索与本线已知格冲突时返回 null。
  */
-export function lineSolve(n, clue, known) {
+export function lineSolve(n, clue, known, outBuf) {
   const k = clue.length;
-  const out = new Uint8Array(n);
+  const out = outBuf && outBuf.length === n ? outBuf : new Uint8Array(n);
 
   // 空线索：整行必须全白
   if (k === 0) {
@@ -618,6 +618,12 @@ export function lineSolve(n, clue, known) {
   const rk = new Uint8Array((n + 1) * (k + 1));
   const idx = (i, j) => i * (k + 1) + j;
 
+  // nextWhite[i]：从 i 起第一个已知白格的位置（没有则为 n）。
+  // 用它把「[i, i+len) 内有没有白格」从逐格扫描降成一次比较。
+  const nextWhite = new Int16Array(n + 1);
+  nextWhite[n] = n;
+  for (let i = n - 1; i >= 0; i--) nextWhite[i] = known[i] === WHITE ? i : nextWhite[i + 1];
+
   ok[idx(0, 0)] = 1;
   for (let i = 0; i < n; i++) {
     for (let j = 0; j <= k; j++) {
@@ -628,20 +634,11 @@ export function lineSolve(n, clue, known) {
       if (j < k && known[i] !== WHITE) {
         const len = clue[j];
         const end = i + len;
-        if (end <= n) {
-          let bad = false;
-          for (let t = i; t < end; t++) {
-            if (known[t] === WHITE) {
-              bad = true;
-              break;
-            }
-          }
-          if (!bad) {
-            if (end === n) {
-              ok[idx(n, j + 1)] = 1;
-            } else if (known[end] !== BLACK) {
-              ok[idx(end + 1, j + 1)] = 1;
-            }
+        if (end <= n && nextWhite[i] >= end) {
+          if (end === n) {
+            ok[idx(n, j + 1)] = 1;
+          } else if (known[end] !== BLACK) {
+            ok[idx(end + 1, j + 1)] = 1;
           }
         }
       }
@@ -657,20 +654,11 @@ export function lineSolve(n, clue, known) {
       if (!v && j < k && known[i] !== WHITE) {
         const len = clue[j];
         const end = i + len;
-        if (end <= n) {
-          let bad = false;
-          for (let t = i; t < end; t++) {
-            if (known[t] === WHITE) {
-              bad = true;
-              break;
-            }
-          }
-          if (!bad) {
-            if (end === n) {
-              if (j + 1 === k) v = 1;
-            } else if (known[end] !== BLACK && rk[idx(end + 1, j + 1)]) {
-              v = 1;
-            }
+        if (end <= n && nextWhite[i] >= end) {
+          if (end === n) {
+            if (j + 1 === k) v = 1;
+          } else if (known[end] !== BLACK && rk[idx(end + 1, j + 1)]) {
+            v = 1;
           }
         }
       }
@@ -701,14 +689,7 @@ export function lineSolve(n, clue, known) {
       if (!ok[idx(i, j)]) continue;
       if (known[i] === WHITE) continue;
       const end = i + len;
-      let bad = false;
-      for (let t = i; t < end; t++) {
-        if (known[t] === WHITE) {
-          bad = true;
-          break;
-        }
-      }
-      if (bad) continue;
+      if (nextWhite[i] < end) continue;
       let rest;
       if (end === n) {
         rest = j + 1 === k;
@@ -730,10 +711,132 @@ export function lineSolve(n, clue, known) {
   return out;
 }
 
+/**
+ * 枚举一条线在给定已知格下所有合法排布（0/1 数组）。
+ * 回溯按「整段摆放」递归：每段固定起点，间隙强制为白，并在摆放时即对照已知格剪枝。
+ * 返回的每个 mask 都已与 known 的 BLACK/WHITE 一致。
+ */
+export function enumerateLineMasks(n, clue, known, limit = Infinity) {
+  const runs = clue.filter((v) => v > 0);
+  const masks = [];
+
+  if (runs.length === 0) {
+    for (let i = 0; i < n; i++) if (known[i] === BLACK) return masks;
+    masks.push(new Array(n).fill(0));
+    return masks;
+  }
+
+  const bits = new Array(n).fill(0);
+  const place = (ri, start) => {
+    if (masks.length >= limit) return;
+    if (ri === runs.length) {
+      for (let i = start; i < n; i++) bits[i] = 0;
+      for (let i = 0; i < n; i++) {
+        if (known[i] === BLACK && bits[i] !== 1) return;
+        if (known[i] === WHITE && bits[i] !== 0) return;
+      }
+      masks.push(bits.slice());
+      return;
+    }
+    const r = runs[ri];
+    let remSum = 0;
+    let remCount = 0;
+    for (let k = ri + 1; k < runs.length; k++) {
+      remSum += runs[k];
+      remCount++;
+    }
+    const rem = remSum + Math.max(0, remCount - 1);
+    const maxStart = n - r - rem;
+    for (let s = start; s <= maxStart; s++) {
+      if (masks.length >= limit) return;
+      let bad = false;
+      for (let i = start; i < s; i++) {
+        if (known[i] === BLACK) { bad = true; break; }
+      }
+      if (!bad) {
+        for (let i = s; i < s + r; i++) {
+          if (known[i] === WHITE) { bad = true; break; }
+        }
+      }
+      if (bad) continue;
+      for (let i = start; i < s; i++) bits[i] = 0;
+      for (let i = 0; i < r; i++) bits[s + i] = 1;
+      place(ri + 1, s + r + 1);
+      for (let i = s; i < s + r; i++) bits[i] = 0;
+    }
+  };
+  place(0, 0);
+  return masks;
+}
+
 /* ============================ 6. 整题求解 ============================ */
 
 const nowMs = () =>
   typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
+
+const NG_DEBUG =
+  typeof process !== 'undefined' && process.env && process.env.NG_DEBUG ? true : false;
+
+// 分支线的计数缓冲：内容会被反复覆盖，故每次先清零
+let _cntBuf = new Float64Array(0);
+
+/**
+ * 一条线在已知格约束下有多少种合法排布（在 cap 处饱和）。
+ * 用来挑「最紧」的那条线做分支——比「未知格最少」准得多。
+ * 返回 0 表示这条线已经放不下了，外层可直接剪枝。
+ */
+function countLineMasks(n, clue, known, cap) {
+  const k = clue.length;
+  if (k === 0) {
+    for (let i = 0; i < n; i++) if (known[i] === BLACK) return 0;
+    return 1;
+  }
+  let need = k - 1;
+  for (let i = 0; i < k; i++) need += clue[i];
+  if (need > n) return 0;
+
+  const W = k + 1;
+  const size = (n + 1) * W;
+  if (_cntBuf.length < size) _cntBuf = new Float64Array(size);
+  const f = _cntBuf;
+  f.fill(0, 0, size);
+  f[0] = 1;
+
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j <= k; j++) {
+      const cur = f[i * W + j];
+      if (!cur) continue;
+      if (known[i] !== BLACK) {
+        const p = (i + 1) * W + j;
+        const t = f[p] + cur;
+        f[p] = t > cap ? cap : t;
+      }
+      if (j < k && known[i] !== WHITE) {
+        const len = clue[j];
+        const end = i + len;
+        if (end > n) continue;
+        let bad = false;
+        for (let t2 = i; t2 < end; t2++) {
+          if (known[t2] === WHITE) {
+            bad = true;
+            break;
+          }
+        }
+        if (bad) continue;
+        if (end === n) {
+          const p = n * W + (j + 1);
+          const t = f[p] + cur;
+          f[p] = t > cap ? cap : t;
+        } else if (known[end] !== BLACK) {
+          const p = (end + 1) * W + (j + 1);
+          const t = f[p] + cur;
+          f[p] = t > cap ? cap : t;
+        }
+      }
+    }
+  }
+  return f[n * W + k];
+}
 
 /**
  * 求解整题。
@@ -746,6 +849,9 @@ const nowMs = () =>
 export function solvePuzzle(rowClues, colClues, opts = {}) {
   const rows = rowClues.length;
   const cols = colClues.length;
+  // 按整条线的合法排布分支的上限。超过它就只能逐格试，而逐格等价于 2^n 枚举，
+  // 所以这个值要足够大；配合下面的 weak 判定，超过上限的题会直接快速失败。
+  const MASK_BRANCH_CAP = 2000;
   const deadlineMs = opts.deadlineMs || 5000;
   const maxSolutions = opts.maxSolutions || 2;
   const skipRow = opts.skipRow == null ? -1 : opts.skipRow;
@@ -764,42 +870,72 @@ export function solvePuzzle(rowClues, colClues, opts = {}) {
     }
   }
 
+  // 增量传播：只有被改动格所在的行/列才需要重算。
+  // 原来每轮都把全部行列从头扫到不动点，profile 显示 93% 的时间耗在多余的 lineSolve 调用上。
+  const colScratch = new Uint8Array(rows);
+  const rowOut = new Uint8Array(cols);
+  const colOut = new Uint8Array(rows);
+  const inRowQ = new Uint8Array(rows);
+  const inColQ = new Uint8Array(cols);
+
   const propagate = (grid) => {
-    let changed = true;
-    while (changed) {
-      changed = false;
-      for (let r = 0; r < rows; r++) {
-        if (r === skipRow) continue;
+    const rowQ = [];
+    const colQ = [];
+    inRowQ.fill(0);
+    inColQ.fill(0);
+    for (let r = 0; r < rows; r++) {
+      if (r === skipRow) continue;
+      rowQ.push(r);
+      inRowQ[r] = 1;
+    }
+    for (let c = 0; c < cols; c++) {
+      if (c === skipCol) continue;
+      colQ.push(c);
+      inColQ[c] = 1;
+    }
+
+    let ticks = 0;
+    while (rowQ.length || colQ.length) {
+      // 每 32 条线查一次时钟，避免 nowMs 本身成为开销
+      if ((++ticks & 31) === 0 && nowMs() - t0 > deadlineMs) return true;
+
+      if (rowQ.length) {
+        const r = rowQ.pop();
+        inRowQ[r] = 0;
         const line = grid.subarray(r * cols, r * cols + cols);
-        const res = lineSolve(cols, rowClues[r], line);
+        const res = lineSolve(cols, rowClues[r], line, rowOut);
         if (!res) return false;
         for (let c = 0; c < cols; c++) {
-          if (line[c] === UNKNOWN && res[c] !== UNKNOWN) {
-            line[c] = res[c];
-            changed = true;
+          if (line[c] !== UNKNOWN || res[c] === UNKNOWN) continue;
+          line[c] = res[c];
+          if (c !== skipCol && !inColQ[c]) {
+            inColQ[c] = 1;
+            colQ.push(c);
           }
         }
-      }
-      for (let c = 0; c < cols; c++) {
-        if (c === skipCol) continue;
-        const line = new Uint8Array(rows);
-        for (let r = 0; r < rows; r++) line[r] = grid[r * cols + c];
-        const res = lineSolve(rows, colClues[c], line);
+      } else {
+        const c = colQ.pop();
+        inColQ[c] = 0;
+        for (let r = 0; r < rows; r++) colScratch[r] = grid[r * cols + c];
+        const res = lineSolve(rows, colClues[c], colScratch, colOut);
         if (!res) return false;
         for (let r = 0; r < rows; r++) {
-          if (grid[r * cols + c] === UNKNOWN && res[r] !== UNKNOWN) {
-            grid[r * cols + c] = res[r];
-            changed = true;
+          if (colScratch[r] !== UNKNOWN || res[r] === UNKNOWN) continue;
+          grid[r * cols + c] = res[r];
+          if (r !== skipRow && !inRowQ[r]) {
+            inRowQ[r] = 1;
+            rowQ.push(r);
           }
         }
       }
-      if (nowMs() - t0 > deadlineMs) return true; // 超时先返回，交给外层判定
     }
     return true;
   };
 
   const solutions = [];
   let timedOut = false;
+  let nodeCount = 0;
+  const pickCol = new Uint8Array(rows);
 
   const search = (grid) => {
     if (solutions.length >= maxSolutions || timedOut) return;
@@ -807,26 +943,39 @@ export function solvePuzzle(rowClues, colClues, opts = {}) {
       timedOut = true;
       return;
     }
-    // 挑未知格最少的一行/一列做分支
+    nodeCount++;
+    // 挑「合法排布数最少」的一行/一列做分支：比按未知格多少挑准得多，
+    // 排布数越少，这一层的分支就越窄。排布数为 0 说明该线已放不下，整枝剪掉。
     let bestType = null;
     let bestIndex = -1;
-    let bestCount = Infinity;
+    let bestPlan = Infinity;
+    let bestUnknown = Infinity;
+
     for (let r = 0; r < rows; r++) {
       if (r === skipRow) continue;
-      let cnt = 0;
-      for (let c = 0; c < cols; c++) if (grid[r * cols + c] === UNKNOWN) cnt++;
-      if (cnt > 0 && cnt < bestCount) {
-        bestCount = cnt;
+      let unknown = 0;
+      for (let c = 0; c < cols; c++) if (grid[r * cols + c] === UNKNOWN) unknown++;
+      if (unknown === 0) continue;
+      const plan = countLineMasks(cols, rowClues[r], grid.subarray(r * cols, r * cols + cols), bestPlan);
+      if (plan === 0) return;
+      if (plan < bestPlan || (plan === bestPlan && unknown < bestUnknown)) {
+        bestPlan = plan;
+        bestUnknown = unknown;
         bestType = 'row';
         bestIndex = r;
       }
     }
     for (let c = 0; c < cols; c++) {
       if (c === skipCol) continue;
-      let cnt = 0;
-      for (let r = 0; r < rows; r++) if (grid[r * cols + c] === UNKNOWN) cnt++;
-      if (cnt > 0 && cnt < bestCount) {
-        bestCount = cnt;
+      let unknown = 0;
+      for (let r = 0; r < rows; r++) if (grid[r * cols + c] === UNKNOWN) unknown++;
+      if (unknown === 0) continue;
+      for (let r = 0; r < rows; r++) pickCol[r] = grid[r * cols + c];
+      const plan = countLineMasks(rows, colClues[c], pickCol, bestPlan);
+      if (plan === 0) return;
+      if (plan < bestPlan || (plan === bestPlan && unknown < bestUnknown)) {
+        bestPlan = plan;
+        bestUnknown = unknown;
         bestType = 'col';
         bestIndex = c;
       }
@@ -836,21 +985,38 @@ export function solvePuzzle(rowClues, colClues, opts = {}) {
       return;
     }
 
-    // 在该线上枚举每一个未知格
-    const cells = [];
-    if (bestType === 'row') {
-      for (let c = 0; c < cols; c++) if (grid[bestIndex * cols + c] === UNKNOWN) cells.push(bestIndex * cols + c);
-    } else {
-      for (let r = 0; r < rows; r++) if (grid[r * cols + bestIndex] === UNKNOWN) cells.push(r * cols + bestIndex);
+    // 读取该线当前已知格与线索
+    const isRow = bestType === 'row';
+    const len = isRow ? cols : rows;
+    const clue = isRow ? rowClues[bestIndex] : colClues[bestIndex];
+    const known = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      known[i] = isRow ? grid[bestIndex * cols + i] : grid[i * cols + bestIndex];
+    }
+    const cellOf = (i) => (isRow ? bestIndex * cols + i : i * cols + bestIndex);
+
+    const masks = enumerateLineMasks(len, clue, known, MASK_BRANCH_CAP + 1);
+    if (masks.length === 0) return; // 该线已矛盾（propagate 本应拦截，这里兜底）
+
+    if (masks.length <= MASK_BRANCH_CAP) {
+      // 按整条线的合法排布分支：一次施加该线的联合线索，避免逐格试探带来的深层回溯
+      for (const mask of masks) {
+        const next = Uint8Array.from(grid);
+        for (let i = 0; i < len; i++) next[cellOf(i)] = mask[i] ? BLACK : WHITE;
+        if (propagate(next)) search(next);
+        if (solutions.length >= maxSolutions || timedOut) return;
+      }
+      return;
     }
 
+    // 线索太弱、合法排布过多：退回逐格黑白二分支
+    const cells = [];
+    for (let i = 0; i < len; i++) if (known[i] === UNKNOWN) cells.push(cellOf(i));
     for (const idx of cells) {
       for (const value of [BLACK, WHITE]) {
         const next = Uint8Array.from(grid);
         next[idx] = value;
-        if (propagate(next)) {
-          search(next);
-        }
+        if (propagate(next)) search(next);
         if (solutions.length >= maxSolutions || timedOut) return;
       }
     }
@@ -868,7 +1034,45 @@ export function solvePuzzle(rowClues, colClues, opts = {}) {
     return { status: 'solved', grid, grids: [grid], solutions: 1, ms: nowMs() - t0, logicOnly: true };
   }
 
+  // 搜索前先估这题的「可搜性」：如果连最紧的一条线都还有海量排布，
+  // 那搜索等于大海捞针，直接快速失败比让用户干等更有用。
+  // 判据取所有线里的最小值，所以只要有一条线够紧就不会误拦。
+  const weakPlanLimit = opts.weakPlanLimit == null ? 20000 : opts.weakPlanLimit;
+  if (weakPlanLimit > 0) {
+    let minPlan = Infinity;
+    for (let r = 0; r < rows && minPlan > 1; r++) {
+      if (r === skipRow) continue;
+      const plan = countLineMasks(cols, rowClues[r], grid.subarray(r * cols, r * cols + cols), weakPlanLimit + 1);
+      if (plan === 0) {
+        return { status: 'contradiction', grid: null, grids: [], solutions: 0, ms: nowMs() - t0, reason: '第 ' + (r + 1) + ' 行已经放不下' };
+      }
+      if (plan < minPlan) minPlan = plan;
+    }
+    for (let c = 0; c < cols && minPlan > 1; c++) {
+      if (c === skipCol) continue;
+      for (let r = 0; r < rows; r++) pickCol[r] = grid[r * cols + c];
+      const plan = countLineMasks(rows, colClues[c], pickCol, weakPlanLimit + 1);
+      if (plan === 0) {
+        return { status: 'contradiction', grid: null, grids: [], solutions: 0, ms: nowMs() - t0, reason: '第 ' + (c + 1) + ' 列已经放不下' };
+      }
+      if (plan < minPlan) minPlan = plan;
+    }
+    if (minPlan > weakPlanLimit) {
+      return {
+        status: 'weak',
+        grid,
+        grids: [],
+        solutions: 0,
+        ms: nowMs() - t0,
+        reason: `线索太弱：最紧的一条线仍有 ${minPlan > weakPlanLimit ? weakPlanLimit + '+' : minPlan} 种排布，靠搜索解不现实`
+      };
+    }
+    if (NG_DEBUG) console.log('[ng] minPlan', minPlan);
+  }
+
   search(grid);
+
+  if (NG_DEBUG) console.log('[ng] nodes', nodeCount, 'solutions', solutions.length, 'timedOut', timedOut);
 
   if (timedOut && !solutions.length) {
     return { status: 'timeout', grid, grids: [], solutions: 0, ms: nowMs() - t0, reason: '搜索超时，题目可能多解且约束太弱' };
