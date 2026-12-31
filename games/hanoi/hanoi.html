@@ -6,9 +6,9 @@
   <title>汉诺塔 · 把这一摞搬到终点</title>
   <meta name="description" content="汉诺塔（Tower of Hanoi）纯前端小游戏：8 关 3~10 个盘，星级按最少步数判定，支持撤销、金币提示、键盘操作，进度与成绩存在本机浏览器。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234c5cf5'/%3E%3Cg fill='%23fff'%3E%3Crect x='5' y='22' width='22' height='3.4' rx='1.7'/%3E%3Crect x='9' y='17' width='14' height='3.4' rx='1.7'/%3E%3Crect x='13' y='12' width='6' height='3.4' rx='1.7'/%3E%3C/g%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../../src/css/base.css?v=20261231-1753">
-  <link rel="stylesheet" href="../../src/css/components.css?v=20261231-1753">
-  <link rel="stylesheet" href="./hanoi.css?v=20261231-1753">
+  <link rel="stylesheet" href="../../src/css/base.css?v=20261231-1759">
+  <link rel="stylesheet" href="../../src/css/components.css?v=20261231-1759">
+  <link rel="stylesheet" href="./hanoi.css?v=20261231-1759">
 </head>
 <body>
 <div class="app hn-app">
@@ -35,11 +35,11 @@
     <div class="hn-summary">
       <div class="hn-summary-cell">
         <span>已通关</span>
-        <b id="sumCleared">0 / 8</b>
+        <b id="sumCleared">0 / 20</b>
       </div>
       <div class="hn-summary-cell">
         <span>星星</span>
-        <b id="sumStars">0 / 24</b>
+        <b id="sumStars">0 / 60</b>
       </div>
       <div class="hn-summary-cell">
         <span>金币</span>
@@ -48,13 +48,13 @@
     </div>
     <div class="hn-progress"><i id="progressBar"></i></div>
     <div id="levelGrid" class="hn-level-grid"></div>
-    <p class="hn-footnote">盘数越多越吃步数：n 个盘最少要搬 2<sup>n</sup> − 1 次。成绩与解锁进度都存在这台浏览器里。</p>
+    <p class="hn-footnote">20 关：前 8 关整摞盘从零搬，n 个盘最少要搬 2<sup>n</sup> − 1 次；第 9 关起是「残局还原」，开局盘就是散的，最少步数按局面算。成绩与解锁进度都存在这台浏览器里。</p>
   </section>
 
   <!-- 游戏页 -->
   <section id="viewGame" class="hn-view" hidden>
     <div class="hn-meta">
-      <div class="hn-meta-item">第 <b id="levelNo">1</b> 关 · <b id="diskNo">3</b> 盘</div>
+      <div class="hn-meta-item">第 <b id="levelNo">1</b> 关 · <b id="diskNo">3</b> 盘<span id="levelMode" class="hn-mode"></span></div>
       <div class="hn-meta-item hn-clock" id="timer">00:00</div>
       <div class="hn-meta-item">步数 <b id="steps">0</b> / 最少 <b id="optimal">7</b></div>
     </div>
@@ -113,6 +113,7 @@
         <li>一次只能搬一个盘，而且只能搬某根柱子<b>最上面</b>的那个；大盘不能压在小盘上。</li>
         <li>操作：点一根柱子拿起顶盘（盘会上浮），再点另一根柱子放下；点回原柱或按 Esc 放回。键盘 <b>1 / 2 / 3</b> 等价于点三根柱子，<b>U</b> 撤销、<b>R</b> 重开。</li>
         <li>步数：n 个盘的理论最少步数是 2<sup>n</sup> − 1。踩着最少步数通关得 <b>三星</b>，多花 15%（至少 2 步）以内两星，其余一星。</li>
+        <li>残局：第 9 关起开局是打散的局面，盘数继续往上加，最少步数按当前局面算，页面上的「最少」就是它。</li>
         <li>金币：过关按星级发 6 / 4 / 2 枚，第一次通关另加 3 枚；<span id="helpHintNote">「提示」现在免费，会说出当前局面下的最优下一步。</span></li>
         <li>「自动玩」会按最优路线把这摞盘自己搬完，一步一格看得清；想中途接手，点一下「暂停」或直接点柱子。</li>
         <li>撤销不额外计步，但每一步都会被算进步数里，所以刷星靠的是想清楚再动手。</li>
@@ -145,6 +146,6 @@
   </div>
 </div>
 
-<script type="module" src="./hanoi.js?v=20261231-1753"></script>
+<script type="module" src="./hanoi.js?v=20261231-1759"></script>
 </body>
 </html>

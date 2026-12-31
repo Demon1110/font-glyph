@@ -18,8 +18,9 @@ import {
   stackOf,
   canMove,
   applyMove,
-  optimalSteps,
   isSolved,
+  solve,
+  scramble,
   nextMove,
   starsFor,
   coinReward,
@@ -28,7 +29,48 @@ import {
 
 /* ---------- 关卡与存档 ---------- */
 
-const LEVELS = [3, 4, 5, 6, 7, 8, 9, 10];
+/* 前 8 关经典递进：整摞盘在起点，从零搬，最少步数 2^n − 1。
+   第 9 关起换成「残局还原」：开局是一副打散过的盘（steps 就是它离还原的
+   最少步数，同一关每次都一样），盘数照样往上走，但步数停在几十步，玩得动。 */
+const LEVELS = [
+  { disks: 3 },
+  { disks: 4 },
+  { disks: 5 },
+  { disks: 6 },
+  { disks: 7 },
+  { disks: 8 },
+  { disks: 9 },
+  { disks: 10 },
+  { disks: 6, steps: 12 },
+  { disks: 7, steps: 16 },
+  { disks: 7, steps: 22 },
+  { disks: 8, steps: 28 },
+  { disks: 8, steps: 36 },
+  { disks: 9, steps: 44 },
+  { disks: 9, steps: 54 },
+  { disks: 10, steps: 64 },
+  { disks: 10, steps: 76 },
+  { disks: 11, steps: 88 },
+  { disks: 11, steps: 100 },
+  { disks: 12, steps: 118 }
+];
+
+/* 每关的开局局面与最少步数只算一次：残局最少步数就是 steps，
+   经典关是 2^n − 1（照样走一遍 solve()，两套算法互为校验）。 */
+const PLANS = LEVELS.map((cfg, i) => {
+  const level = i + 1;
+  const start = cfg.steps
+    ? scramble(cfg.disks, level * 7919 + 13, cfg.steps)
+    : newState(cfg.disks);
+  return {
+    level,
+    disks: cfg.disks,
+    mixed: !!cfg.steps,
+    start,
+    optimal: solve(start).length
+  };
+});
+
 const HINT_COST = 6;
 /* 提示先免费：自己玩的时候不想被金币卡住。扣币那条路留着，把这里改回 false 就恢复收费，
    顶栏价签、说明文案、金币判定都跟着 HINT_FREE 走。 */
@@ -59,6 +101,7 @@ const el = {
   levelGrid: $('levelGrid'),
   levelNo: $('levelNo'),
   diskNo: $('diskNo'),
+  levelMode: $('levelMode'),
   timer: $('timer'),
   steps: $('steps'),
   optimal: $('optimal'),
@@ -140,9 +183,8 @@ function renderMenu() {
   el.sumStars.textContent = `${starCount()} / ${total * 3}`;
   el.progressBar.style.width = `${(done / total) * 100}%`;
 
-  el.levelGrid.innerHTML = LEVELS.map((n, i) => {
-    const level = i + 1;
-    const opt = optimalSteps(n);
+  el.levelGrid.innerHTML = PLANS.map((plan) => {
+    const level = plan.level;
     if (!isUnlocked(level)) {
       return `<button class="hn-level is-lock" type="button" disabled>
         <span class="hn-level-no">第 ${level} 关</span>
@@ -156,7 +198,7 @@ function renderMenu() {
     return `<button class="hn-level${rec && rec.cleared ? ' is-done' : ''}" type="button" data-level="${level}">
       <span class="hn-level-no">第 ${level} 关</span>
       ${starsHtml(stars)}
-      <span class="hn-level-meta">${n} 个盘 · 最少 ${opt} 步</span>
+      <span class="hn-level-meta">${plan.disks} ${plan.mixed ? '盘残局' : '个盘'} · 最少 ${plan.optimal} 步</span>
       <span class="hn-level-best">${best}</span>
     </button>`;
   }).join('');
@@ -220,7 +262,7 @@ function buildDisks() {
     disk.className = 'hn-disk';
     disk.dataset.size = String(s);
     disk.textContent = String(s);
-    disk.style.setProperty('--hn-tone', `var(--hn-c${((s - 1) % 10) + 1})`);
+    disk.style.setProperty('--hn-tone', `var(--hn-c${((s - 1) % 12) + 1})`);
     el.disks.appendChild(disk);
     G.diskEls[s] = disk;
   }
@@ -247,11 +289,14 @@ function stopTimer() {
 function startLevel(level) {
   stopTimer();
   stopAuto();
-  const n = LEVELS[level - 1];
+  const plan = PLANS[level - 1];
+  const n = plan.disks;
   G = {
     level,
     n,
-    pos: newState(n),
+    mixed: plan.mixed,
+    optimal: plan.optimal,
+    pos: plan.start.slice(),
     steps: 0,
     seconds: 0,
     started: false,
@@ -263,7 +308,8 @@ function startLevel(level) {
 
   el.levelNo.textContent = String(level);
   el.diskNo.textContent = String(n);
-  el.optimal.textContent = String(optimalSteps(n));
+  el.levelMode.textContent = plan.mixed ? '（残局）' : '';
+  el.optimal.textContent = String(plan.optimal);
   el.steps.textContent = '0';
   el.timer.textContent = '00:00';
   el.tipLine.textContent = TIP_DEFAULT;
@@ -441,7 +487,7 @@ function win() {
   G.picked = 0;
   paint();
 
-  const opt = optimalSteps(G.n);
+  const opt = G.optimal;
   const stars = starsFor(G.steps, opt);
   const rec = record.levels[G.level] ||
     (record.levels[G.level] = { cleared: false, stars: 0, best: null, time: null });
@@ -462,7 +508,7 @@ function win() {
   el.resultStars.innerHTML = starItems(stars);
   el.resultSub.textContent = stars < 3
     ? `第 ${G.level} 关 · 再省 ${G.steps - opt} 步就是三星`
-    : `第 ${G.level} 关 · ${G.n} 个盘，踩着最少步数`;
+    : `第 ${G.level} 关 · ${G.n} 个盘${G.mixed ? '残局' : ''}，踩着最少步数`;
   el.resultSteps.textContent = G.steps === opt ? `${G.steps}（最优）` : String(G.steps);
   el.resultOptimal.textContent = String(opt);
   el.resultTime.textContent = fmtTime(G.seconds);

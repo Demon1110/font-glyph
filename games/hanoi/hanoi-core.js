@@ -55,6 +55,62 @@ export function optimalSteps(n) {
   return 2 ** n - 1;
 }
 
+/** 可复现的伪随机（mulberry32），残局打散用 */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 从当前局面走到目标塔还得几步（就是 solve() 的长度，但只算数、不生成步序）。
+ * 递归结构与 solve() 一致：搬第 k 号盘之前，1~k-1 必须先整体叠到另一根柱子。
+ */
+export function distanceTo(pos, target = GOAL) {
+  const dist = (k, t) => {
+    if (k === 0) return 0;
+    const p = pos[k];
+    if (p === t) return dist(k - 1, t);
+    return dist(k - 1, 3 - p - t) + 1 + 2 ** (k - 1) - 1;
+  };
+  return dist(pos.length - 1, target);
+}
+
+/**
+ * 造一副「离还原正好 steps 步」的残局。
+ *
+ * 顺着状态图往外走是走不动的（距离 1 的局面常常没有距离 2 的邻居），
+ * 所以反过来按距离拆：让 1~m 号盘还原到 t 柱要 k 步，
+ * - k < 2^(m-1)：m 号盘只能已经落在 t 上，剩下的步数全花在 1~m-1 上；
+ * - 否则：m 号盘落在另外两根柱子之一 p，1~m-1 先得整体叠到剩下那根 aux，
+ *   再花 1 步搬 m、2^(m-1)-1 步把塔叠回去，于是 k 减去 2^(m-1)，目标换成 aux。
+ * 逐层往下拆到 1 号盘，局面就定下来了；同一个 seed 每次都得到同一副残局。
+ */
+export function scramble(n, seed, steps) {
+  const rnd = mulberry32(seed);
+  const pos = new Uint8Array(n + 1);
+  let k = Math.max(0, Math.min(Math.floor(steps), optimalSteps(n)));
+  let t = GOAL;
+
+  for (let m = n; m >= 1; m--) {
+    const half = 2 ** (m - 1);
+    if (k < half) {
+      pos[m] = t;
+      continue;
+    }
+    const p = t === 0 ? (rnd() < 0.5 ? 1 : 2) : t === 1 ? (rnd() < 0.5 ? 0 : 2) : (rnd() < 0.5 ? 0 : 1);
+    pos[m] = p;
+    k -= half;
+    t = 3 - p - t;
+  }
+  return pos;
+}
+
 /** 是否已经全部落到终点柱 */
 export function isSolved(pos, target = GOAL) {
   for (let d = 1; d < pos.length; d++) if (pos[d] !== target) return false;

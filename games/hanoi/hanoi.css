@@ -14,6 +14,8 @@
   --hn-c8: #2f9e44;
   --hn-c9: #ae3ec9;
   --hn-c10: #0c8599;
+  --hn-c11: #5c940d;
+  --hn-c12: #495057;
 }
 
 /* author 样式里的 display 会顶掉 [hidden] 的 UA 默认 display:none */
@@ -110,12 +112,14 @@
 .hn-summary-cell span {
   font-size: 11.5px;
   color: var(--text-mute);
+  white-space: nowrap;
 }
 
 .hn-summary-cell b {
   font-size: 15px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .hn-progress {
@@ -247,6 +251,13 @@
 }
 
 .hn-meta b { color: var(--text); font-weight: 650; }
+
+/* 「残局」小标：只在第 9 关起出现 */
+.hn-mode {
+  margin-left: 3px;
+  font-size: 11.5px;
+  color: var(--accent);
+}
 
 .hn-clock {
   padding: 1px 8px;
@@ -614,7 +625,7 @@
   }
 
   .hn-summary { gap: 8px; }
-  .hn-summary-cell { padding: 9px 11px; }
+  .hn-summary-cell { padding: 9px 10px; gap: 6px; }
   .hn-summary-cell span { font-size: 11px; }
   .hn-summary-cell b { font-size: 13.5px; }
   .hn-level-grid { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
