@@ -2,7 +2,7 @@
  * 数织（Nonogram / Picross）
  *
  * 题目怎么来：按难度密度随机生成一张 0/1 图案，再从每行 / 每列的连续 1 段推出数字提示。
- * 随机图案不保证唯一解，但判定以本局生成的图案为准——玩家涂黑格子与答案完全一致即过关。
+ * 小棋盘会用求解器校验唯一解；超出可证明范围的大棋盘退回随机图案，过关判定以本局答案为准。
  *
  * 页面三个视图：难度菜单 / 历史记录 / 游戏页；成绩、金币按难度分档存在 localStorage。
  * 棋盘用一块 canvas 画：左侧行提示、顶部列提示、中间格子，100×100 也能渲染。
@@ -11,14 +11,15 @@
 import { $, escHtml, toastLazy } from '../../src/js/core/dom.js';
 import { readJson, writeJson } from '../../src/js/core/storage.js';
 import {
-  computeClues,
-  buildPuzzle,
+  generatePuzzle,
+  cluesOf,
   rowSolved,
   colSolved,
   autoCrossSolved,
   isSolved,
   fmtTime
 } from './nonogram-core.js';
+import { solvePuzzle } from '../nonogram-scan/nonogram-scan-core.js';
 
 /* ---------- 难度配置 ---------- */
 
@@ -79,6 +80,17 @@ const dpr = Math.min(2, window.devicePixelRatio || 1);
 const MIN_CELL = 5;
 const MAX_CELL = 120;
 
+/* 唯一解证明：格数超过上限的棋盘求解代价过高，不再跑求解器，退回随机出题 */
+const PROVE_MAX_CELLS = 100;
+const SOLVER_DEADLINE_MS = 400;
+const GEN_ATTEMPTS = 24;
+
+function makeSolver(rows, cols) {
+  if (rows * cols > PROVE_MAX_CELLS) return null;
+  return (rowClues, colClues) =>
+    solvePuzzle(rowClues, colClues, { maxSolutions: 2, deadlineMs: SOLVER_DEADLINE_MS });
+}
+
 /* ---------- 本局状态 ---------- */
 
 let G = null;
@@ -119,13 +131,17 @@ function diffConfig(d) {
 
 function startGame(cfg) {
   stopTimer();
-  const solution = buildPuzzle(cfg.rows, cfg.cols, cfg.density);
+  const solution = generatePuzzle(cfg.rows, cfg.cols, cfg.density, {
+    solver: makeSolver(cfg.rows, cfg.cols),
+    maxAttempts: GEN_ATTEMPTS
+  });
+  const { rowClues, colClues } = cluesOf(solution, cfg.rows, cfg.cols);
   G = {
     cfg,
     solution,
     player: new Uint8Array(cfg.rows * cfg.cols),
-    rowClues: [],
-    colClues: [],
+    rowClues,
+    colClues,
     mistakes: 0,
     seconds: 0,
     started: false,
@@ -135,16 +151,6 @@ function startGame(cfg) {
     flash: null,
     hover: null
   };
-  for (let y = 0; y < cfg.rows; y++) {
-    const line = [];
-    for (let x = 0; x < cfg.cols; x++) line.push(solution[y * cfg.cols + x]);
-    G.rowClues.push(computeClues(line));
-  }
-  for (let x = 0; x < cfg.cols; x++) {
-    const line = [];
-    for (let y = 0; y < cfg.rows; y++) line.push(solution[y * cfg.cols + x]);
-    G.colClues.push(computeClues(line));
-  }
 
   el.timer.textContent = '00:00';
   el.coins.textContent = String(record.coins);

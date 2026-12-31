@@ -47,6 +47,45 @@ export function buildPuzzle(rows, cols, density, rnd = Math.random) {
   return sol;
 }
 
+/** 由答案图案反推全部行列线索；空线索归一为 []（solvePuzzle 不认 [0]） */
+export function cluesOf(solution, rows, cols) {
+  const rowClues = [];
+  for (let y = 0; y < rows; y++) {
+    const line = Array.from(solution.subarray(y * cols, y * cols + cols));
+    const c = computeClues(line);
+    rowClues.push(c.length === 1 && c[0] === 0 ? [] : c);
+  }
+  const colClues = [];
+  for (let x = 0; x < cols; x++) {
+    const line = [];
+    for (let y = 0; y < rows; y++) line.push(solution[y * cols + x]);
+    const c = computeClues(line);
+    colClues.push(c.length === 1 && c[0] === 0 ? [] : c);
+  }
+  return { rowClues, colClues };
+}
+
+/**
+ * 出题：随机生成图案，并用注入的求解器校验唯一解。
+ * solver(rowClues, colClues) → { status }，status === 'solved' 视为唯一解。
+ * 未传 solver（大棋盘不做唯一解证明）或重试 maxAttempts 次仍未证明唯一时，退回最后一个随机图案。
+ */
+export function generatePuzzle(rows, cols, density, opts = {}) {
+  const rnd = opts.rnd || Math.random;
+  const maxAttempts = opts.maxAttempts || 24;
+  const solver = opts.solver || null;
+  let fallback = null;
+  for (let t = 0; t < maxAttempts; t++) {
+    const sol = buildPuzzle(rows, cols, density, rnd);
+    fallback = sol;
+    if (!solver) return sol;
+    const { rowClues, colClues } = cluesOf(sol, rows, cols);
+    const res = solver(rowClues, colClues);
+    if (res && res.status === 'solved') return sol;
+  }
+  return fallback;
+}
+
 /** 某一行是否已与答案一致（只认填色，叉号 / 问号不影响） */
 export function rowSolved(solution, player, cols, y) {
   for (let x = 0; x < cols; x++) {

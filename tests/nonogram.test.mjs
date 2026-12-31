@@ -2,6 +2,8 @@
 import {
   computeClues,
   buildPuzzle,
+  generatePuzzle,
+  cluesOf,
   rowSolved,
   colSolved,
   autoCrossSolved,
@@ -102,6 +104,34 @@ eq('首尾分段', computeClues([1, 0, 1, 1, 0, 1]), [1, 2, 1]);
   const ch3 = autoCrossSolved(sol, p3, 3, 2);
   ok('全空时不改动', !ch3);
   eq('全空保持原样', Array.from(p3), [0, 0, 0, 0, 0, 0]);
+}
+
+/* 4c. 唯一解出题 */
+{
+  const sol = Uint8Array.from([1, 0, 1, 0, 1, 0]); // 2 行 3 列
+  const { rowClues, colClues } = cluesOf(sol, 2, 3);
+  eq('线索汇总：行', rowClues, [[1, 1], [1]]);
+  eq('线索汇总：列', colClues, [[1], [1], [1]]);
+
+  // 无求解器：直接返回随机图案
+  const plain = generatePuzzle(5, 5, 0.5);
+  ok('无求解器返回 25 格', plain.length === 25);
+
+  // 求解器全部否决：退回最后一个随机图案
+  const reject = () => ({ status: 'multi' });
+  const fb = generatePuzzle(6, 6, 0.5, { solver: reject, maxAttempts: 5 });
+  ok('全否决退回随机图案', fb.length === 36);
+
+  // 求解器认可第一个：直接采用
+  const accept = () => ({ status: 'solved' });
+  const one = generatePuzzle(4, 4, 0.5, { solver: accept, maxAttempts: 3 });
+  ok('认可时返回图案', one.length === 16);
+
+  // 注入可复现 rnd
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const fixed = generatePuzzle(5, 5, 0.5, { rnd });
+  ok('注入 rnd 可复现长度', fixed.length === 25);
 }
 
 /* 5. 时间格式化 */
