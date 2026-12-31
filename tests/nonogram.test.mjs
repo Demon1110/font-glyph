@@ -1,0 +1,94 @@
+// games/nonogram/nonogram-core.js 的 node 断言测试：出题、提示、完成判定、时间格式化。跑法：node tests/nonogram.test.mjs
+import {
+  computeClues,
+  buildPuzzle,
+  rowSolved,
+  colSolved,
+  isSolved,
+  fmtTime
+} from '../games/nonogram/nonogram-core.js';
+
+let pass = 0;
+const fail = [];
+const ok = (name, cond, extra) => {
+  if (cond) { pass++; console.log(`PASS ${name}`); }
+  else { fail.push(name); console.log(`FAIL ${name}${extra ? ' -> ' + JSON.stringify(extra) : ''}`); }
+};
+const eq = (name, a, b) => ok(name, JSON.stringify(a) === JSON.stringify(b), { got: a, want: b });
+
+/* 1. 提示计算 */
+eq('连续段合并', computeClues([1, 1, 0, 1, 0, 0, 1, 1, 1]), [2, 1, 3]);
+eq('全空返回 0', computeClues([0, 0, 0]), [0]);
+eq('全满返回长度', computeClues([1, 1, 1, 1]), [4]);
+eq('首尾分段', computeClues([1, 0, 1, 1, 0, 1]), [1, 2, 1]);
+
+/* 2. 出题：墨量区间、非空非满 */
+{
+  // 固定伪随机，保证可复现
+  let seed = 42;
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  for (const [rows, cols, density] of [[5, 5, .55], [15, 15, .45], [40, 40, .38], [100, 100, .45]]) {
+    const sol = buildPuzzle(rows, cols, density, rnd);
+    const filled = sol.reduce((a, b) => a + b, 0);
+    const ratio = filled / sol.length;
+    ok(`${rows}×${cols} 墨量在区间内`, ratio >= 0.12 && ratio <= 0.7, { ratio });
+    ok('不是全空', filled > 0);
+    ok('不是全满', filled < sol.length);
+  }
+}
+
+/* 3. 提示与答案一致 */
+{
+  const sol = Uint8Array.from([
+    1, 1, 0, 1, 0,
+    0, 0, 1, 1, 1,
+    1, 0, 0, 0, 1,
+    0, 1, 1, 0, 0,
+    1, 1, 1, 1, 0
+  ]);
+  const cols = 5, rows = 5;
+  const rowClues = [];
+  const colClues = [];
+  for (let y = 0; y < rows; y++) {
+    const line = [];
+    for (let x = 0; x < cols; x++) line.push(sol[y * cols + x]);
+    rowClues.push(computeClues(line));
+  }
+  for (let x = 0; x < cols; x++) {
+    const line = [];
+    for (let y = 0; y < rows; y++) line.push(sol[y * cols + x]);
+    colClues.push(computeClues(line));
+  }
+  eq('行提示', rowClues, [[2, 1], [3], [1, 1], [2], [4]]);
+  eq('列提示', colClues, [[1, 1, 1], [1, 2], [1, 2], [2, 1], [2]]);
+}
+
+/* 4. 完成判定 */
+{
+  const sol = Uint8Array.from([1, 0, 1, 1, 0, 1]);
+  const player = Uint8Array.from([1, 0, 1, 1, 0, 1]);
+  ok('完全一致判过关', isSolved(sol, player));
+
+  player[1] = 1; // 错填一个空格
+  ok('多填一格判未过关', !isSolved(sol, player));
+
+  const cols = 2, rows = 3;
+  const p2 = Uint8Array.from([1, 0, 0, 1, 0, 1]);
+  ok('行判定：首行已完成', rowSolved(sol, p2, cols, 0));
+  ok('行判定：次行未完成', !rowSolved(sol, p2, cols, 1));
+  ok('列判定：首列未完成', !colSolved(sol, p2, cols, rows, 0));
+  ok('列判定：次列已完成', colSolved(sol, p2, cols, rows, 1));
+}
+
+/* 5. 时间格式化 */
+eq('0 秒', fmtTime(0), '00:00');
+eq('个位秒', fmtTime(7), '00:07');
+eq('满分秒', fmtTime(65), '01:05');
+eq('超过一小时', fmtTime(3725), '62:05');
+eq('负数兜底', fmtTime(-3), '00:00');
+
+console.log(fail.length ? `\nproblems: ${fail.length}` : `\nall ok (${pass})`);
+process.exit(fail.length ? 1 : 0);

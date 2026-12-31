@@ -1,0 +1,613 @@
+/**
+ * 数织（Nonogram / Picross）
+ *
+ * 题目怎么来：按难度密度随机生成一张 0/1 图案，再从每行 / 每列的连续 1 段推出数字提示。
+ * 随机图案不保证唯一解，但判定以本局生成的图案为准——玩家涂黑格子与答案完全一致即过关。
+ *
+ * 页面三个视图：难度菜单 / 历史记录 / 游戏页；成绩、金币按难度分档存在 localStorage。
+ * 棋盘用一块 canvas 画：左侧行提示、顶部列提示、中间格子，100×100 也能渲染。
+ */
+
+import { $, escHtml, toastLazy } from '../../src/js/core/dom.js';
+import { readJson, writeJson } from '../../src/js/core/storage.js';
+import {
+  computeClues,
+  buildPuzzle,
+  rowSolved,
+  colSolved,
+  isSolved,
+  fmtTime
+} from './nonogram-core.js';
+
+/* ---------- 难度配置 ---------- */
+
+const DIFFS = [
+  { key: 'rumen',    label: '入门', n: 5,  density: 0.55, mistakes: 3 },
+  { key: 'jian',     label: '简单', n: 8,  density: 0.50, mistakes: 3 },
+  { key: 'zhong',    label: '中等', n: 10, density: 0.48, mistakes: 3 },
+  { key: 'kun',      label: '困难', n: 15, density: 0.45, mistakes: 5 },
+  { key: 'zhuanjia', label: '专家', n: 20, density: 0.42, mistakes: 5 },
+  { key: 'dashi',    label: '大师', n: 30, density: 0.40, mistakes: 5 },
+  { key: 'wangzhe',  label: '王者', n: 40, density: 0.38, mistakes: 5 }
+];
+
+const STORE_KEY = 'fontglyph-nonogram:v1';
+const MAX_CUSTOM = 100;
+
+let record = readJson(STORE_KEY, { coins: 0, boards: {} });
+
+const el = {
+  viewMenu: $('viewMenu'),
+  viewHistory: $('viewHistory'),
+  viewGame: $('viewGame'),
+  ngTitle: $('ngTitle'),
+  btnBack: $('btnBack'),
+  btnHistory: $('btnHistory'),
+  btnRestart: $('btnRestart'),
+  btnHelpTop: $('btnHelpTop'),
+  diffList: $('diffList'),
+  historyList: $('historyList'),
+  coins: $('coins'),
+  timer: $('timer'),
+  mistake: $('mistake'),
+  stage: $('stage'),
+  board: $('board'),
+  toolbar: $('toolbar'),
+  btnHelp: $('btnHelp'),
+  rowCustom: $('rowCustom'),
+  custRows: $('custRows'),
+  custCols: $('custCols'),
+  custMistakes: $('custMistakes'),
+  custDensity: $('custDensity'),
+  custDensityLabel: $('custDensityLabel'),
+  btnCustomStart: $('btnCustomStart'),
+  resultTitle: $('resultTitle'),
+  resultSub: $('resultSub'),
+  resultTime: $('resultTime'),
+  resultMistake: $('resultMistake'),
+  resultCoin: $('resultCoin'),
+  btnResultMenu: $('btnResultMenu'),
+  btnResultNext: $('btnResultNext')
+};
+
+const ctx = el.board.getContext('2d');
+const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+/* ---------- 本局状态 ---------- */
+
+let G = null;
+let tool = 'fill';
+let painting = false;
+
+const layout = { bandL: 40, bandT: 30, cell: 20, w: 0, h: 0 };
+
+/* ---------- 存储 ---------- */
+
+function saveRecord() {
+  writeJson(STORE_KEY, record);
+}
+
+function boardRec(key) {
+  return record.boards[key];
+}
+
+/* ---------- 出题 ---------- */
+
+function diffConfig(d) {
+  const rec = boardRec(d.key);
+  return {
+    diffKey: d.key,
+    label: d.label,
+    level: ((rec && rec.done) || 0) + 1,
+    rows: d.n,
+    cols: d.n,
+    density: d.density,
+    maxMistakes: d.mistakes
+  };
+}
+
+function startGame(cfg) {
+  stopTimer();
+  const solution = buildPuzzle(cfg.rows, cfg.cols, cfg.density);
+  G = {
+    cfg,
+    solution,
+    player: new Uint8Array(cfg.rows * cfg.cols),
+    rowClues: [],
+    colClues: [],
+    mistakes: 0,
+    seconds: 0,
+    started: false,
+    over: false,
+    won: false,
+    timer: null,
+    flash: null,
+    hover: null
+  };
+  for (let y = 0; y < cfg.rows; y++) {
+    const line = [];
+    for (let x = 0; x < cfg.cols; x++) line.push(solution[y * cfg.cols + x]);
+    G.rowClues.push(computeClues(line));
+  }
+  for (let x = 0; x < cfg.cols; x++) {
+    const line = [];
+    for (let y = 0; y < cfg.rows; y++) line.push(solution[y * cfg.cols + x]);
+    G.colClues.push(computeClues(line));
+  }
+
+  el.timer.textContent = '00:00';
+  el.coins.textContent = String(record.coins);
+  updateMistakeLabel();
+  openView('game');
+  fitCanvas();
+  draw();
+}
+
+/* ---------- 计时 ---------- */
+
+function startTimer() {
+  G.timer = setInterval(() => {
+    if (!G || G.over) return;
+    G.seconds++;
+    el.timer.textContent = fmtTime(G.seconds);
+  }, 1000);
+}
+
+function stopTimer() {
+  if (G && G.timer) {
+    clearInterval(G.timer);
+    G.timer = null;
+  }
+}
+
+/* ---------- 画布布局 ---------- */
+
+function clueFontSize() {
+  const stageW = el.stage.clientWidth || 320;
+  const estCell = stageW / Math.max(G.cfg.cols, G.cfg.rows);
+  if (estCell >= 18) return 13;
+  if (estCell >= 11) return 11;
+  return 9;
+}
+
+function fitCanvas() {
+  const stageW = el.stage.clientWidth || 320;
+  const stageH = Math.max(280, window.innerHeight - 250);
+  const maxCol = Math.max(...G.colClues.map((c) => c.length));
+  const fs = clueFontSize();
+  ctx.font = `${fs}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  // 行提示区按最长一行提示的实际文字宽度留，避免数字压进棋盘
+  let bandL = 34;
+  for (const runs of G.rowClues) {
+    bandL = Math.max(bandL, ctx.measureText(runs.join(' ')).width + 14);
+  }
+  layout.bandL = bandL;
+  layout.bandT = Math.max(26, maxCol * (fs * 1.5) + 10);
+  let cell = Math.min(
+    (stageW - layout.bandL) / G.cfg.cols,
+    (stageH - layout.bandT) / G.cfg.rows,
+    30
+  );
+  cell = Math.max(4, cell);
+  layout.cell = cell;
+  layout.w = layout.bandL + cell * G.cfg.cols;
+  layout.h = layout.bandT + cell * G.cfg.rows;
+  el.board.width = Math.round(layout.w * dpr);
+  el.board.height = Math.round(layout.h * dpr);
+  el.board.style.width = `${Math.round(layout.w)}px`;
+  el.board.style.height = `${Math.round(layout.h)}px`;
+}
+
+/* ---------- 绘制 ---------- */
+
+function drawCross(ctx, px, py) {
+  const c = layout.cell;
+  const pad = c * 0.28;
+  ctx.strokeStyle = '#98a1b0';
+  ctx.lineWidth = Math.max(1.2, c * 0.09);
+  ctx.beginPath();
+  ctx.moveTo(px + pad, py + pad);
+  ctx.lineTo(px + c - pad, py + c - pad);
+  ctx.moveTo(px + c - pad, py + pad);
+  ctx.lineTo(px + pad, py + c - pad);
+  ctx.stroke();
+}
+
+function drawQuestion(ctx, px, py) {
+  ctx.fillStyle = '#b6bdc9';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = `${Math.max(9, layout.cell * 0.55)}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+  ctx.fillText('?', px + layout.cell / 2, py + layout.cell / 2 + 1);
+}
+
+function drawGrid(ctx) {
+  const { bandL, bandT, cell } = layout;
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= G.cfg.cols; i++) {
+    const x = bandL + i * cell;
+    ctx.strokeStyle = i % 5 === 0 ? '#b9c0cc' : '#e4e7ee';
+    ctx.beginPath();
+    ctx.moveTo(Math.round(x) + 0.5, bandT);
+    ctx.lineTo(Math.round(x) + 0.5, bandT + cell * G.cfg.rows);
+    ctx.stroke();
+  }
+  for (let j = 0; j <= G.cfg.rows; j++) {
+    const y = bandT + j * cell;
+    ctx.strokeStyle = j % 5 === 0 ? '#b9c0cc' : '#e4e7ee';
+    ctx.beginPath();
+    ctx.moveTo(bandL, Math.round(y) + 0.5);
+    ctx.lineTo(bandL + cell * G.cfg.cols, Math.round(y) + 0.5);
+    ctx.stroke();
+  }
+}
+
+function drawClues(ctx) {
+  const fs = clueFontSize();
+  ctx.font = `${fs}px ui-monospace, SFMono-Regular, Consolas, monospace`;
+
+  for (let y = 0; y < G.cfg.rows; y++) {
+    const solved = rowSolved(G.solution, G.player, G.cfg.cols, y);
+    ctx.fillStyle = solved ? '#98a1b0' : '#1b1f27';
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    const cy = layout.bandT + y * layout.cell + layout.cell / 2;
+    ctx.fillText(G.rowClues[y].join(' '), layout.bandL - 10, cy);
+  }
+
+  const lineH = fs * 1.5;
+  for (let x = 0; x < G.cfg.cols; x++) {
+    const solved = colSolved(G.solution, G.player, G.cfg.cols, G.cfg.rows, x);
+    ctx.fillStyle = solved ? '#98a1b0' : '#1b1f27';
+    ctx.textAlign = 'center';
+    const runs = G.colClues[x];
+    const cx = layout.bandL + x * layout.cell + layout.cell / 2;
+    runs.forEach((r, i) => {
+      const y = layout.bandT - 6 - (runs.length - 1 - i) * lineH;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(r), cx, y);
+    });
+  }
+}
+
+function draw() {
+  if (!G) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, layout.w, layout.h);
+  ctx.fillStyle = '#f7f8fb';
+  ctx.fillRect(0, 0, layout.w, layout.h);
+
+  // 悬停行列高亮
+  if (G.hover && !G.over) {
+    const { x, y } = G.hover;
+    ctx.fillStyle = 'rgba(76, 92, 245, 0.07)';
+    ctx.fillRect(layout.bandL, layout.bandT + y * layout.cell, layout.cell * G.cfg.cols, layout.cell);
+    ctx.fillRect(layout.bandL + x * layout.cell, layout.bandT, layout.cell, layout.cell * G.cfg.rows);
+  }
+
+  for (let y = 0; y < G.cfg.rows; y++) {
+    for (let x = 0; x < G.cfg.cols; x++) {
+      const i = y * G.cfg.cols + x;
+      const st = G.player[i];
+      const px = layout.bandL + x * layout.cell;
+      const py = layout.bandT + y * layout.cell;
+      if (st === 1) {
+        ctx.fillStyle = '#22304a';
+        ctx.fillRect(px + 0.5, py + 0.5, layout.cell - 1, layout.cell - 1);
+      } else if (st === 2) {
+        drawCross(ctx, px, py);
+      } else if (st === 3) {
+        drawQuestion(ctx, px, py);
+      }
+    }
+  }
+
+  // 错误格红闪
+  if (G.flash) {
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.22)';
+    ctx.fillRect(
+      layout.bandL + G.flash.x * layout.cell,
+      layout.bandT + G.flash.y * layout.cell,
+      layout.cell,
+      layout.cell
+    );
+  }
+
+  drawGrid(ctx);
+  drawClues(ctx);
+}
+
+/* ---------- 交互 ---------- */
+
+function cellFromEvent(e) {
+  const r = el.board.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left - layout.bandL) / layout.cell);
+  const y = Math.floor((e.clientY - r.top - layout.bandT) / layout.cell);
+  if (x < 0 || y < 0 || x >= G.cfg.cols || y >= G.cfg.rows) return null;
+  return { x, y };
+}
+
+function updateMistakeLabel() {
+  el.mistake.textContent = `${G.mistakes}/${G.cfg.maxMistakes}`;
+}
+
+function applyCell(x, y, button) {
+  if (!G || G.over) return;
+  if (!G.started) {
+    G.started = true;
+    startTimer();
+  }
+  const i = y * G.cfg.cols + x;
+  const activeTool = button === 2 ? 'cross' : tool;
+  const cur = G.player[i];
+
+  if (activeTool === 'eraser') {
+    if (cur !== 0) {
+      G.player[i] = 0;
+      draw();
+      checkWin();
+    }
+    return;
+  }
+
+  const next = { fill: 1, cross: 2, question: 3 }[activeTool];
+  if (cur === next) {
+    G.player[i] = 0;
+    draw();
+    checkWin();
+    return;
+  }
+
+  if (activeTool === 'fill') {
+    if (G.solution[i] === 1) {
+      G.player[i] = 1;
+    } else {
+      G.mistakes++;
+      G.flash = { x, y };
+      setTimeout(() => {
+        if (G) {
+          G.flash = null;
+          draw();
+        }
+      }, 600);
+      updateMistakeLabel();
+      draw();
+      if (G.mistakes >= G.cfg.maxMistakes) {
+        fail();
+        return;
+      }
+      return;
+    }
+  } else {
+    G.player[i] = next;
+  }
+  draw();
+  checkWin();
+}
+
+function checkWin() {
+  if (isSolved(G.solution, G.player)) win();
+}
+
+function win() {
+  G.over = true;
+  G.won = true;
+  stopTimer();
+  const b = record.boards[G.cfg.diffKey] ||
+    (record.boards[G.cfg.diffKey] = { done: 0, best: null, total: 0 });
+  b.done++;
+  b.total += G.seconds;
+  if (b.best == null || G.seconds < b.best) b.best = G.seconds;
+  record.coins += 1;
+  saveRecord();
+  el.coins.textContent = String(record.coins);
+
+  el.resultTitle.textContent = '过关';
+  el.resultSub.textContent = `${G.cfg.label} 第 ${G.cfg.level} 关`;
+  el.resultTime.textContent = fmtTime(G.seconds);
+  el.resultMistake.textContent = String(G.mistakes);
+  el.resultCoin.textContent = '+1';
+  el.btnResultNext.textContent = '下一关';
+  openModal('modalResult');
+}
+
+function fail() {
+  G.over = true;
+  G.won = false;
+  stopTimer();
+  el.resultTitle.textContent = '挑战失败';
+  el.resultSub.textContent = '错误次数已用完，再试一次';
+  el.resultTime.textContent = fmtTime(G.seconds);
+  el.resultMistake.textContent = `${G.mistakes}/${G.cfg.maxMistakes}`;
+  el.resultCoin.textContent = '0';
+  el.btnResultNext.textContent = '再来一局';
+  openModal('modalResult');
+}
+
+el.board.addEventListener('pointerdown', (e) => {
+  if (!G || G.over) return;
+  e.preventDefault();
+  try { el.board.setPointerCapture(e.pointerId); } catch (_) {}
+  painting = true;
+  const cell = cellFromEvent(e);
+  if (cell) applyCell(cell.x, cell.y, e.button);
+});
+
+el.board.addEventListener('pointermove', (e) => {
+  if (!G) return;
+  const cell = cellFromEvent(e);
+  G.hover = cell;
+  if (painting && cell) applyCell(cell.x, cell.y, e.button);
+  else draw();
+});
+
+const endPaint = () => { painting = false; };
+el.board.addEventListener('pointerup', endPaint);
+el.board.addEventListener('pointercancel', endPaint);
+el.board.addEventListener('contextmenu', (e) => e.preventDefault());
+
+/* ---------- 视图导航 ---------- */
+
+function openView(name) {
+  el.viewMenu.hidden = name !== 'menu';
+  el.viewHistory.hidden = name !== 'history';
+  el.viewGame.hidden = name !== 'game';
+  el.btnBack.hidden = name === 'menu';
+  el.btnRestart.hidden = name !== 'game';
+  el.btnHelpTop.hidden = name !== 'game';
+  el.btnHistory.hidden = name === 'history';
+  el.ngTitle.textContent = name === 'history' ? '记录' : '数织';
+}
+
+function renderMenu() {
+  el.diffList.innerHTML = DIFFS.map((d) => {
+    const rec = boardRec(d.key);
+    const level = (rec && rec.done) || 0;
+    return `<div class="ng-row" data-key="${d.key}" role="button" tabindex="0">
+      <span class="ng-row-name">${escHtml(d.label)}</span>
+      <span class="ng-row-meta">第 ${level + 1} 关</span>
+      <svg class="ng-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+    </div>`;
+  }).join('');
+}
+
+function renderHistory() {
+  const items = DIFFS.map((d) => ({ key: d.key, label: d.label, rec: boardRec(d.key) }))
+    .concat([{ key: 'custom', label: '自定义', rec: boardRec('custom') }]);
+  el.historyList.innerHTML = items.map((it) => {
+    const done = (it.rec && it.rec.done) || 0;
+    const best = it.rec && it.rec.best != null ? fmtTime(it.rec.best) : '—';
+    const avg = done ? fmtTime(Math.round(it.rec.total / done)) : '—';
+    return `<div class="ng-history-group">
+      <h2>${escHtml(it.label)}</h2>
+      <div class="ng-history-card">
+        <div class="ng-history-row"><span>完成局数</span><b>${done}</b></div>
+        <div class="ng-history-row"><span>最好成绩</span><b>${best}</b></div>
+        <div class="ng-history-row"><span>平均时间</span><b>${avg}</b></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+el.diffList.addEventListener('click', (e) => {
+  const row = e.target.closest('.ng-row');
+  if (!row) return;
+  const d = DIFFS.find((x) => x.key === row.dataset.key);
+  if (!d) return;
+  startGame(diffConfig(d));
+});
+
+el.diffList.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const row = e.target.closest('.ng-row');
+  if (!row) return;
+  const d = DIFFS.find((x) => x.key === row.dataset.key);
+  if (d) startGame(diffConfig(d));
+});
+
+el.btnBack.addEventListener('click', () => {
+  stopTimer();
+  renderMenu();
+  openView('menu');
+});
+
+el.btnHistory.addEventListener('click', () => {
+  stopTimer();
+  renderHistory();
+  openView('history');
+});
+
+el.btnRestart.addEventListener('click', () => {
+  if (G) startGame({ ...G.cfg });
+});
+
+el.btnResultMenu.addEventListener('click', () => {
+  closeModal('modalResult');
+  renderMenu();
+  openView('menu');
+});
+
+el.btnResultNext.addEventListener('click', () => {
+  closeModal('modalResult');
+  const cfg = { ...G.cfg };
+  if (G.won) cfg.level += 1;
+  startGame(cfg);
+});
+
+/* ---------- 工具栏 ---------- */
+
+el.toolbar.addEventListener('click', (e) => {
+  const btn = e.target.closest('.ng-tool[data-tool]');
+  if (!btn) return;
+  tool = btn.dataset.tool;
+  document.querySelectorAll('.ng-tool[data-tool]')
+    .forEach((b) => b.classList.toggle('is-active', b === btn));
+});
+
+/* ---------- 弹窗 ---------- */
+
+function openModal(id) {
+  $(id).hidden = false;
+  document.body.classList.add('modal-open');
+}
+
+function closeModal(id) {
+  $(id).hidden = true;
+  document.body.classList.remove('modal-open');
+}
+
+document.querySelectorAll('[data-close]').forEach((btn) => {
+  btn.addEventListener('click', () => closeModal(btn.dataset.close));
+});
+
+el.btnHelp.addEventListener('click', () => openModal('modalHelp'));
+el.btnHelpTop.addEventListener('click', () => openModal('modalHelp'));
+
+/* ---------- 自定义布局 ---------- */
+
+el.rowCustom.addEventListener('click', () => openModal('modalCustom'));
+el.rowCustom.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') openModal('modalCustom');
+});
+
+el.custDensity.addEventListener('input', () => {
+  el.custDensityLabel.textContent = `${el.custDensity.value}%`;
+});
+
+el.btnCustomStart.addEventListener('click', () => {
+  const rows = parseInt(el.custRows.value, 10);
+  const cols = parseInt(el.custCols.value, 10);
+  const density = parseInt(el.custDensity.value, 10) / 100;
+  const maxMistakes = parseInt(el.custMistakes.value, 10);
+
+  if (!Number.isFinite(rows) || !Number.isFinite(cols) ||
+      rows < 1 || cols < 1 || rows > MAX_CUSTOM || cols > MAX_CUSTOM) {
+    toastLazy(`行列需在 1 ~ ${MAX_CUSTOM} 之间`, true);
+    return;
+  }
+
+  const rec = boardRec('custom');
+  closeModal('modalCustom');
+  startGame({
+    diffKey: 'custom',
+    label: '自定义',
+    level: ((rec && rec.done) || 0) + 1,
+    rows,
+    cols,
+    density,
+    maxMistakes
+  });
+});
+
+/* ---------- 初始化 ---------- */
+
+window.addEventListener('resize', () => {
+  if (G) {
+    fitCanvas();
+    draw();
+  }
+});
+
+renderMenu();
+renderHistory();
+openView('menu');

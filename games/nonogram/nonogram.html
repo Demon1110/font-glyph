@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>数织 · 经典逻辑拼图</title>
+  <meta name="description" content="按行列数字提示还原隐藏图案的经典数织（Nonogram）游戏：七档难度 + 自定义 1×1 到 100×100，无限关卡，本地记录最佳成绩。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2322304a'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23fff'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../../src/css/base.css?v=20261231-0918">
+  <link rel="stylesheet" href="../../src/css/components.css?v=20261231-0918">
+  <link rel="stylesheet" href="./nonogram.css?v=20261231-0918">
+</head>
+<body>
+<div class="app ng-app">
+
+  <!-- 顶栏：返回 / 标题 / 历史记录 / 重开 / 帮助 -->
+  <header class="ng-topbar">
+    <button id="btnBack" class="ng-icon-btn" type="button" title="返回" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h1 class="ng-title" id="ngTitle">数织</h1>
+    <div class="ng-top-actions">
+      <button id="btnHistory" class="ng-icon-btn" type="button" title="历史记录">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+      </button>
+      <button id="btnRestart" class="ng-icon-btn" type="button" title="重开本关" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4h-4"/></svg>
+      </button>
+      <button id="btnHelpTop" class="ng-icon-btn" type="button" title="玩法说明" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 1 1 3.6 2.43c-.8.34-1.1.9-1.1 1.87"/><circle cx="12" cy="16.8" r="0.6" fill="currentColor"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 难度选择 -->
+  <section id="viewMenu" class="ng-view">
+    <div class="ng-card">
+      <div id="diffList" class="ng-row-list"></div>
+      <div class="ng-row ng-row-custom" id="rowCustom" role="button" tabindex="0">
+        <span class="ng-row-name">自定义</span>
+        <span class="ng-row-meta">1×1 ~ 100×100</span>
+        <svg class="ng-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </div>
+    </div>
+    <p class="ng-footnote">每一关题目随机生成，关卡无限推进；进度与成绩保存在本机浏览器。</p>
+  </section>
+
+  <!-- 历史记录 -->
+  <section id="viewHistory" class="ng-view" hidden>
+    <div id="historyList" class="ng-history-list"></div>
+  </section>
+
+  <!-- 游戏页 -->
+  <section id="viewGame" class="ng-view" hidden>
+    <div class="ng-game-meta">
+      <div class="ng-meta-item">金币：<b id="coins">0</b></div>
+      <div class="ng-meta-item ng-timer" id="timer">00:00</div>
+      <div class="ng-meta-item">错误：<b id="mistake">0/3</b></div>
+    </div>
+    <div class="ng-stage" id="stage">
+      <canvas id="board" class="ng-board"></canvas>
+    </div>
+    <div class="ng-toolbar" id="toolbar">
+      <button class="ng-tool is-active" type="button" data-tool="fill">
+        <span class="ng-tool-ico ng-ico-fill"></span>填色
+      </button>
+      <button class="ng-tool" type="button" data-tool="cross">
+        <span class="ng-tool-ico ng-ico-cross">✕</span>标空
+      </button>
+      <button class="ng-tool" type="button" data-tool="question">
+        <span class="ng-tool-ico ng-ico-q">？</span>待定
+      </button>
+      <button class="ng-tool" type="button" data-tool="eraser">
+        <span class="ng-tool-ico ng-ico-eraser">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3l5 5L8.5 20.5H3.5V15.5L16 3z"/><path d="M11 8l5 5"/></svg>
+        </span>橡皮
+      </button>
+      <button class="ng-tool" type="button" id="btnHelp">
+        <span class="ng-tool-ico ng-ico-book">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20"/></svg>
+        </span>教学
+      </button>
+    </div>
+  </section>
+</div>
+
+<!-- 自定义布局弹窗 -->
+<div class="modal" id="modalCustom" hidden>
+  <div class="modal-backdrop" data-close="modalCustom"></div>
+  <div class="modal-body">
+    <button class="modal-close" type="button" data-close="modalCustom" aria-label="关闭">×</button>
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">自定义布局</div>
+        <div class="modal-sub">行列各 1 ~ 100，图案密度越低越稀疏</div>
+      </div>
+    </div>
+    <div class="modal-scroll">
+      <div class="ng-form-grid">
+        <label class="ng-field">
+          <span>行数</span>
+          <input id="custRows" class="tool-input" type="number" min="1" max="100" value="15">
+        </label>
+        <label class="ng-field">
+          <span>列数</span>
+          <input id="custCols" class="tool-input" type="number" min="1" max="100" value="15">
+        </label>
+        <label class="ng-field">
+          <span>容错次数</span>
+          <select id="custMistakes" class="tool-input">
+            <option value="3">3 次</option>
+            <option value="5" selected>5 次</option>
+            <option value="10">10 次</option>
+          </select>
+        </label>
+        <label class="ng-field ng-field-wide">
+          <span>图案密度：<b id="custDensityLabel">45%</b></span>
+          <input id="custDensity" type="range" min="20" max="70" value="45">
+        </label>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" type="button" data-close="modalCustom">取消</button>
+      <button class="btn btn-primary" type="button" id="btnCustomStart">开始游戏</button>
+    </div>
+  </div>
+</div>
+
+<!-- 教学弹窗 -->
+<div class="modal" id="modalHelp" hidden>
+  <div class="modal-backdrop" data-close="modalHelp"></div>
+  <div class="modal-body">
+    <button class="modal-close" type="button" data-close="modalHelp" aria-label="关闭">×</button>
+    <div class="modal-head">
+      <div>
+        <div class="modal-title">数织怎么玩</div>
+        <div class="modal-sub">Nonogram / Picross</div>
+      </div>
+    </div>
+    <div class="modal-scroll">
+      <ul class="ng-help-list">
+        <li>每行、每列旁边的数字，表示这一行（列）里连续填色格子的段长，数字按从左到右、从上到下的顺序对应；多段之间至少隔一个空格。</li>
+        <li>用「填色」把确定要涂黑的格子画上；用「标空」把确定没有颜色的格子打叉；「待定」打问号做临时标记，「橡皮」清除格子上的标记。</li>
+        <li>右键（或双指轻点）格子等价于「标空」；按住拖动可以连续涂同一格。</li>
+        <li>把本该留白的格子填成黑色会记一次错误，达到容错次数本关失败；全部涂黑格子与答案一致即过关。</li>
+        <li>行列数字变灰表示这一行 / 列已经完成。</li>
+      </ul>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" type="button" data-close="modalHelp">知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- 结算弹窗 -->
+<div class="modal" id="modalResult" hidden>
+  <div class="modal-backdrop" data-close="modalResult"></div>
+  <div class="modal-body ng-result-body">
+    <div class="ng-result-title" id="resultTitle">过关</div>
+    <div class="ng-result-sub" id="resultSub"></div>
+    <div class="ng-result-stats">
+      <div class="ng-result-stat"><span>用时</span><b id="resultTime">00:00</b></div>
+      <div class="ng-result-stat"><span>错误</span><b id="resultMistake">0</b></div>
+      <div class="ng-result-stat"><span>金币</span><b id="resultCoin">+1</b></div>
+    </div>
+    <div class="modal-actions ng-result-actions">
+      <button class="btn btn-ghost" type="button" id="btnResultMenu">返回菜单</button>
+      <button class="btn btn-primary" type="button" id="btnResultNext">下一关</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./nonogram.js?v=20261231-0918"></script>
+</body>
+</html>
