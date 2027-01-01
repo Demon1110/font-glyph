@@ -176,6 +176,12 @@
   height: auto;
 }
 
+.sc-shotwrap {
+  display: block;
+  position: relative;
+  line-height: 0;
+}
+
 .sc-overlay {
   position: absolute;
   left: 0;
@@ -183,6 +189,49 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+/* 框选层：盖在图片上接收拖拽，touch-action 关掉以免手机上拖着拖着页面滚走 */
+.sc-selector {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.sc-selector.is-idle {
+  pointer-events: none;
+  cursor: default;
+}
+
+.sc-cropbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: min(100%, 620px);
+  margin: 10px auto 0;
+  font-size: 12.5px;
+  color: var(--text-mute);
+}
+
+.sc-crop-tip {
+  flex: 1 1 160px;
+  line-height: 1.5;
+}
+
+.sc-cropbar .btn {
+  height: 30px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.sc-cropbar .btn[disabled] {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .sc-actions {

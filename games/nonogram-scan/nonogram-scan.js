@@ -159,6 +159,180 @@ function identify(feature, ratio) {
   };
 }
 
+/* ============================ 手动框选 ============================ */
+
+/** 当前裁剪区（原图坐标）；null 表示整图识别 */
+let cropRect = null;
+/** 拖拽起点（原图坐标）；null 表示没在拖 */
+let dragFrom = null;
+/** 最近一次指针位置，pointerup 没带坐标时兜底 */
+let lastEv = null;
+
+function clampNum(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function setCropTip(text) {
+  $('cropTip').textContent = text;
+}
+
+/** 屏幕坐标转原图坐标：canvas 是拉伸显示的，不能直接用 offsetX */
+function toNatural(ev) {
+  const img = $('shot');
+  const rect = img.getBoundingClientRect();
+  if (!rect.width || !rect.height) return null;
+  const nw = img.naturalWidth;
+  const nh = img.naturalHeight;
+  return {
+    x: clampNum((ev.clientX - rect.left) / rect.width * nw, 0, nw),
+    y: clampNum((ev.clientY - rect.top) / rect.height * nh, 0, nh)
+  };
+}
+
+/** 起点和当前点 → 规范化矩形 */
+function dragRect(ev) {
+  if (!dragFrom) return null;
+  const p = toNatural(ev);
+  if (!p) return null;
+  return {
+    x: Math.min(dragFrom.x, p.x),
+    y: Math.min(dragFrom.y, p.y),
+    w: Math.abs(p.x - dragFrom.x),
+    h: Math.abs(p.y - dragFrom.y)
+  };
+}
+
+/**
+ * 框选往外扩一点。用户习惯贴着网格边拖，正好切在线上会把边框切掉半条，
+ * 识别就少一条线；扩 5%（4~32px）既保住边线，也不至于把界面别的东西框进来。
+ */
+function padRect(r, img) {
+  const nw = img.naturalWidth;
+  const nh = img.naturalHeight;
+  const pad = Math.round(clampNum(Math.min(r.w, r.h) * 0.05, 4, 32));
+  const x = Math.max(0, r.x - pad);
+  const y = Math.max(0, r.y - pad);
+  return {
+    x,
+    y,
+    w: Math.min(nw, r.x + r.w + pad) - x,
+    h: Math.min(nh, r.y + r.h + pad) - y
+  };
+}
+
+function syncSelectorSize() {
+  const img = $('shot');
+  const c = $('selector');
+  if (!img.naturalWidth) return;
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  c.style.width = `${img.clientWidth}px`;
+  c.style.height = `${img.clientHeight}px`;
+}
+
+/** 画选框：框外压暗，框线白+青双层描边，深浅底色都看得见 */
+function drawSelector() {
+  const img = $('shot');
+  const c = $('selector');
+  if (!img.naturalWidth || !c.width) return;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  const r = dragFrom && lastEv ? dragRect(lastEv) : cropRect;
+  if (!r || r.w < 1 || r.h < 1) return;
+
+  const k = c.width / Math.max(1, img.clientWidth);
+  ctx.beginPath();
+  ctx.rect(0, 0, c.width, c.height);
+  ctx.rect(r.x, r.y, r.w, r.h);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
+  ctx.fill('evenodd');
+
+  ctx.lineWidth = Math.max(3, 3 * k);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+  ctx.lineWidth = Math.max(1.5, 1.6 * k);
+  ctx.strokeStyle = 'rgba(15, 155, 168, 0.95)';
+  ctx.strokeRect(r.x, r.y, r.w, r.h);
+}
+
+/** 重新回到「等用户拖框」的状态 */
+function enterCropMode() {
+  cropRect = null;
+  dragFrom = null;
+  lastEv = null;
+  const sel = $('selector');
+  sel.classList.remove('is-idle');
+  syncSelectorSize();
+  drawSelector();
+  setCropTip('拖动框住题目区域，松手自动识别');
+}
+
+/** 识别完成后把框锁住，只留轮廓；要改范围就点「重新框选」 */
+function lockSelector(crop) {
+  cropRect = crop;
+  const sel = $('selector');
+  sel.classList.add('is-idle');
+  drawSelector();
+}
+
+function clearSelector() {
+  const sel = $('selector');
+  const ctx = sel.getContext('2d');
+  if (sel.width) ctx.clearRect(0, 0, sel.width, sel.height);
+}
+
+function bindSelector() {
+  const sel = $('selector');
+
+  const finish = (ev) => {
+    if (!dragFrom) return;
+    const img = $('shot');
+    const r = dragRect(ev) || (lastEv ? dragRect(lastEv) : null);
+    dragFrom = null;
+    lastEv = null;
+
+    if (!r || r.w < 12 || r.h < 12 || r.w * r.h < img.naturalWidth * img.naturalHeight * 0.01) {
+      drawSelector();
+      setCropTip('框太小了，把网格和两旁线索一起框进来');
+      return;
+    }
+
+    const crop = padRect(r, img);
+    lockSelector(crop);
+    setCropTip(`框选区 ${Math.round(crop.w)}×${Math.round(crop.h)}，正在识别`);
+    recognize(img, crop);
+  };
+
+  sel.addEventListener('pointerdown', (ev) => {
+    if (sel.classList.contains('is-idle')) return;
+    if (!toNatural(ev)) return;
+    ev.preventDefault();
+    dragFrom = toNatural(ev);
+    lastEv = ev;
+    try {
+      sel.setPointerCapture(ev.pointerId);
+    } catch {
+      /* 个别浏览器不支持捕获，事件照样冒到 canvas 上 */
+    }
+    setCropTip('松手就开始识别');
+  });
+
+  sel.addEventListener('pointermove', (ev) => {
+    if (!dragFrom) return;
+    ev.preventDefault();
+    lastEv = ev;
+    drawSelector();
+  });
+
+  sel.addEventListener('pointerup', finish);
+  sel.addEventListener('pointercancel', () => {
+    dragFrom = null;
+    lastEv = null;
+    drawSelector();
+  });
+}
+
 /* ============================ 读图与识别 ============================ */
 
 function onFile(file) {
@@ -171,11 +345,16 @@ function onFile(file) {
   img.onload = () => {
     URL.revokeObjectURL(url);
     $('dropEmpty').hidden = true;
-    img.hidden = false;
-    $('overlay').hidden = false;
+    $('shotWrap').hidden = false;
+    $('cropBar').hidden = false;
     $('dropZone').classList.add('is-filled');
     $('manualBox').hidden = true;
-    recognize(img);
+    $('cardClues').hidden = true;
+    $('cardAnswer').hidden = true;
+    // 图片已经有尺寸，同步就能把两层 canvas 对齐；
+    // 个别环境首帧 layout 还没到位（clientWidth 为 0），再等一帧兜一次
+    enterCropMode();
+    if (!img.clientWidth) requestAnimationFrame(() => enterCropMode());
   };
   img.onerror = () => {
     URL.revokeObjectURL(url);
@@ -184,19 +363,21 @@ function onFile(file) {
   img.src = url;
 }
 
-/** 主识别流程 */
-function recognize(img) {
-  const t0 = performance.now();
+/**
+ * 把裁剪区（或整图）画进处理画布做识别，并把坐标换算信息挂到返回的 analysis 上。
+ * analysis.originX/originY 是裁剪区在原图里的左上角，analysis.scaleK 是处理图→原图的缩放。
+ */
+function analyzeCrop(img, crop) {
   const naturalW = img.naturalWidth || img.width;
   const naturalH = img.naturalHeight || img.height;
-  if (!naturalW || !naturalH) {
-    toast($('toast'), '图片还没加载完', true);
-    return;
-  }
+  const sx = crop ? crop.x : 0;
+  const sy = crop ? crop.y : 0;
+  const sw = crop ? crop.w : naturalW;
+  const sh = crop ? crop.h : naturalH;
 
-  const scale = Math.min(1, MAX_SIDE / Math.max(naturalW, naturalH));
-  const w = Math.max(1, Math.round(naturalW * scale));
-  const h = Math.max(1, Math.round(naturalH * scale));
+  const scale = Math.min(1, MAX_SIDE / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw * scale));
+  const h = Math.max(1, Math.round(sh * scale));
 
   const canvas = document.createElement('canvas');
   canvas.width = w;
@@ -205,11 +386,86 @@ function recognize(img) {
   // 先铺白：有的截图带透明通道，不铺白会被当成黑
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(img, 0, 0, w, h);
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
 
-  const imgData = ctx.getImageData(0, 0, w, h);
-  const gray = toGray(imgData.data, w, h);
+  const gray = toGray(ctx.getImageData(0, 0, w, h).data, w, h);
   const analysis = analyzeImage(gray, w, h);
+  analysis.pixelWidth = w;
+  analysis.pixelHeight = h;
+  analysis.originX = sx;
+  analysis.originY = sy;
+  analysis.scaleK = sw / w;
+  return analysis;
+}
+
+/**
+ * 框选切到网格时的补救框：某条裁剪边离网格外框不足半格，就当作「切在里面了」，
+ * 把那条边向外推一格多一点。没有需要修的边就返回 null。
+ */
+function edgeFix(a, crop, naturalW, naturalH) {
+  const g = a.grid;
+  const k = a.scaleK;
+  const gridLeft = a.originX + g.x0 * k;
+  const gridTop = a.originY + g.y0 * k;
+  const gridRight = a.originX + (g.x0 + g.cols * g.stepX) * k;
+  const gridBottom = a.originY + (g.y0 + g.rows * g.stepY) * k;
+  const dx = g.stepX * k;
+  const dy = g.stepY * k;
+
+  const x0 = crop.x;
+  const y0 = crop.y;
+  const x1 = crop.x + crop.w;
+  const y1 = crop.y + crop.h;
+
+  let nx0 = x0;
+  let ny0 = y0;
+  let nx1 = x1;
+  let ny1 = y1;
+
+  // 左/上侧通常还有线索数字，离得远不会触发；主要是右/下侧
+  if (x0 > 0 && gridLeft - x0 < dx * 0.5) nx0 = Math.max(0, gridLeft - dx * 1.2);
+  if (y0 > 0 && gridTop - y0 < dy * 0.5) ny0 = Math.max(0, gridTop - dy * 1.2);
+  if (x1 < naturalW && x1 - gridRight < dx * 0.5) nx1 = Math.min(naturalW, gridRight + dx * 1.2);
+  if (y1 < naturalH && y1 - gridBottom < dy * 0.5) ny1 = Math.min(naturalH, gridBottom + dy * 1.2);
+
+  if (nx0 === x0 && ny0 === y0 && nx1 === x1 && ny1 === y1) return null;
+  return { x: nx0, y: ny0, w: nx1 - nx0, h: ny1 - ny0 };
+}
+
+/**
+ * 主识别流程。
+ * crop 是原图坐标里的裁剪区（框选结果）；不传就识别整张图。
+ * 只把框里那一块画进处理画布，页面顶栏、工具栏、旁边的聊天记录都不会进识别。
+ */
+function recognize(img, crop) {
+  const t0 = performance.now();
+  const naturalW = img.naturalWidth || img.width;
+  const naturalH = img.naturalHeight || img.height;
+  if (!naturalW || !naturalH) {
+    toast($('toast'), '图片还没加载完', true);
+    return;
+  }
+
+  let analysis = analyzeCrop(img, crop);
+  let usedCrop = crop;
+
+  // 框选时最常见的失败原因不是「框太大」，而是「框小了一点点」：
+  // 贴着网格边拖，最后一行/列被切在框外，识别出来就少一行。
+  // 认出网格后先看有没有哪条边离网格线太近，有就把那条边推出去再试一次，
+  // 只有结果更完整（行列数变多）才采用。
+  if (crop && analysis.ok) {
+    const fix = edgeFix(analysis, crop, naturalW, naturalH);
+    if (fix) {
+      const alt = analyzeCrop(img, fix);
+      if (alt.ok && alt.grid.rows * alt.grid.cols > analysis.grid.rows * analysis.grid.cols) {
+        analysis = alt;
+        usedCrop = fix;
+      }
+    }
+  }
+
+  const w = analysis.pixelWidth;
+  const h = analysis.pixelHeight;
 
   state.processedWidth = w;
   state.processedHeight = h;
@@ -220,8 +476,14 @@ function recognize(img) {
     state.colClues = [];
     $('cardClues').hidden = true;
     $('cardAnswer').hidden = true;
+    // 解锁框选：让用户换个范围再试，比直接退回手动录入顺手
+    const sel = $('selector');
+    sel.classList.remove('is-idle');
+    cropRect = null;
+    drawSelector();
+    setCropTip('没认出网格：把框收紧到只有数字和网格，或点「整图识别」');
     $('manualBox').hidden = false;
-    toast($('toast'), analysis.reason || '没认出网格，试试手动录入', true);
+    toast($('toast'), analysis.reason || '没认出网格，换个框选范围试试', true);
     return;
   }
 
@@ -267,6 +529,10 @@ function recognize(img) {
   const lowCount = state.lowKeys.size;
   if (lowCount) toast($('toast'), `识别完成，有 ${lowCount} 条线索把握不大（标黄），建议核对`);
   else toast($('toast'), `识别完成：${analysis.grid.rows}×${analysis.grid.cols}，${ms.toFixed(0)}ms`);
+
+  setCropTip(usedCrop
+    ? `框选区 ${Math.round(usedCrop.w)}×${Math.round(usedCrop.h)}${usedCrop !== crop ? '（自动外扩）' : ''} → 识别出 ${analysis.grid.rows}×${analysis.grid.cols}`
+    : `整图识别 → ${analysis.grid.rows}×${analysis.grid.cols}`);
 
   solve();
 }
@@ -570,22 +836,26 @@ function drawOverlay() {
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // 处理图 → 原图的坐标缩放
-  const k = img.naturalWidth / a.width;
+  // 处理图坐标 → 原图坐标：裁剪识别时要再加回裁剪区的原点
+  const k = a.scaleK || img.naturalWidth / a.width;
+  const ox = a.originX || 0;
+  const oy = a.originY || 0;
+  const X = (x) => ox + x * k;
+  const Y = (y) => oy + y * k;
   const g = a.grid;
 
   ctx.lineWidth = Math.max(1, 1.6 * k);
   ctx.strokeStyle = 'rgba(76, 92, 245, 0.82)';
   ctx.beginPath();
   for (let c = 0; c <= g.cols; c++) {
-    const x = (g.x0 + c * g.stepX) * k;
-    ctx.moveTo(x, g.y0 * k);
-    ctx.lineTo(x, (g.y0 + g.rows * g.stepY) * k);
+    const x = X(g.x0 + c * g.stepX);
+    ctx.moveTo(x, Y(g.y0));
+    ctx.lineTo(x, Y(g.y0 + g.rows * g.stepY));
   }
   for (let r = 0; r <= g.rows; r++) {
-    const y = (g.y0 + r * g.stepY) * k;
-    ctx.moveTo(g.x0 * k, y);
-    ctx.lineTo((g.x0 + g.cols * g.stepX) * k, y);
+    const y = Y(g.y0 + r * g.stepY);
+    ctx.moveTo(X(g.x0), y);
+    ctx.lineTo(X(g.x0 + g.cols * g.stepX), y);
   }
   ctx.stroke();
 
@@ -596,7 +866,7 @@ function drawOverlay() {
   for (const boxes of a.rowBoxes) all.push(...boxes);
   for (const boxes of a.colBoxes) all.push(...boxes);
   for (const b of all) {
-    ctx.strokeRect(b.x * k, b.y * k, b.w * k, b.h * k);
+    ctx.strokeRect(X(b.x), Y(b.y), b.w * k, b.h * k);
   }
 }
 
@@ -659,8 +929,12 @@ function buildManual() {
 function loadSample() {
   const img = $('shot');
   img.removeAttribute('src');
-  img.hidden = true;
-  $('overlay').hidden = true;
+  $('shotWrap').hidden = true;
+  $('cropBar').hidden = true;
+  clearSelector();
+  cropRect = null;
+  dragFrom = null;
+  lastEv = null;
   $('dropEmpty').hidden = false;
   $('dropZone').classList.remove('is-filled');
   $('manualBox').hidden = true;
@@ -682,8 +956,12 @@ function loadSample() {
 function resetAll() {
   const img = $('shot');
   img.removeAttribute('src');
-  img.hidden = true;
-  $('overlay').hidden = true;
+  $('shotWrap').hidden = true;
+  $('cropBar').hidden = true;
+  clearSelector();
+  cropRect = null;
+  dragFrom = null;
+  lastEv = null;
   $('dropEmpty').hidden = false;
   $('dropZone').classList.remove('is-filled');
   $('manualBox').hidden = true;
@@ -757,7 +1035,11 @@ function bind() {
   const drop = $('dropZone');
   const input = $('fileInput');
 
-  drop.addEventListener('click', () => input.click());
+  // 空态点哪都能选图；已经有图时，点击是在框选或看图，别再弹文件选择框
+  drop.addEventListener('click', () => {
+    if (drop.classList.contains('is-filled')) return;
+    input.click();
+  });
   drop.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -803,6 +1085,25 @@ function bind() {
   });
 
   $('btnDemo').addEventListener('click', loadSample);
+
+  bindSelector();
+  $('btnWhole').addEventListener('click', () => {
+    const img = $('shot');
+    if (!img.naturalWidth) return;
+    cropRect = null;
+    $('selector').classList.add('is-idle');
+    clearSelector();
+    setCropTip('整图识别中');
+    recognize(img, null);
+  });
+  $('btnRecrop').addEventListener('click', () => {
+    if (!$('shot').naturalWidth) return;
+    $('cardClues').hidden = true;
+    $('cardAnswer').hidden = true;
+    setStatus('');
+    enterCropMode();
+  });
+  $('btnSwap').addEventListener('click', () => $('fileInput').click());
   $('btnManual').addEventListener('click', () => {
     const box = $('manualBox');
     box.hidden = !box.hidden;
@@ -836,6 +1137,10 @@ function bind() {
   $('colClueGrid').addEventListener('keydown', onClueKey);
 
   window.addEventListener('resize', () => {
+    if ($('shot').naturalWidth && !$('shotWrap').hidden) {
+      syncSelectorSize();
+      drawSelector();
+    }
     if (state.analysis) drawOverlay();
     if (state.solveInfo && state.solveInfo.grid && !$('cardAnswer').hidden) drawAnswer(state.solveInfo.grid);
   });

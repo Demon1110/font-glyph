@@ -6,9 +6,9 @@
   <title>数织识别 · 截图变解答</title>
   <meta name="description" content="把数织（Nonogram）题目的截图丢进来，自动认出网格与行列线索，纯前端求解并画出答案；认错了可以直接改数字，5×5 到 50×50 都行。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230f9ba8'/%3E%3Crect x='6' y='6' width='8' height='8' fill='%23fff'/%3E%3Crect x='18' y='18' width='8' height='8' fill='%23fff'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../../src/css/base.css?v=20261231-1930">
-  <link rel="stylesheet" href="../../src/css/components.css?v=20261231-1930">
-  <link rel="stylesheet" href="./nonogram-scan.css?v=20261231-1930">
+  <link rel="stylesheet" href="../../src/css/base.css?v=20270101-1011">
+  <link rel="stylesheet" href="../../src/css/components.css?v=20270101-1011">
+  <link rel="stylesheet" href="./nonogram-scan.css?v=20270101-1011">
 </head>
 <body>
 <div class="app sc-app">
@@ -37,9 +37,19 @@
         <b>点击选图，或把图片拖进来</b>
         <span>也可以直接 Ctrl+V 粘贴截图</span>
       </div>
-      <img id="shot" class="sc-shot" alt="待识别的题目" hidden>
-      <canvas id="overlay" class="sc-overlay" hidden></canvas>
+      <div id="shotWrap" class="sc-shotwrap" hidden>
+        <img id="shot" class="sc-shot" alt="待识别的题目">
+        <canvas id="overlay" class="sc-overlay"></canvas>
+        <canvas id="selector" class="sc-selector"></canvas>
+      </div>
       <input id="fileInput" type="file" accept="image/*" hidden>
+    </div>
+
+    <div class="sc-cropbar" id="cropBar" hidden>
+      <span class="sc-crop-tip" id="cropTip">拖动框住题目区域，松手自动识别</span>
+      <button id="btnWhole" class="btn btn-ghost" type="button">整图识别</button>
+      <button id="btnRecrop" class="btn btn-ghost" type="button">重新框选</button>
+      <button id="btnSwap" class="btn btn-ghost" type="button">换一张图</button>
     </div>
 
     <div class="sc-actions">
@@ -137,6 +147,6 @@
 
 <div class="toast" id="toast"></div>
 
-<script type="module" src="./nonogram-scan.js?v=20261231-1930"></script>
+<script type="module" src="./nonogram-scan.js?v=20270101-1011"></script>
 </body>
 </html>
