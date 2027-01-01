@@ -192,6 +192,8 @@ async function startGame(cfg) {
   openView('game');
   fitCanvas();
   draw();
+  // 视图刚切换，等布局 settled 后再按真实尺寸重算一次，避免首帧读到 0 宽高
+  requestAnimationFrame(relayout);
 }
 
 /* ---------- 计时 ---------- */
@@ -718,12 +720,17 @@ el.btnCustomStart.addEventListener('click', () => {
 
 /* ---------- 初始化 ---------- */
 
-window.addEventListener('resize', () => {
-  if (G) {
-    fitCanvas();
-    draw();
-  }
-});
+function relayout() {
+  if (!G) return;
+  fitCanvas();
+  draw();
+}
+
+/* 舞台尺寸变化（地址 Bar 收起、横竖屏、窗口拖拽）都重算；ResizeObserver 覆盖面板自身尺寸，window resize 作兜底。 */
+window.addEventListener('resize', relayout);
+if (typeof ResizeObserver !== 'undefined') {
+  new ResizeObserver(relayout).observe(el.stage);
+}
 
 renderMenu();
 renderHistory();
